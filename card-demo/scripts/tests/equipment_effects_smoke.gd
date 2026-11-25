@@ -173,9 +173,12 @@ func run_checks() -> void:
 	game.hurt_timer = 0
 	var bosses = game.get_node("Bosses")
 	var boss: Dictionary = bosses.bosses.H02
+	var boss_position: Vector2 = boss.position
+	boss.position = game.player_foot + Vector2(70, 0)
+	bosses.Skills.lock(boss, game.player_foot)
 	boss.windup = 0.001
-	boss.target = game.player_foot
 	bosses.tick(0.01)
+	boss.position = boss_position
 	check(game.health == 100 and fx.shield_points < 18, "镜潮护盾实际吸收Boss预警攻击")
 	game.player_foot = Maps.MAPS.grove.spawn * Maps.MAPS.grove.size
 	# Weapon effects run through the actual attack paths.
@@ -188,6 +191,7 @@ func run_checks() -> void:
 	check(enemy.hp == before and fx.pending.size() == 1, "回响有完整0.35秒延迟")
 	fx.tick(0.01)
 	check(enemy.hp == before - 10 and fx.pending.is_empty(), "回响追加10伤害且不递归")
+	check(fx.visuals[-1].fx == "proc-echo", "余烬回响出现专属火花")
 	game.cooldowns.j = 0
 	game.attack("j")
 	check(fx.pending.is_empty(), "回响2秒内不重复触发")
@@ -200,6 +204,7 @@ func run_checks() -> void:
 	enemy = target(80, 175)
 	game.attack("j")
 	check(enemy.hp == 175 - ceili((26 + 18) * 1.6), "裂墟重刃在35%生命阈值增伤60%")
+	check(fx.visuals[-1].fx == "proc-execute", "破墟斩出现处决星芒")
 	enemy.hp = 176
 	game.cooldowns.j = 0
 	game.attack("j")
@@ -210,10 +215,12 @@ func run_checks() -> void:
 	check(game.projectiles.size() == 3 and game.projectiles[0].velocity != game.projectiles[2].velocity, "棱光长刀发射三条不同方向灵弹")
 	game._tick_projectiles(0.1)
 	check(enemy.hp == 500 - 3 * (20 + 14), "近距离三颗灵弹均可实际命中")
+	check(game.enemy_feedback.bursts[-1].impact == "impact-bolt-prism", "棱光弹真实命中后碎裂")
 	wear("", 0, "w05-bone-halberd")
 	enemy = target(170)
 	game.attack("j")
 	check(enemy.hp < 500 and fx.enemy_speed_scale(enemy) == 0.65, "骨枝长戟扩大J范围并减速")
+	check(fx.visuals[-1].fx == "H02-grove", "长戟命中时展示缚根")
 	var start: Vector2 = enemy.position
 	game._process(0.1)
 	check(absf(start.distance_to(enemy.position) - 76.0 * 0.65 * 0.1) < 0.1, "小怪追踪实际使用缚根减速")
@@ -232,11 +239,14 @@ func run_checks() -> void:
 	wear("", 0, "w06-falling-crag")
 	enemy = target(100)
 	game.attack("l")
+	check(game.effects[-1].fx == "attack-quake-crag" and game.enemy_feedback.bursts[-1].impact == "impact-quake", "坠岩L出手和命中使用不同的地面特效")
 	before = enemy.hp
 	fx.tick(0.44)
 	check(enemy.hp == before, "重锤余震完整预留0.45秒")
 	fx.tick(0.01)
 	check(enemy.hp == before - 18 and fx.pending.is_empty(), "重锤原地余震真实追加18伤害")
+	check(fx.visuals.any(func(visual: Dictionary) -> bool:
+		return visual.fx == "attack-quake-wave" and visual.position == game.player_foot), "在施放处按时扩散第二道波纹")
 	await capture("quake")
 	# Delay damage can kill and settle loot exactly once.
 	game.cooldowns.l = 0

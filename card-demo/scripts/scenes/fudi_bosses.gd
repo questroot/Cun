@@ -188,7 +188,7 @@ func draw_world() -> void:
 		HealthBar.draw(canvas, Rect2(top, Vector2(136, 8)), boss, color)
 		canvas.draw_string(font, top + Vector2(-8, -9), config.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, color)
 	for cast: Dictionary in casts:
-		VFX.draw_cast(canvas,cast)
+		Skills.draw_cast(canvas, cast)
 
 func draw_minimap() -> void:
 	var rect := Rect2(Vector2(10, 30), game.minimap.size - Vector2(20, 40))

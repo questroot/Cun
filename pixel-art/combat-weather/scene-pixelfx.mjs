@@ -32,6 +32,30 @@ export function sceneEffects({ hex, rand, sparkle, TAU, tileNoise, WHITE }) {
   }
 
   return {
+    "quake-wave": once((p, t) => {
+      for (const lag of [0, .16]) {
+        const u = Math.min(1, Math.max(0, (t - lag) / (1 - lag)));
+        if (t < lag) continue;
+        const radius = 7 + 35 * (1 - (1 - u) ** 2);
+        const power = (1 - u) ** 1.15 * (lag ? .62 : 1);
+        for (let i = 0; i < 10; i++) {
+          const angle = (i + .24 * rand(i, 74)) * TAU / 10;
+          const length = (.25 + rand(i, 84) * .28) * (1 - .5 * u);
+          const points = [];
+          for (let step = 0; step <= 12; step++) {
+            const a = angle + step * length / 12;
+            points.push([Math.cos(a) * radius, Math.sin(a) * radius * .82]);
+          }
+          p.polyline(points, blue, power);
+          p.polyline(points.map(([x, y]) => [x * .975, y * .975]), WHITE, power * .75);
+          const [x, y] = points[8];
+          const kick = 5 + rand(i, 57) * 6;
+          p.line(x * .93, y * .93, x, y - kick * Math.sin(u * Math.PI), violet, power * .78);
+          p.glow(x, y, 4, blue, power * .24);
+          if (u < .39) p.blend(x, y, WHITE, power);
+        }
+      }
+    }),
     "rain": loop((p, t) => {
       for (let i = 0; i < 3; i++) {
         const phase = (t + i * .33) % 1;
@@ -96,12 +120,41 @@ export function sceneEffects({ hex, rand, sparkle, TAU, tileNoise, WHITE }) {
       }
     }),
     "loot-glint": loop((p, t) => {
-      const phase = t * TAU;
-      sparkle(p, 0, -3, 7 + 3 * Math.cos(phase), WHITE, violet, .8);
-      p.glow(0, -3, 12, violet, .53);
-      for (let i = 0; i < 4; i++) {
-        const angle = phase + i * TAU / 4;
-        p.blend(Math.cos(angle) * 13, Math.sin(angle) * 11 - 3, violet, .9);
+      const stars = [[-18, 12, .08, 9], [17, -6, .28, 11], [-12, -23, .46, 7], [5, -15, .69, 12], [22, 15, .85, 6]];
+      for (const [x, y, delay, size] of stars) {
+        const age = (1 + t - delay) % 1;
+        const strength = Math.max(0, 1 - age / .48) ** .9;
+        if (strength <= 0) continue;
+        sparkle(p, x, y - age * 9, size * (.3 + strength * .7), WHITE, blue, strength);
+        p.glow(x, y - age * 9, size + 9, blue, .63 * strength);
+      }
+      for (let i = 0; i < 15; i++) {
+        const phase = (t + rand(i, 29)) % 1;
+        const x = (rand(i, 58) - .5) * 59 + Math.sin(TAU * phase + i) * 4;
+        const y = 27 - phase * (38 + 22 * rand(i, 72));
+        const power = Math.sin(Math.PI * phase) ** 2;
+        p.line(x, y, x - 1, y + 2 + 4 * rand(i, 13), blue, u => power * (1 - u) * .68);
+        p.blend(x, y, WHITE, power);
+      }
+    }),
+    "guard-wake": loop((p, t) => {
+      for (let i = 0; i < 15; i++) {
+        const phase = (t + rand(i, 78)) % 1;
+        const x = 11 - phase * (38 + rand(i, 67) * 15);
+        const y = (rand(i, 51) - .5) * (13 + phase * 17);
+        const power = Math.sin(phase * Math.PI) * (1 - phase * .29);
+        const length = 4 + rand(i, 63) * 17;
+        p.line(x + length, y - 1, x, y, i % 3 ? amber : ivory, u => power * (1 - u * .8));
+        if (i % 3 === 0) {
+          p.ellipse(x - 2, y + 2, 2.7 + phase * 3, 1.5 + phase, copper, power * .69);
+          p.blend(x + 2, y - 2, ivory, power);
+          p.glow(x, y, 7, amber, power * .27);
+        }
+      }
+      const drift = Math.sin(t * TAU) * 4;
+      for (const [x, y, span] of [[-32, -5, 32], [-41, 4, 41], [-24, 9, 22]]) {
+        p.line(x, y, x + span + drift, y - 2, rust, u => Math.sin(Math.PI * u) * .74);
+        p.line(x + 7, y - 2, x + span + drift, y - 3, ivory, u => Math.sin(Math.PI * u) * .78);
       }
     }),
     "stone-shot": loop((p, t) => {

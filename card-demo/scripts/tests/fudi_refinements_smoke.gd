@@ -67,6 +67,7 @@ func guard_fixture(kind: String, distance: float) -> Dictionary:
 	game.health = 100
 	game.hurt_timer = 0
 	game.guards.shots.clear()
+	game.guards.shot_impacts.clear()
 	game._update_camera()
 	return enemy
 
@@ -115,8 +116,16 @@ func check_guards() -> void:
 	await capture("ranged-windup")
 	game.guards.tick(0.66)
 	check(game.guards.shots.size() == 1 and game.health == 100, "投石生成有飞行时间的实际弹体")
+	await capture("ranged-release")
 	game.guards.tick(0.3)
 	check(game.health == 90 and game.guards.shots.is_empty(), "飞石命中使用实际防御接口并销毁")
+	var impact: Dictionary = game.guards.shot_impacts[0]
+	check(impact.hit_player and Vector2(impact.position).distance_to(game.player_foot) <= 22.0, "碎石特效从真实接触点出现")
+	await capture("ranged-impact")
+	game.menu.show()
+	game.guards.tick(0.3)
+	check(impact.life == game.PixelVFX.LIFETIME, "菜单暂停碎石余光")
+	game.menu.hide()
 	enemy = guard_fixture("ranged", 300)
 	game.guards.release(enemy)
 	var short_shot: Dictionary = game.guards.shots[0]
@@ -134,11 +143,14 @@ func check_guards() -> void:
 	check(enemy.guard_phase == "windup" and enemy.guard_left == 0.9, "冲锋提供0.9秒可见直道预警")
 	await capture("charge-windup")
 	game.guards.tick(0.91)
-	game.guards.tick(0.36)
+	game.guards.tick(0.12)
+	await capture("charge-wake")
+	game.guards.tick(0.24)
 	check(game.health == 90 and enemy.position.x > origin.x + 170, "冲锋实际位移，扫过玩家时结算一次伤害")
 	game.hurt_timer = 0
 	game.guards.tick(0.1)
 	check(game.health == 90, "一次冲锋不会重复命中")
+	await capture("charge-skid")
 	enemy = guard_fixture("charger", 180)
 	game.guards.tick(0.01)
 	game.journal.show()
@@ -160,7 +172,7 @@ func check_guards() -> void:
 	check(game.guards.shots.is_empty(), "击败投石者取消其未命中的飞石")
 	enemy.hp = 60
 	game.enter_region("post")
-	check(game.guards.shots.is_empty(), "切图清除守卫弹体")
+	check(game.guards.shots.is_empty() and game.guards.shot_impacts.is_empty(), "切图清除守卫弹体和撞击余光")
 	game.enter_region("grove")
 	check(enemy.guard_phase == "idle" and enemy.guard_left >= 1, "回图取消旧攻击并保留反应时间")
 	var bosses = game.get_node("Bosses")
@@ -272,6 +284,7 @@ func check_wall_collision() -> void:
 	game.guards.shots.append({"owner": enemy, "position": wall_start, "velocity": Vector2(310, 0), "damage": 10, "life": 2.0, "weather": enemy.weather})
 	game.guards.tick(1.3)
 	check(game.health == 100 and game.guards.shots.is_empty(), "高速飞石逐段先撞墙，不能穿墙命中玩家")
+	check(not game.guards.shot_impacts[-1].hit_player, "飞石撞墙时显示碎石")
 	enemy.behavior = "charger"
 	game.Guards.reset(enemy)
 	enemy.guard_phase = "charge"

@@ -259,8 +259,36 @@ func run() -> void:
 	unit.add_effect("damage_up",2)
 	check(VFX.status_for(unit).begins_with("status-"),"stacked effects still resolve")
 	game.enter_region("post")
+	game.facing = Vector2.RIGHT
 	game.cooldowns["j"] = 0.0
 	check(game.attack("j") and game.effects[-1].fx == "attack-slash", "unarmed J plays the basic slash")
+	game.effects[-1].life = VFX.LIFETIME - 0.11
+	await capture("player_slash")
+	check(not game.attack("j") and game.slash_step == 0, "rejected J leaves the visual sequence in place")
+	game._process(0.34)
+	check(game.attack("j") and game.effects[-1].fx == "attack-slash-rise", "second J reads as a rising slash")
+	game.effects[-1].life = VFX.LIFETIME - 0.11
+	await capture("player_slash_rise")
+	game._process(0.34)
+	check(game.attack("j") and game.effects[-1].fx == "attack-slash-cross", "third J plays the crossing slash")
+	game.effects[-1].life = VFX.LIFETIME - 0.17
+	await capture("player_slash_cross")
+	game.menu.show()
+	var chain_time: float = game.slash_chain_left
+	game._process(1.0)
+	check(game.slash_chain_left == chain_time, "menu pauses the slash sequence")
+	game.menu.hide()
+	game._process(0.91)
+	check(game.attack("j") and game.effects[-1].fx == "attack-slash", "after a pause in swings J starts from the basic slash")
+	game.enter_region("post")
+	check(game.slash_chain_left == 0.0, "travel clears the slash sequence")
+	game.cooldowns["k"] = 0.0
+	check(game.attack("k") and game.effects[-1].fx == "attack-cast" and game.projectiles.size() == 1 and game.projectiles[0].fx == "attack-bolt", "basic K uses its own cast and projectile")
+	for shot: Dictionary in game.projectiles:
+		shot.position += shot.velocity * 0.14
+		shot.life -= 0.14
+	game.effects[-1].life = VFX.LIFETIME - 0.11
+	await capture("player_bolt")
 	game.effects.clear()
 	game.inventory["w03-prism-saber"] = 1
 	check(game.equipment.equip_item("w03-prism-saber"),"weapon equips from inventory")
@@ -274,11 +302,13 @@ func run() -> void:
 	await capture("player_w03")
 	game.effects.clear()
 	game.cooldowns["k"] = 0.0
-	check(game.attack("k") and game.effects[-1].fx == "attack-cast" and game.projectiles.size() == 3, "K plays cast art and fires three prism bolts")
+	check(game.attack("k") and game.effects[-1].fx == "attack-cast-prism" and game.projectiles.size() == 3, "prism K plays its own cast and fires three bolts")
+	for shot: Dictionary in game.projectiles:
+		check(shot.fx == "attack-bolt-prism", "each prism bolt carries the disc atlas")
 	game.effects[0].life = VFX.LIFETIME - 0.09
 	for shot: Dictionary in game.projectiles:
-		shot.position += shot.velocity * 0.14
-		shot.life -= 0.14
+		shot.position += shot.velocity * 0.24
+		shot.life -= 0.24
 	await capture("player_cast")
 	game.effects.clear()
 	game.projectiles.clear()
@@ -286,6 +316,8 @@ func run() -> void:
 	check(game.attack("l") and game.effects[-1].fx == "attack-quake", "L plays its own shockwave")
 	game.effects[0].life = VFX.LIFETIME - 0.09
 	await capture("player_quake")
+	game.effects[0].life = VFX.LIFETIME - 0.26
+	await capture("player_quake_wave")
 	game.effects.clear()
 	game.hurt_timer = 0.0
 	game.take_enemy_hit(11, "", Vector2.UP)

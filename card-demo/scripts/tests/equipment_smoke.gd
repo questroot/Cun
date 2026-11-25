@@ -187,11 +187,14 @@ func run_checks() -> void:
 	traps.slow_left = 0
 	var bosses = game.get_node("Bosses")
 	var boss: Dictionary = bosses.bosses.H02
-	var boss_config: Dictionary = bosses.Catalog.DEFINITIONS.H02
+	var skill: Dictionary = bosses.Skills.current(boss)
+	var boss_position: Vector2 = boss.position
+	boss.position = game.player_foot + Vector2(70, 0)
+	bosses.Skills.lock(boss, game.player_foot)
 	boss.windup = 0.001
-	boss.target = game.player_foot
 	bosses.tick(0.01)
-	check(game.health == 100 - ceili(float(boss_config.damage) * 40.0 / (40.0 + defense)), "首领预警攻击实际经过装备减伤")
+	boss.position = boss_position
+	check(game.health == 100 - ceili(float(skill.damage) * 40.0 / (40.0 + defense)), "首领预警攻击实际经过装备减伤")
 	# Exercise real movement input rather than merely reading the computed speed.
 	enemy.position = game.player_foot + Vector2(700, 0)
 	game.player_foot = Maps.MAPS.grove.spawn * Maps.MAPS.grove.size

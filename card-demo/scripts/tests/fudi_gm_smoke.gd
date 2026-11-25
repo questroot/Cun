@@ -126,7 +126,7 @@ func run_checks() -> void:
 	var previous_region: String = game.region
 	var previous_foot: Vector2 = game.player_foot
 	check(not gm.teleport("city") and not gm.teleport("missing") and game.region == previous_region and game.player_foot == previous_foot, "无效或其他游戏地图不能传送")
-	game.projectiles.append({"position": game.player_foot, "velocity": Vector2.RIGHT, "life": 1.0})
+	game.projectiles.append({"position": game.player_foot, "velocity": Vector2.RIGHT, "life": 1.0, "fx": "attack-bolt"})
 	game.effects.append({"position": game.player_foot, "life": 0.2})
 	gm.teleport("grove")
 	check(game.projectiles.is_empty() and game.effects.is_empty() and game.hurt_timer >= 1.0, "传送复用切图清理攻击与抵达缓冲")

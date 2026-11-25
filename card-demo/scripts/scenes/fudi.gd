@@ -33,6 +33,8 @@ const MAX_MANA := 100.0
 const MANA_RECOVERY := 4.0
 const PROJECTILE_LIFETIME := 0.85
 const PLAYER_HIT_DURATION := 0.24
+const UNARMED_SLASHES := ["attack-slash", "attack-slash-rise", "attack-slash-cross"]
+const SLASH_CHAIN_WINDOW := 0.90
 const ATTACKS := {
 	"j": {"damage": 26, "cooldown": 0.32, "radius": 112.0, "name": "斩击", "mana": 0},
 	"k": {"damage": 20, "cooldown": 0.85, "radius": 0.0, "name": "灵弹", "mana": 8},
@@ -54,6 +56,8 @@ var loot_glint_time := 0.0
 var cooldowns: Dictionary = {"j": 0.0, "k": 0.0, "l": 0.0}
 var projectiles: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
+var slash_step := 0
+var slash_chain_left := 0.0
 var enemy_feedback := EnemyFeedback.new()
 var gate_vfx := GateVFX.new()
 var mailbox := Mailbox.new()
@@ -557,6 +561,7 @@ func enter_region(id: String, via_gate: bool = false) -> void:
 	model.update_movement(Vector2.ZERO, 0)
 	projectiles.clear()
 	effects.clear()
+	slash_chain_left = 0.0
 	enemy_feedback.bursts.clear()
 	gate_vfx.reset()
 	player_ailments.clear()
@@ -651,25 +656,31 @@ func attack(kind: String) -> bool:
 	if buildings != null:
 		cooldowns[kind] *= buildings.multiplier("cooldown")
 	var radius := float(config.radius)
+	var weapon := ""
 	if equipment != null:
 		radius = equipment.effects.attack_radius(kind, radius)
+		weapon = equipment.effects.weapon()
 	var art: String
 	if kind == "k":
+		var prism := weapon == "w03-prism-saber"
+		art = "attack-cast-prism" if prism else "attack-cast"
+		var bolt_art := "attack-bolt-prism" if prism else "attack-bolt"
 		var origin := player_foot - Vector2(0, 30)
-		var angles: Array = [-0.18, 0.0, 0.18] if equipment != null and equipment.effects.weapon() == "w03-prism-saber" else [0.0]
+		var angles: Array = [-0.18, 0.0, 0.18] if prism else [0.0]
 		for angle: float in angles:
-			projectiles.append({"position": origin + facing * 30, "velocity": facing.rotated(angle) * 620, "life": PROJECTILE_LIFETIME})
-		art = "attack-cast"
+			projectiles.append({"position": origin + facing * 30, "velocity": facing.rotated(angle) * 620,
+				"life": PROJECTILE_LIFETIME, "fx": bolt_art})
 	else:
-		art = "attack-quake" if kind == "l" else "attack-slash"
-		if kind == "j" and equipment != null:
-			var weapon: String = equipment.effects.weapon().get_slice("-", 0)
-			if weapon != "":
-				art = "player-" + weapon
+		var impact := "impact-enemy"
+		if kind == "l":
+			art = "attack-quake-crag" if weapon == "w06-falling-crag" else "attack-quake"
+			impact = "impact-quake"
+		else:
+			art = _slash_art(weapon)
 		for enemy: Dictionary in combat_targets():
 			var offset: Vector2 = enemy.position - player_foot
 			if offset.length() <= radius and (kind == "l" or offset.length() < 25 or offset.normalized().dot(facing) >= 0.15):
-				_damage(enemy, int(config.damage), kind)
+				_damage(enemy, int(config.damage), kind, Vector2.ZERO, impact)
 	effects.append({"position": player_foot, "radius": radius, "life": PixelVFX.LIFETIME, "kind": kind, "facing": facing, "fx": art})
 	if equipment != null:
 		equipment.effects.after_attack(kind, radius)
@@ -678,7 +689,14 @@ func attack(kind: String) -> bool:
 	world_canvas.queue_redraw()
 	return true
 
-func _damage(enemy: Dictionary, amount: int, kind: String = "", direction: Vector2 = Vector2.ZERO) -> void:
+func _slash_art(weapon: String) -> String:
+	if weapon != "":
+		return "player-" + weapon.get_slice("-", 0)
+	slash_step = (slash_step + 1) % UNARMED_SLASHES.size() if slash_chain_left > 0.0 else 0
+	slash_chain_left = SLASH_CHAIN_WINDOW
+	return UNARMED_SLASHES[slash_step]
+
+func _damage(enemy: Dictionary, amount: int, kind: String = "", direction: Vector2 = Vector2.ZERO, impact: String = "impact-enemy") -> void:
 	if int(enemy.hp) <= 0:
 		return
 	if equipment != null:
@@ -686,19 +704,19 @@ func _damage(enemy: Dictionary, amount: int, kind: String = "", direction: Vecto
 		amount = equipment.effects.direct_damage(enemy, amount, kind)
 	if buildings != null:
 		amount = ceili(amount * buildings.multiplier("attack"))
-	_apply_enemy_damage(enemy, amount, "", direction)
+	_apply_enemy_damage(enemy, amount, "", direction, impact)
 	sound_requested.emit("hit")
 	if equipment != null:
 		equipment.effects.after_hit(enemy, kind)
 
-func _apply_enemy_damage(enemy: Dictionary, amount: int, ailment: String = "", direction: Vector2 = Vector2.ZERO) -> void:
+func _apply_enemy_damage(enemy: Dictionary, amount: int, ailment: String = "", direction: Vector2 = Vector2.ZERO, impact: String = "impact-enemy") -> void:
 	# Only bosses have a skill rotation and the delayed damage display.
 	if enemy.has("skill_index"):
 		enemy["hp_trail"] = maxf(enemy.get("hp_trail", enemy.hp), enemy.hp)
 	enemy.hp = maxi(0, int(enemy.hp) - amount)
 	enemy.flash = EnemyFeedback.HIT_FLASH
 	enemy["hit_direction"] = player_foot.direction_to(enemy.position) if direction == Vector2.ZERO else direction
-	enemy_feedback.record(enemy, enemy.hit_direction, ailment)
+	enemy_feedback.record(enemy, enemy.hit_direction, ailment, impact)
 
 func take_enemy_hit(amount: int, ailment: String = "", direction: Vector2 = Vector2.ZERO) -> int:
 	if hurt_timer > 0:
@@ -809,6 +827,7 @@ func _process(delta: float) -> void:
 		model.update_movement(Vector2.ZERO, 0)
 		return
 	loot_glint_time = fmod(loot_glint_time + delta, 1.25)
+	slash_chain_left = maxf(0.0, slash_chain_left - delta)
 	mana = minf(MAX_MANA, mana + delta * MANA_RECOVERY)
 	if equipment != null:
 		equipment.effects.tick(delta)
@@ -870,7 +889,8 @@ func _tick_projectiles(delta: float) -> void:
 				hit = enemy
 				nearest = start.distance_to(closest)
 		if not hit.is_empty():
-			_damage(hit, int(ATTACKS.k.damage), "k", shot.velocity.normalized())
+			var impact := "impact-bolt-prism" if shot.fx == "attack-bolt-prism" else "impact-bolt"
+			_damage(hit, int(ATTACKS.k.damage), "k", shot.velocity.normalized(), impact)
 			shot.life = 0.0
 		if blocked or float(shot.life) <= 0 or not Maps.walkable(region, shot.position, 0):
 			projectiles.remove_at(i)
@@ -966,6 +986,11 @@ func _draw_world() -> void:
 		var color := Color(info.color)
 		var icon: Texture2D = info.get("icon")
 		var is_herb := MaterialArt.HERBS.has(pickup.item)
+		if Loot.ITEMS.has(pickup.item):
+			var mutated: bool = str(pickup.item).contains("@mutated")
+			if mutated or pickup.get("boss_drop", false):
+				var tint := Color("#dea1ff") if mutated else Color("#ffce7c")
+				PixelVFX.draw_rare_drop(canvas, pickup.position, loot_glint_time, tint)
 		if not is_herb:
 			PixelVFX.cue_circle(canvas, pickup.position, 19.0, Color(color, 0.20))
 		if icon != null:
@@ -986,13 +1011,11 @@ func _draw_world() -> void:
 		EnemyFeedback.draw_actor(canvas, enemy, EnemyFeedback.STONE, EnemyFeedback.GUARD_SIZE, Color(enemy.get("tint", Color.WHITE)), lean, scale)
 		canvas.draw_rect(Rect2(point - Vector2(28, 84), Vector2(56, 5)), Color("#18212b"))
 		canvas.draw_rect(Rect2(point - Vector2(28, 84), Vector2(56 * float(enemy.hp) / float(enemy.get("max_hp", 60)), 5)), Color("#dc947e"))
-		if float(enemy.get("attack_fx",0.0)) > 0:
-			PixelVFX.draw(canvas,"guard-"+str(enemy.get("attack_weather","clear")),enemy.get("attack_point",point),PixelVFX.LIFETIME-float(enemy.attack_fx),Vector2.ONE*2)
 	var origin := player_foot - Vector2(0, 30)
 	if facing != Vector2.ZERO:
 		PixelVFX.cue_segment(canvas, origin + facing * 26, origin + facing * 48, 3.0, Color("#f5d69b"))
 	for shot: Dictionary in projectiles:
-		PixelVFX.draw(canvas, "attack-bolt", shot.position, PROJECTILE_LIFETIME - float(shot.life), Vector2.ONE, shot.velocity.angle(), Color.WHITE, true)
+		PixelVFX.draw(canvas, shot.fx, shot.position, PROJECTILE_LIFETIME - float(shot.life), Vector2.ONE, shot.velocity.angle(), Color.WHITE, true)
 	for effect: Dictionary in effects:
 		var age := PixelVFX.LIFETIME - float(effect.life)
 		var angle: float = effect.facing.angle()
@@ -1004,13 +1027,17 @@ func _draw_world() -> void:
 				var half_arc := acos(0.15)
 				if range_alpha > 0.0:
 					PixelVFX.cue_arc(canvas, point, radius, angle - half_arc, angle + half_arc, 3.0, Color(Color("#ffe6ab"), range_alpha))
-				PixelVFX.draw(canvas, effect.fx, point + effect.facing * minf(radius * 0.50, 66.0) - Vector2(0, 30), age, Vector2.ONE * 2, angle)
+				var reach := radius * 0.48 if effect.fx == "player-w05" else minf(radius * 0.50, 66.0)
+				var height := 18.0 if effect.fx == "player-w05" else 30.0
+				PixelVFX.draw(canvas, effect.fx, point + effect.facing * reach - Vector2(0, height), age, Vector2.ONE * 2, angle)
 			"k":
 				PixelVFX.draw(canvas, effect.fx, point + effect.facing * 30 - Vector2(0, 30), age)
 			"l":
 				if range_alpha > 0.0:
 					PixelVFX.cue_arc(canvas, point, radius, 0.0, TAU, 3.0, Color(Color("#d2c5ff"), range_alpha))
-				PixelVFX.draw(canvas, effect.fx, point, age, Vector2(radius / 36.0, radius / 52.0))
+				var wave_color := Color("#ffd19b") if effect.fx == "attack-quake-crag" else Color.WHITE
+				PixelVFX.draw_quake_wave(canvas, point, age, radius, wave_color)
+				PixelVFX.draw(canvas, effect.fx, point - Vector2(0, 13), age, Vector2.ONE * 2)
 
 func _paused() -> bool:
 	return (unsaved_confirm != null and unsaved_confirm.visible) or (restart_confirm != null and restart_confirm.visible) or (persistence != null and persistence.blocked) or menu.visible or get_meta("audio_settings_open", false) or get_meta("fudi_gm_open", false) or tools.is_open() or dialogue.visible or journal.visible or (equipment != null and equipment.is_open())

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Visuals outlive defeated combat targets and use the scene's active time.
 const HIT_FLASH := 0.14
+const IMPACT_DURATION := 0.24
 const GUARD_SIZE := Vector2(76, 76)
 const CHEST_GUARD_SIZE := Vector2(66, 66)
 const BOSS_SCALE := 1.08
@@ -10,7 +11,7 @@ const Bosses := preload("res://scripts/scenes/boss_catalog.gd")
 const PixelVFX := preload("res://scripts/scenes/pixel_vfx.gd")
 var bursts: Array[Dictionary] = []
 
-func record(enemy: Dictionary, direction: Vector2, ailment: String) -> void:
+func record(enemy: Dictionary, direction: Vector2, ailment: String, impact: String) -> void:
 	var fallen: bool = enemy.hp == 0
 	var boss := enemy.has("skill_index")
 	var chest_guard := enemy.has("art") if boss else enemy.has("paid")
@@ -20,7 +21,8 @@ func record(enemy: Dictionary, direction: Vector2, ailment: String) -> void:
 		"boss": boss,
 		"fallen": fallen,
 		"age": 0.0,
-		"duration": (0.80 if boss else 0.56) if fallen else 0.24,
+		"duration": (0.80 if boss else 0.56) if fallen else IMPACT_DURATION,
+		"impact": impact,
 		"color": Color("#efd3ff") if chest_guard else Color.WHITE,
 	}
 	if fallen:
@@ -75,8 +77,12 @@ func draw(canvas: Control) -> void:
 			_draw_sprite(canvas, effect.art, effect.extent, point + direction * recoil_distance * collapse,
 				direction.x * 0.58 * collapse, Vector2(1.0 + 0.14 * collapse, 1.0 - 0.60 * collapse), tint)
 			PixelVFX.draw(canvas, "impact-fallen", center, progress * PixelVFX.LIFETIME, Vector2.ONE * size, 0.0, color)
-		else:
-			PixelVFX.draw(canvas, "impact-enemy", center, progress * PixelVFX.LIFETIME, Vector2.ONE * size, direction.angle(), color)
+		if float(effect.age) < IMPACT_DURATION:
+			var ground_hit: bool = effect.impact == "impact-quake"
+			var impact_point := point - Vector2(0, 12 * size) if ground_hit else center
+			var angle := 0.0 if ground_hit else direction.angle()
+			PixelVFX.draw(canvas, effect.impact, impact_point, float(effect.age) / IMPACT_DURATION * PixelVFX.LIFETIME,
+				Vector2.ONE * size, angle, color)
 		if effect.has("ailment"):
 			var attached: Vector2 = effect.target.position - Vector2(0, 35 * size)
 			PixelVFX.draw(canvas, effect.ailment, attached, effect.age, Vector2.ONE * size, 0.0, Color(1, 1, 1, 1.0 - progress))

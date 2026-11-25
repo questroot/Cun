@@ -42,25 +42,13 @@ static func draw(canvas: CanvasItem, key: String, position: Vector2, age: float,
 	canvas.draw_texture_rect_region(art,Rect2(-Vector2.ONE*48,Vector2.ONE*SIZE),Rect2(frame*SIZE,0,SIZE,SIZE),tint)
 	canvas.draw_set_transform(Vector2.ZERO)
 
-static func draw_cast(canvas: Control, cast: Dictionary) -> void:
-	var s: Dictionary = cast.skill
-	var age: float = LIFETIME - float(cast.life)
-	var angle: float = cast.direction.angle()
-	if s.shape == "line":
-		var center: Vector2 = cast.origin + cast.direction * float(s.reach)*.5
-		draw(canvas,s.fx,center,age,Vector2(float(s.reach)/70.0,float(s.radius)/14.0),angle)
-	elif s.shape == "cross":
-		for axis: float in [angle, angle + PI * 0.5]:
-			draw(canvas, s.fx, cast.target, age, Vector2(4, 2), axis)
-	elif s.shape == "ring":
-		var radius := (float(s.inner) + float(s.radius)) * 0.5
-		for i in range(8):
-			var heading := TAU * i / 8.0
-			var point: Vector2 = cast.target + Vector2.from_angle(heading) * radius
-			draw(canvas, s.fx, point, age, Vector2.ONE, heading + PI * 0.5)
-	else:
-		for zone: Vector2 in cast.zones:
-			draw(canvas,s.fx,zone,age,Vector2.ONE*maxf(1,float(s.radius)/34.0),angle if s.shape == "sector" else 0.0)
+static func draw_quake_wave(canvas: CanvasItem, position: Vector2, age: float, radius: float, tint: Color) -> void:
+	draw(canvas, "attack-quake-wave", position, age, Vector2(radius / 42.0, radius / 54.0), 0.0, tint)
+
+static func draw_rare_drop(canvas: CanvasItem, position: Vector2, cycle: float, tint: Color) -> void:
+	var age := cycle * (0.96 / 1.25) + fposmod(position.x * 0.011 + position.y * 0.007, 0.96)
+	draw(canvas, "loot-beam", position - Vector2(0, 80), age, Vector2(2, 2), 0.0, tint, true)
+	draw(canvas, "loot-glint", position - Vector2(0, 56), age, Vector2.ONE, 0.0, tint.lerp(Color.WHITE, 0.24), true)
 
 static func cue_fill(canvas: CanvasItem, points: PackedVector2Array, color: Color) -> void:
 	var bounds := Rect2(points[0], Vector2.ZERO)

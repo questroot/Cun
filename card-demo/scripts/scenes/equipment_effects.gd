@@ -45,7 +45,7 @@ func direct_damage(target: Dictionary, amount: int, kind: String) -> int:
 		amount += 12
 	if weapon() == "w02-ruinsplitter" and kind != "" and float(target.hp) / float(target.get("max_hp", 60)) <= 0.35:
 		amount = ceili(amount * 1.6)
-		pulse(target.position, "破墟斩", Color("#ffc391"))
+		pulse(target.position, "破墟斩", Color("#ffc391"), "proc-execute")
 	return amount
 
 func incoming_damage(amount: int) -> int:
@@ -94,7 +94,7 @@ func after_hit(target: Dictionary, kind: String) -> void:
 			found = found or is_same(other, target)
 		if not found:
 			slowed.append(target)
-		pulse(target.position, "骨枝缚根", Color("#a9db9a"))
+		pulse(target.position, "骨枝缚根", Color("#a9db9a"), "H02-grove")
 
 func after_attack(kind: String, radius: float) -> void:
 	if kind == "l" and weapon() == "w06-falling-crag":
@@ -137,9 +137,9 @@ func tick(delta: float) -> void:
 		if elapsed + 0.000001 < float(effect.at):
 			continue
 		if effect.kind == "echo":
-			secondary_damage(effect.target, 10, "余烬回响", Color("#f6b576"))
+			secondary_damage(effect.target, 10, "余烬回响", Color("#f6b576"), "", "proc-echo")
 		else:
-			pulse(effect.position, "坠岩余震", Color("#e8bf87"), effect.radius)
+			pulse(effect.position, "坠岩余震", Color("#e8bf87"), "attack-quake-wave", effect.radius)
 			for target: Dictionary in game.combat_targets():
 				if Vector2(target.position).distance_to(effect.position) <= float(effect.radius):
 					secondary_damage(target, 18, "余震 -18", Color("#e8bf87"))
@@ -162,14 +162,14 @@ func tick(delta: float) -> void:
 	game._remove_dead()
 	game.world_canvas.queue_redraw()
 
-func secondary_damage(target: Dictionary, amount: int, label: String, color: Color, ailment: String = "") -> void:
+func secondary_damage(target: Dictionary, amount: int, label: String, color: Color, ailment: String = "", fx: String = "pickup-flash") -> void:
 	if int(target.hp) <= 0:
 		return
 	game._apply_enemy_damage(target, amount, ailment)
-	pulse(target.position, label, color)
+	pulse(target.position, label, color, fx)
 
-func pulse(point: Vector2, label: String, color: Color, radius: float = 38.0) -> void:
-	visuals.append({"position": point, "text": label, "color": color, "radius": radius, "life": 0.75})
+func pulse(point: Vector2, label: String, color: Color, fx: String = "pickup-flash", radius: float = 38.0) -> void:
+	visuals.append({"position": point, "text": label, "color": color, "fx": fx, "radius": radius, "life": 0.75})
 	if visuals.size() > 30:
 		visuals.pop_front()
 	notice = label
@@ -186,9 +186,14 @@ func draw_world() -> void:
 	for effect: Dictionary in visuals:
 		var color: Color = effect.color
 		color.a = clampf(float(effect.life) / 0.75, 0, 1)
-		PixelVFX.draw(game.world_canvas, "pickup-flash", effect.position - Vector2(0, 22), 0.75 - float(effect.life),
-			Vector2.ONE * (float(effect.radius) / 38.0), 0.0, color)
-		game.world_canvas.draw_string(ThemeDB.fallback_font, effect.position + Vector2(-45, -85 - (0.75 - float(effect.life)) * 30), effect.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, color)
+		var age := 0.75 - float(effect.life)
+		if effect.fx == "attack-quake-wave":
+			PixelVFX.draw_quake_wave(game.world_canvas, effect.position, age, effect.radius, color)
+		else:
+			var tint := color if effect.fx == "pickup-flash" else Color(1, 1, 1, color.a)
+			var center: Vector2 = effect.position if effect.fx == "H02-grove" else effect.position - Vector2(0, 22)
+			PixelVFX.draw(game.world_canvas, effect.fx, center, age, Vector2.ONE, 0.0, tint)
+		game.world_canvas.draw_string(ThemeDB.fallback_font, effect.position + Vector2(-45, -85 - age * 30), effect.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, color)
 
 func draw_ailments() -> void:
 	for burn: Dictionary in burns:

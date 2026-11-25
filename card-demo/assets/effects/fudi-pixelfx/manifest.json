@@ -433,8 +433,106 @@
       ]
     },
     {
+      "key": "boss-charge",
+      "source": "arcane/rune-circle",
+      "durations": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ]
+    },
+    {
+      "key": "boss-steel",
+      "source": "impacts/hit-spark",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "boss-leaves",
+      "source": "nature/leaf-storm",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "boss-spray",
+      "source": "water/splash",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "boss-feather",
+      "source": "holy/feather-burst",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "boss-frost",
+      "source": "ice/snowflake-burst",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "boss-rubble",
+      "source": "impacts/blunt-hit",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
       "key": "player-w01",
-      "source": "fire/fire-ring",
+      "source": "melee/scythe-reap",
       "durations": [
         90,
         70,
@@ -462,7 +560,7 @@
     },
     {
       "key": "player-w03",
-      "source": "melee/sword-slash",
+      "source": "melee/dagger-flurry",
       "durations": [
         90,
         70,
@@ -476,7 +574,7 @@
     },
     {
       "key": "player-w05",
-      "source": "melee/thrust",
+      "source": "melee/spear-sweep",
       "durations": [
         90,
         70,
@@ -490,7 +588,7 @@
     },
     {
       "key": "player-w06",
-      "source": "impacts/ground-slam",
+      "source": "melee/hammer-smash",
       "durations": [
         90,
         70,
@@ -505,6 +603,34 @@
     {
       "key": "attack-slash",
       "source": "melee/sword-slash",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "attack-slash-rise",
+      "source": "melee/uppercut",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "attack-slash-cross",
+      "source": "melee/double-slash",
       "durations": [
         90,
         70,
@@ -545,6 +671,34 @@
       ]
     },
     {
+      "key": "attack-cast-prism",
+      "source": "arcane/mana-burst",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "attack-bolt-prism",
+      "source": "projectiles/energy-disc",
+      "durations": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ]
+    },
+    {
       "key": "attack-quake",
       "source": "lightning/thunderclap",
       "durations": [
@@ -559,8 +713,78 @@
       ]
     },
     {
+      "key": "attack-quake-crag",
+      "source": "impacts/ground-slam",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "attack-quake-wave",
+      "source": "local/quake-wave",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
       "key": "impact-enemy",
       "source": "impacts/hit-spark",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "impact-bolt",
+      "source": "lightning/zap-hit",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "impact-bolt-prism",
+      "source": "impacts/parry",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "impact-quake",
+      "source": "impacts/blunt-hit",
       "durations": [
         90,
         70,
@@ -589,6 +813,34 @@
     {
       "key": "impact-fallen",
       "source": "spawn/poof",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "proc-echo",
+      "source": "explosions/small-explosion",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "proc-execute",
+      "source": "impacts/crit-hit",
       "durations": [
         90,
         70,
@@ -710,6 +962,76 @@
         120,
         120,
         120
+      ]
+    },
+    {
+      "key": "guard-swipe",
+      "source": "melee/claw-swipe",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "guard-throw",
+      "source": "impacts/hit-spark",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "guard-chip",
+      "source": "impacts/bullet-impact",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "guard-wake",
+      "source": "local/guard-wake",
+      "durations": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ]
+    },
+    {
+      "key": "guard-skid",
+      "source": "impacts/ground-slam",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
       ]
     },
     {
@@ -911,6 +1233,20 @@
     {
       "key": "loot-glint",
       "source": "local/loot-glint",
+      "durations": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ]
+    },
+    {
+      "key": "loot-beam",
+      "source": "pickups/loot-beam",
       "durations": [
         120,
         120,

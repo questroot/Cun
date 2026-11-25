@@ -292,6 +292,7 @@ func tick(delta: float) -> void:
 				if game.hurt_timer <= 0:
 					mob["attack_fx"] = VFX.LIFETIME
 					mob["attack_point"] = game.player_foot
+					mob["attack_angle"] = offset.angle()
 				game.take_enemy_hit(int(mob.damage), "", Vector2(mob.position).direction_to(game.player_foot))
 		_tick_boss(chest.boss, delta)
 	if game.health <= 0:
@@ -321,7 +322,7 @@ func _tick_boss(boss: Dictionary, delta: float) -> void:
 	if float(boss.windup) > 0:
 		boss.windup = maxf(0, float(boss.windup) - delta)
 		if float(boss.windup) == 0:
-			boss.cast_fx = {"skill":skill,"target":boss.target,"origin":boss.cast_origin,"direction":boss.direction,"zones":boss.zones.duplicate(),"life":VFX.LIFETIME}
+			boss.cast_fx = {"boss_id":boss.id,"skill":skill,"target":boss.target,"origin":boss.cast_origin,"direction":boss.direction,"zones":boss.zones.duplicate(),"life":VFX.LIFETIME}
 			if Skills.hits(boss,game.player_foot):
 				game.take_enemy_hit(ceili(float(skill.damage)*Rules.BOSS_DAMAGE_SCALE), Skills.HIT_AILMENTS.get(boss.id, ""), Vector2(boss.cast_origin).direction_to(game.player_foot))
 			boss.cooldown = skill.cooldown
@@ -391,7 +392,9 @@ func draw_world() -> void:
 				continue
 			_draw_guard(canvas, mob, EnemyFeedback.STONE, EnemyFeedback.CHEST_GUARD_SIZE, "异变守卫", 25)
 			if float(mob.get("attack_fx",0.0)) > 0:
-				VFX.draw(canvas,"guard-fog",mob.get("attack_point",mob.position),VFX.LIFETIME-float(mob.attack_fx),Vector2.ONE*2)
+				var age := VFX.LIFETIME - float(mob.attack_fx)
+				VFX.draw(canvas, "guard-fog", mob.attack_point, age)
+				VFX.draw(canvas, "guard-swipe", mob.attack_point - Vector2(0, 20), age, Vector2.ONE, mob.attack_angle, Color("#f0baff"))
 		var boss: Dictionary = chest.boss
 		if int(boss.hp) > 0:
 			if float(boss.windup) > 0:
@@ -401,13 +404,10 @@ func draw_world() -> void:
 			var art: Texture2D = Bosses.ART[boss.art]
 			var extent := art.get_size() * EnemyFeedback.CHEST_BOSS_SCALE
 			_draw_guard(canvas, boss, art, extent, "守箱·" + str(Bosses.DEFINITIONS[boss.art].name), 56)
-			if not boss.cast_fx.is_empty(): VFX.draw_cast(canvas,boss.cast_fx)
+			if not boss.cast_fx.is_empty(): Skills.draw_cast(canvas, boss.cast_fx)
 		if float(chest.warning) > 0:
 			VFX.cue_arc(canvas, point, 135.0, 0.0, TAU, 5.0, Color("#e3a3ff"))
 			canvas.draw_string(font, point + Vector2(55, -55), "异变惊醒！准备迎战", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#e8c4ff"))
-	for pickup: Dictionary in game.states[game.region].pickups:
-		if pickup.get("chest_boss_drop", false):
-			VFX.draw(canvas, "loot-glint", pickup.position + Vector2(0, -66), game.loot_glint_time * (0.96 / 1.25), Vector2.ONE, 0.0, Color.WHITE, true)
 
 func _draw_guard(canvas: Control, guard: Dictionary, art: Texture2D, extent: Vector2, name: String, width: float) -> void:
 	var point: Vector2 = guard.position

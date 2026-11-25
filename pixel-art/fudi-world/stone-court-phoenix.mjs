@@ -3,8 +3,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const meta = {
-  name: "Stone Court Water Phoenix",
-  desc: "A sea vortex throws up a crested phoenix that arches across the shore and dives into a crown of spray.",
+  name: "Stone Court Phoenix Water Effects",
+  desc: "Sea vortex, arcing water trail, and spray on the stone landing.",
   tags: ["water", "vortex", "phoenix", "splash"],
   size: [352, 228],
   origin: [46, 176],
@@ -16,13 +16,8 @@ export const meta = {
 };
 
 const TAKEOFF = 0.72, CONTACT = 2.54, SPAN = 745 / 3;
-const WING = [[6,2],[13,-3],[20,-13],[25,-19],[34,-25],[42,-38],[43,-30],[38,-21],[47,-29],[46,-21],[40,-14],[46,-18],[43,-10],[35,-5],[41,-6],[36,1],[29,3],[32,5],[24,8],[16,7],[9,5]];
-const BODY = [[-8,-8],[-3,-14],[-4,-19],[0,-23],[6,-23],[12,-20],[13,-14],[9,-9],[11,-1],[9,8],[5,14],[-3,16],[-9,12],[-13,4],[-11,-5]];
-const CREST = [[-5,-17],[-7,-23],[-12,-28],[-10,-29],[-4,-26],[-3,-32],[-7,-38],[-2,-36],[2,-30],[3,-34],[1,-41],[7,-37],[9,-32],[8,-27],[12,-29],[16,-35],[16,-29],[13,-23],[17,-26],[16,-21],[11,-17]];
 
-export function makePhoenix({ TAU, clamp, smooth, ease, fit, hex, rand }) {
-  const gold = hex("#ffdf9a");
-
+export function makePhoenix({ TAU, clamp, smooth, ease, fit, rand }) {
   function flight(time) {
     const u = clamp((time - TAKEOFF) / (CONTACT - TAKEOFF));
     const angle = Math.PI * u;
@@ -68,63 +63,6 @@ export function makePhoenix({ TAU, clamp, smooth, ease, fit, hex, rand }) {
         previous = point;
       }
     }
-  }
-
-  function bird(p, time, color) {
-    const [x, y, heading] = flight(time);
-    const age = time - TAKEOFF;
-    const emerge = smooth(0, 0.20, age);
-    const tuck = smooth(CONTACT - 0.34, CONTACT, time);
-    const beat = Math.sin(age * TAU * 2.75 + 0.2);
-    const pitch = heading * (0.33 + 0.54 * tuck);
-    const size = (0.62 + 0.23 * emerge) * (1 - 0.13 * tuck);
-    const cs = Math.cos(pitch) * size, sn = Math.sin(pitch) * size;
-    const point = ([u, v]) => [x + u * cs - v * sn, y + u * sn + v * cs];
-    const shape = (points, c, alpha = 1) => p.poly(points.map(point), c, alpha * emerge);
-    const line = (a, b, c, alpha = 1) => p.line(...point(a), ...point(b), c, alpha * emerge);
-
-    p.glow(x, y, 28, color[3], 0.31 * emerge);
-    for (let i = 0; i < 4; i++) {
-      const sweep = (i - 1.5) * 7.8;
-      const sway = Math.sin(age * 10 + i * 0.7) * 4;
-      const bend = -12 + sweep + sway;
-      const rib = clamp((3 - i) / 3) * 7;
-      const tail = [[-3,9],[-6,19],[-14 + sweep * 0.5,25], [bend - 4,35 + rib], [bend - 3,42 + rib],[bend + 3,44 + rib],[bend,38 + rib],[bend + 2,32 + rib],[-7 + sweep * 0.4,25],[5,13]];
-      shape(tail, color[i % 2 ? 3 : 2]);
-      p.polyline(tail.slice(0, 6).map(point), color[0], emerge * 0.80);
-      p.polyline([[-3,17],[-10 + sweep * 0.5,25],[bend - 1,34 + rib],[bend - 1,41 + rib]].map(point), color[i % 2 ? 5 : 4], emerge * 0.85);
-    }
-    for (const side of [-1, 1]) {
-      const pose = ([u, v]) => [
-        side * (6 + (u - 6) * (1 - 0.58 * tuck)) * (side < 0 ? 1 : 0.93) - tuck * (u - 6) * 0.31,
-        v * (0.90 + 0.19 * beat) + (u - 6) * (0.44 * beat + 0.48 * tuck),
-      ];
-      const wing = WING.map(pose);
-      shape(wing, color[2]);
-      p.polyline([...wing, wing[0]].map(point), color[0], emerge * 0.85);
-      for (const [tip, notch, root] of [[5, 7, [20,-10]], [8,10,[20,-5]], [11,13,[17,-2]], [14,16,[16,2]], [17,19,[11,4]]]) {
-        const base = pose(root);
-        const ridge = pose([root[0] + 6, root[1] - 5]);
-        shape([base, ridge, wing[tip], wing[notch]], color[tip === 5 ? 4 : 3]);
-        line(ridge, wing[tip], color[5], 0.85);
-      }
-      shape([[6,2],[12,-3],[21,-12],[23,-7],[19,-2],[24,-3],[22,2],[17,5],[11,6]].map(pose), color[4]);
-      line(pose([8,2]), pose([18,-6]), color[5], 0.80);
-    }
-    shape(CREST, color[3]);
-    p.polyline([...CREST, CREST[0]].map(point), color[0], emerge * 0.85);
-    line([1,-40],[5,-32], color[6]);
-    line([-10,-28],[-3,-23], color[5]);
-    line([15,-33],[12,-25], color[5]);
-    shape(BODY, color[3]);
-    p.polyline([...BODY, BODY[0]].map(point), color[0], emerge);
-    shape([[-8,-8],[-3,-13],[-3,-18],[2,-22],[8,-21],[11,-18],[8,-13],[5,-11],[8,-6],[5,3],[1,10],[-4,12],[-8,8],[-5,4],[-9,2],[-6,-3]], color[5]);
-    shape([[-1,-21],[3,-22],[7,-20],[5,-16],[1,-15],[-1,-17]], color[6]);
-    line([-8,5],[-4,13],color[2]);
-    shape([[10,-17],[17,-14],[12,-12],[10,-13]], gold);
-    line([7,-18],[10,-17],color[0]);
-    p.blend(...point([8,-17]), color[0], emerge);
-    p.blend(...point([8,-18]), color[6], emerge);
   }
 
   function splash(p, age, x, size, color, seed) {
@@ -176,7 +114,6 @@ export function makePhoenix({ TAU, clamp, smooth, ease, fit, hex, rand }) {
     whirl(p, time, color);
     splash(p, time - TAKEOFF, 0, 0.50, color, seed + 7);
     if (time >= TAKEOFF) ribbons(p, time, color);
-    if (time >= TAKEOFF && time < CONTACT) bird(p, time, color);
     splash(p, time - CONTACT, SPAN, 1.1, color, seed);
   };
 }

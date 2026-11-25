@@ -3146,12 +3146,25 @@
       "path": "card-demo/assets/stone-court/stone-court-phoenix.png",
       "kind": "image",
       "tags": ["fudi", "pixelfx", "phoenix"],
-      "source": "Baked from pixel-art/fudi-world/stone-court-phoenix.mjs with pixelfx. Silhouette and colors based on the user reference.",
+      "source": "Water effects baked from pixel-art/fudi-world/stone-court-phoenix.mjs with pixelfx.",
       "license": "unknown",
       "author": "Cun project",
       "status": "review",
-      "notes": "80 frames at 20 fps in an 8x10 atlas. Frame size 352x228, sea pivot (46,176).",
-      "sha256": "80abf33652e19bc064d78caf20691a243b72b705474c0b03634a21a6e3e11131"
+      "notes": "Vortex, flight trails and splash, 80 frames at 20 fps in an 8x10 atlas. Frame size 352x228, sea pivot (46,176).",
+      "sha256": "85dd6408aea9ee672e5478ba93d60b110dbb12e26c60c61e851a376b708dd748"
+    },
+    {
+      "id": "asset_e434bb89571e4594",
+      "name": "stone-court-phoenix-painting",
+      "path": "card-demo/assets/stone-court/stone-court-phoenix-painting.png",
+      "kind": "image",
+      "tags": ["fudi", "phoenix", "character"],
+      "source": "User-supplied hand-painted phoenix reference, keyed and split by pixel-art/fudi-world/stone-court-phoenix-painting.py.",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "Five transparent 512x512 layers packed in a 3x2 atlas. Godot sets separate joints for wings, crest and tail.",
+      "sha256": "6eb05573de4fc66dd2664b0708122e78bff097147975d92a69ef20035f173b12"
     }
   ]
 }

@@ -1,5 +1,5 @@
 extends RefCounted
-## Four authored moves per boss. Geometry is shared by telegraphs, damage and observations.
+## Five authored moves per boss. Geometry is shared by telegraphs, damage and observations.
 const VFX := preload("res://scripts/scenes/pixel_vfx.gd")
 const MOVES := {
 	"H01": [
@@ -42,6 +42,14 @@ const MOVES := {
 const HALF_ANGLE := PI * 0.36
 const SHAPE_NAMES := {"circle":"圆形","ring":"环形","line":"直线","sector":"扇形","multi":"多点","cross":"十字"}
 const HIT_AILMENTS := {"H05": "status-freeze"}
+const CAST_STYLE := {
+	"H01": ["boss-steel", Color("#ffad84")],
+	"H02": ["boss-leaves", Color("#adea93")],
+	"H03": ["boss-spray", Color("#8de8ff")],
+	"H04": ["boss-feather", Color("#ffe7a3")],
+	"H05": ["boss-frost", Color("#bed3ff")],
+	"H06": ["boss-rubble", Color("#ffc18a")],
+}
 
 static func current(boss: Dictionary) -> Dictionary:
 	return MOVES[boss.id][int(boss.get("skill_index", 0)) % 5]
@@ -131,3 +139,65 @@ static func draw_warning(canvas: Control, boss: Dictionary) -> void:
 			for i in range(polygon.size()):
 				VFX.cue_segment(canvas, polygon[i], polygon[(i + 1) % polygon.size()], 3.0, Color("#ffae78"))
 	VFX.cue_arc(canvas, boss.target, 18.0, -PI/2, -PI/2 + maxf(0.02, progress * TAU), 4.0, Color("#fff1c9"))
+	var color: Color = CAST_STYLE[boss.id][1]
+	VFX.draw(canvas, "boss-charge", boss.position, progress * 0.92, Vector2(2, 1),
+		0.0, Color(color, lerpf(0.45, 1.0, progress)), true)
+
+static func draw_cast(canvas: Control, cast: Dictionary) -> void:
+	var skill: Dictionary = cast.skill
+	var age := VFX.LIFETIME - float(cast.life)
+	var angle: float = cast.direction.angle()
+	var target: Vector2 = cast.target
+	var radius := float(skill.radius)
+	var sweep := 1.0 - pow(maxf(0.0, 1.0 - age / 0.44), 2.0)
+	var fade := 1.0 - smoothstep(0.22, VFX.LIFETIME, age)
+	var style: Array = CAST_STYLE[cast.boss_id]
+	var accent := Color(style[1], 0.64 * fade)
+	var debris := Color(Color.WHITE, 0.9 * fade)
+	match skill.shape:
+		"line":
+			var origin: Vector2 = cast.origin
+			var reach := float(skill.reach)
+			var end: Vector2 = origin + cast.direction * reach
+			VFX.draw(canvas, skill.fx, origin.lerp(end, 0.5), age, Vector2(reach / 70.0, radius / 14.0), angle)
+			_draw_front(canvas, origin, end, age, sweep, style[0], accent, debris)
+		"cross":
+			for axis: float in [angle, angle + PI * 0.5]:
+				VFX.draw(canvas, skill.fx, target, age, Vector2(4, 2), axis)
+				var arm := Vector2.from_angle(axis) * 180.0
+				_draw_front(canvas, target, target + arm, age, sweep, style[0], accent, debris)
+				_draw_front(canvas, target, target - arm, age, sweep, style[0], accent, debris)
+		"ring":
+			var inner := float(skill.inner)
+			var middle := (inner + radius) * 0.5
+			for i in range(6):
+				var heading := angle + TAU * i / 6.0
+				VFX.draw(canvas, skill.fx, target + Vector2.from_angle(heading) * middle, age, Vector2.ONE, heading + PI * 0.5)
+			var edge := lerpf(inner + 9.0, radius - 9.0, sweep)
+			for i in range(4):
+				var heading := angle + i * PI * 0.5 + sweep * 0.26
+				VFX.cue_arc(canvas, target, edge, heading - 0.45, heading + 0.44, 5.0, accent)
+				VFX.draw(canvas, style[0], target + Vector2.from_angle(heading) * edge, age, Vector2.ONE, heading + PI * 0.5, debris)
+		"sector":
+			var center: Vector2 = target + cast.direction * radius * 0.42
+			VFX.draw(canvas, skill.fx, center, age, Vector2.ONE * (radius / 62.0), angle)
+			var edge := radius * lerpf(0.22, 0.96, sweep)
+			VFX.cue_arc(canvas, target, edge, angle - HALF_ANGLE, angle + HALF_ANGLE, 6.0, accent)
+			for side: float in [-0.58, 0.58]:
+				var heading := angle + HALF_ANGLE * side
+				VFX.draw(canvas, style[0], target + Vector2.from_angle(heading) * edge, age, Vector2.ONE, heading, debris)
+		_:
+			for zone: Vector2 in cast.zones:
+				VFX.draw(canvas, skill.fx, zone, age, Vector2.ONE * (radius / 34.0))
+				var edge := radius * lerpf(0.24, 0.93, sweep)
+				for side: float in [-1.0, 1.0]:
+					var heading := angle + side * PI * 0.5
+					VFX.cue_arc(canvas, zone, edge, heading - 0.62, heading + 0.62, 5.0, accent)
+					VFX.draw(canvas, style[0], zone + Vector2.from_angle(heading) * edge, age, Vector2.ONE, heading, debris)
+
+static func _draw_front(canvas: Control, origin: Vector2, end: Vector2, age: float, sweep: float,
+		fx: String, accent: Color, debris: Color) -> void:
+	var head := origin.lerp(end, lerpf(0.11, 0.96, sweep))
+	var tail := origin.lerp(end, maxf(0.0, sweep - 0.29))
+	VFX.cue_segment(canvas, tail, head, 6.0, accent)
+	VFX.draw(canvas, fx, head, age, Vector2.ONE, origin.angle_to_point(end), debris)

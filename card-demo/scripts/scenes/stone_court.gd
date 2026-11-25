@@ -2,6 +2,7 @@ extends Control
 
 const Hero = preload("res://scripts/scenes/hero_walk_sprite.gd")
 const UI = preload("res://scripts/scenes/exploration_style.gd")
+const PaintedPhoenix = preload("res://scripts/scenes/stone_court_painted_phoenix.gd")
 const STONE_BRICK := preload("res://assets/stone-court/stone-brick-guofeng.png")
 const TIDE_SHEET := preload("res://assets/stone-court/stone-court-tide.png")
 const PHOENIX_SHEET := preload("res://assets/stone-court/stone-court-phoenix.png")
@@ -23,6 +24,7 @@ const PHOENIX_SCALE := 3.0
 var world := Node2D.new()
 var tide := Sprite2D.new()
 var phoenix := Sprite2D.new()
+var painted_phoenix := PaintedPhoenix.new()
 var hero_shadow := Node2D.new()
 var starlight := Node2D.new()
 var hero := Hero.new()
@@ -61,6 +63,7 @@ func _ready() -> void:
 	phoenix.position = PHOENIX_SEA_ORIGIN - PHOENIX_PIVOT * PHOENIX_SCALE
 	phoenix.hide()
 	world.add_child(phoenix)
+	world.add_child(painted_phoenix)
 	hero.position = foot
 	world.position = _camera_target()
 
@@ -127,6 +130,7 @@ func advance(direction: Vector2, delta: float) -> void:
 	phoenix.visible = tide_cycle == 2 and tide_time < PHOENIX_DURATION
 	if phoenix.visible:
 		phoenix.frame = floori(tide_time * PHOENIX_FPS)
+	painted_phoenix.pose_flight(tide_time if phoenix.visible else 0.0, PHOENIX_SEA_ORIGIN)
 	hero_shadow.queue_redraw()
 	starlight.queue_redraw()
 

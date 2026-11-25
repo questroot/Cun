@@ -19,6 +19,7 @@ const red = ["#3e2439", "#8d374c", "#c4515a", "#ed8671", "#ffba8e", "#ffe2bd", "
 const green = ["#263022", "#425535", "#62864b", "#9dbe63", "#c6e589", "#eef9b9", "#fafbe1"];
 const gold = ["#362334", "#684731", "#9c6949", "#d39c58", "#ffce82", "#ffe9b5", "#fff6db"];
 const spirit = ["#1d1743", "#363184", "#5555bd", "#7a7de7", "#a4a6fa", "#c7d1ff", "#e3efff", "#ffffff"];
+const prism = ["#2a1849", "#482762", "#824394", "#ba65b7", "#ee97ca", "#ffd3ed", "#fff5f3"];
 
 // key: [upstream effect, rendered width limit, height limit, sampling window, options, X offset]
 const replacements = {
@@ -54,20 +55,40 @@ const replacements = {
   "H06-chain": ["local/rust-chain", 88, 24, [.04, .91]],
   "H06-resonance": ["nature/quake", 75, 54, [.09, 1.65], { palette: gold, glow: gold }],
   "H06-pendulum": ["local/pendulum-chain", 87, 25, [.16, .91]],
+  "boss-charge": ["arcane/rune-circle", 77, 36, undefined, {
+    palette: ["#303647", "#555f73", "#808d9c", "#a9bac7", "#d5e7eb", "#f6fbff"],
+  }],
+  "boss-steel": ["impacts/hit-spark", 58, 40, [.018, .35], { palette: red }],
+  "boss-leaves": ["nature/leaf-storm", 61, 48, [.18, 1.65], { palette: green }],
+  "boss-spray": ["water/splash", 59, 58, [.19, 1.45], { stone: false }],
+  "boss-feather": ["holy/feather-burst", 58, 62, [.12, 1.62], { palette: gold }],
+  "boss-frost": ["ice/snowflake-burst", 60, 54, [.37, 2.04]],
+  "boss-rubble": ["impacts/blunt-hit", 62, 49, [.065, .7], { palette: gold }],
 
-  "player-w01": ["fire/fire-ring", 78, 65, [.29, 2.52]],
+  "player-w01": ["melee/scythe-reap", 79, 72, [.19, 1.4], { palette: red }],
   "player-w02": ["melee/heavy-cleave", 73, 67, [.19, .83], { palette: gold }],
-  "player-w03": ["melee/sword-slash", 78, 77, [.015, .43]],
-  "player-w05": ["melee/thrust", 79, 46, [.035, .34], { palette: gold }],
-  "player-w06": ["impacts/ground-slam", 77, 66, [.04, 1.45], { palette: gold }],
+  "player-w03": ["melee/dagger-flurry", 78, 76, [.055, .68], { palette: prism }],
+  "player-w05": ["melee/spear-sweep", 88, 41, [.09, .89], { palette: green }],
+  "player-w06": ["melee/hammer-smash", 78, 66, [.08, 1.26], { palette: gold }],
   "attack-slash": ["melee/sword-slash", 79, 76, [.015, .43], { palette: gold }],
+  "attack-slash-rise": ["melee/uppercut", 79, 80, [.047, .52], { palette: gold }],
+  "attack-slash-cross": ["melee/double-slash", 80, 78, [.047, .58], { palette: gold }],
   "attack-cast": ["arcane/mana-burst", 73, 64, [.19, .85], { palette: spirit }],
   "attack-bolt": ["projectiles/plasma-shot", 53, 32, undefined, { palette: spirit, size: 9 }, -17],
-  "attack-quake": ["lightning/thunderclap", 85, 78, [.195, .96], { palette: spirit }],
+  "attack-cast-prism": ["arcane/mana-burst", 74, 61, [.36, 1.18], { palette: prism, seed: 19 }],
+  "attack-bolt-prism": ["projectiles/energy-disc", 52, 29, undefined, { palette: prism, light: .48 }, -12],
+  "attack-quake": ["lightning/thunderclap", 70, 67, [.195, .96], { palette: spirit }],
+  "attack-quake-crag": ["impacts/ground-slam", 78, 70, [.025, 1.26], { palette: gold }],
+  "attack-quake-wave": ["local/quake-wave", 84, 69, [.015, .94]],
 
   "impact-enemy": ["impacts/hit-spark", 54, 70, [.005, .43], { palette: gold }, 17],
+  "impact-bolt": ["lightning/zap-hit", 62, 47, [.078, .51], { palette: spirit }, -8],
+  "impact-bolt-prism": ["impacts/parry", 62, 61, [.09, .56], { palette: prism }],
+  "impact-quake": ["impacts/blunt-hit", 61, 52, [.025, .61], { palette: spirit }],
   "impact-player": ["impacts/blunt-hit", 77, 65, [.015, .68], { palette: red }],
   "impact-fallen": ["spawn/poof", 82, 72, [.015, 1.29]],
+  "proc-echo": ["explosions/small-explosion", 61, 62, [.075, .88], { palette: red, stone: "#634247" }],
+  "proc-execute": ["impacts/crit-hit", 65, 66, [.06, .66], { palette: gold }],
 
   "guard-clear": ["nature/leaf-storm", 61, 60, [.2, 2.02]],
   "guard-fog": ["shadow/shadow-flames", 58, 67, [.14, 2.12]],
@@ -77,6 +98,11 @@ const replacements = {
   "guard-storm": ["lightning/lightning-strike", 64, 81, [.75, 1.43]],
   "guard-wind": ["nature/tornado", 59, 74, [.2, 1.65]],
   "guard-stone": ["local/stone-shot", 58, 35, undefined, undefined, -12],
+  "guard-swipe": ["melee/claw-swipe", 66, 66, [.069, .56], { palette: gold, seed: 11 }],
+  "guard-throw": ["impacts/hit-spark", 58, 46, [.024, .39], { palette: gold }, 8],
+  "guard-chip": ["impacts/bullet-impact", 67, 51, [.03, .93], { palette: gold }, -5],
+  "guard-wake": ["local/guard-wake", 86, 34, undefined, undefined, -3],
+  "guard-skid": ["impacts/ground-slam", 79, 52, [.14, 1.24], { palette: gold }],
 
   "status-buff": ["holy/blessing", 51, 66],
   "status-burn": ["fire/spirit-flame", 53, 65, undefined, { palette: red }],
@@ -97,7 +123,10 @@ const replacements = {
   "weather-wind": ["local/wind", 68, 49],
   "weather-heat": ["local/embers", 52, 58],
   "weather-clear": ["local/sun-motes", 54, 38],
-  "loot-glint": ["local/loot-glint", 38, 36],
+  "loot-glint": ["local/loot-glint", 77, 80],
+  "loot-beam": ["pickups/loot-beam", 76, 87, undefined, {
+    palette: ["#151525", "#242837", "#414957", "#5c6778", "#8393a9", "#b5c4d9", "#dde6f2", "#ffffff"],
+  }],
   "pickup-flash": ["pickups/collect-burst", 62, 62, [.015, 1.05]],
   "building-ripple": ["water/ripples", 87, 35, undefined, {
     palette: ["#161721", "#32363d", "#53616a", "#758785", "#9fb4af", "#bccfc9", "#ecf6eb", "#fffef1"],
@@ -126,8 +155,9 @@ for (const [key, [id, width, height, window, options, dx = 0]] of Object.entries
   for (let n = 0; n < count; n++) {
     fx.update(start + (end - start) * n / (fullLoop ? count : count - 1) - fx.t);
     clearFrame(frame);
-    // The source strike darkens its demo backdrop in the back layer.
-    fx.draw(frame, id === "lightning/lightning-strike" ? "front" : undefined);
+    // Exclude the strike's demo backdrop and the loot beam's sample sword.
+    const layer = id === "lightning/lightning-strike" ? "front" : id === "pickups/loot-beam" ? "back" : undefined;
+    fx.draw(frame, layer);
     const rgba = composite(frame, new Uint8ClampedArray(w * h * 4));
     samples.push(rgba);
     for (let row = 0; row < h; row++) {
