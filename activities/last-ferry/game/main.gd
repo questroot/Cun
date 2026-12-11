@@ -1,4 +1,26 @@
 extends Node2D
+const ChapterPresentation = preload("res://chapter_presentation.gd")
+var chapter_presentation = ChapterPresentation.new()
+# Opening is transient: a loaded VERSION1 save never replays an introduction.
+var chapter_opening_age := -1.0
+var opening_paper_step := 0
+
+func handle_opening_paper() -> bool:
+	if story.s.identity != "xu" or story.s.place != "house" or player.distance_to(Vector2(320,340))>85 or opening_paper_step>=3: return false
+	chapter_opening_age = -1.0
+	opening_paper_step += 1
+	chapter_presentation.line = ["许宁将钥匙压在签名处，执笔停住。照片角顶住笔尖。\nE 抽出照片；也可先出门。","她把旧照从纸下抽出，放在桌边干处。未看照片，不替它认人。\nE 拿回钥匙。","钥匙收回手里，签名处仍空着。许宁：先住一晚。\n现在可亲自查看纸和照片，或离开。"][opening_paper_step-1]
+	queue_redraw()
+	return true
+
+func step_chapter_opening(delta: float) -> void:
+	if chapter_opening_age < 0 or modal_open or paused: return
+	chapter_opening_age += minf(delta,0.1)
+	var part := mini(2,int(chapter_opening_age/3.0))
+	var xu_lines := ["过户纸压着一角旧照。钥匙还在许宁手里。", "旧桌就在屋内。可以先放稳钥匙理开照片，也可以立即出门。", "门后的盆没有接到桌脚的滴水。没有人替你决定先做哪件事。"]
+	var he_lines := ["阿禾将灯芯卷推到账页旁。陶婶挡住落笔处：两份，别又抄成一份。", "阿禾：周伯前天才拿过。陶婶：所以我让你记今天的。前天不是今天。", "陶婶把账推回来：你自己送去，自己问。回来把交没交写清。"]
+	chapter_presentation.line = xu_lines[part] if story.s.identity == "xu" else he_lines[part]
+	if chapter_opening_age >= 9: chapter_opening_age = -1.0; chapter_presentation.line = ""
 const Story = preload("res://story_state.gd")
 const CohesiveKit = preload("res://ferry_cohesive_kit.gd")
 var cohesive_kit = CohesiveKit.new()
@@ -111,6 +133,7 @@ func shelter_wait_scene() -> Dictionary:
 	if not started or story.s.place != "shelter": return {}
 	if story.s.ending == "flood" or (story.s.phase == "night" and (story.flag("closing_light") or story.flag("closing_release"))): return {}
 	var view: Dictionary = story.wait_view()
+	if not view.is_empty(): view.zhou = chapter_presentation.position("zhou",view.zhou)
 	return view if view.get("present",false) and (story.s.phase != "epilogue" or story.s.ending == "light") else {}
 
 func rect_description(rect: Rect2) -> Dictionary:
@@ -377,7 +400,7 @@ func draw_shelter_actors() -> void:
 	var bodies: Array = [{"kind":"table","foot":355.0},{"kind":"player","foot":player.y+24}]
 	if not wait.is_empty():
 		if not carried: bodies.append({"kind":"chair","foot":wait.chair.y+11})
-		bodies.append({"kind":"zhou","foot":wait.zhou.y+20})
+		bodies.append({"kind":"zhou","foot":chapter_presentation.position("zhou",wait.zhou).y+20})
 	bodies.sort_custom(func(a,b): return a.foot < b.foot)
 	for body in bodies:
 		match body.kind:
@@ -392,6 +415,11 @@ func draw_shelter_actors() -> void:
 				if wait.wet and not wait.carried: record_draw("draw_arc",[wait.chair+Vector2(0,10),22,0,PI,12,Color("75a5bb"),2])
 				cohesive_kit.stool(self,wait.chair)
 			"zhou":
+				if chapter_presentation.positions.has("zhou"):
+					var chapter_pos: Vector2 = chapter_presentation.position("zhou",wait.zhou)
+					cohesive_kit.actor(self,"zhou_E",chapter_pos+Vector2(0,20))
+					chapter_presentation.draw_actor_gesture(self,"zhou",chapter_pos)
+					continue
 				if wait.pose == "standing":
 					cohesive_kit.actor(self,"zhou_"+zhou_motion_view.get("direction","S"),wait.zhou+Vector2(0,20))
 					continue
@@ -708,9 +736,20 @@ func show_title() -> void:
 	button(modal_body, "退出游戏", func(): get_tree().quit())
 	refresh_ui()
 
+func add_label(parent: Node, text: String, size: int) -> void:
+	var line := Label.new()
+	line.text = text
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.add_theme_font_size_override("font_size",size)
+	parent.add_child(line)
+
 func start_game(identity: String) -> void:
+	opening_paper_step = 0
+	cancel_chapter_work()
 	comparing_photo = false
 	story.fresh(identity)
+	chapter_presentation.reset()
+	chapter_opening_age = 0.0
 	started = true
 	player = Vector2(story.s.x, story.s.y)
 	reset_actor_motion()
@@ -727,12 +766,17 @@ func save_game() -> void:
 	refresh_ui()
 
 func load_game() -> void:
-	boat_approach_offset = 0.0
-	roof_guest_walking = false
-	roof_guest_position = Vector2(635,490)
-	pulling_cart = false
-	pulling_awning = false
+	# Failed/invalid loads must preserve the current in-flight world presentation.
 	if story.load_game():
+		opening_paper_step = 3
+		cancel_chapter_work()
+		chapter_opening_age = -1.0
+		chapter_presentation.reset()
+		boat_approach_offset = 0.0
+		roof_guest_walking = false
+		roof_guest_position = Vector2(635,490)
+		pulling_cart = false
+		pulling_awning = false
 		if story.flag("roof_leak_shown"): roof_guest_position = Vector2(565,395)
 		comparing_photo = false
 		started = true
@@ -895,7 +939,21 @@ func _process(delta: float) -> void:
 			var wave := sin(audio_time * 130.0) * 0.05 + sin(audio_time * 173.0) * 0.025 + rng.randf_range(-0.018, 0.018)
 			playback.push_frame(Vector2(wave, wave))
 	ferry_atmosphere.update(self)
-	if started: update_actor_motion(delta)
+	if started:
+		if not chapter_work_id.is_empty() and player.distance_to(chapter_work_origin)>70:
+			cancel_chapter_work()
+			chapter_presentation.line = "你先放下手里的动作；回来可重新接手。"
+		chapter_presentation.step(self,delta)
+		if not modal_open and not paused and story.chapter_view().is_empty():
+			if story.s.place == "street" and story.flag("tool_returned"):
+				for beat in ["count_tools","mother_call","ge_return"]:
+					if not story.flag("chapter_"+beat):
+						chapter_presentation.begin(self,beat)
+						break
+			elif story.s.place == "steps" and story.s.phase == "night" and not story.flag("boat_arrival_pending") and not story.flag("released") and not story.flag("chapter_stow_board"):
+				chapter_presentation.begin(self,"stow_board")
+		step_chapter_opening(delta)
+		update_actor_motion(delta)
 	if not started or modal_open or paused or story.s.left: return
 	presentation_step(delta)
 	# World geometry rebuilds clear nearest; compare against the frame's actual
@@ -993,7 +1051,7 @@ func _process(delta: float) -> void:
 	for obj in scene_objects:
 		var d := player.distance_to(obj.pos)
 		if obj.id == "wait_chair" and d > 64: continue
-		if d < distance or (obj.id == "wait_chair" and d <= 64):
+		if d < distance:
 			distance = d
 			nearest = obj.id
 	if previous != nearest or previous_title != object_title(nearest): refresh_ui()
@@ -1154,6 +1212,7 @@ func update_world() -> void:
 			for obj in scene_objects:
 				if obj.id == "ge": obj.title = "帮邻居扎撤离包的老葛"
 				if obj.id == "tao": obj.title = "收存受潮账货的陶婶"
+	chapter_presentation.apply(self)
 	queue_redraw()
 
 func river_in_place(id: String) -> void:
@@ -1197,6 +1256,7 @@ func refresh_ui() -> void:
 	elif pulling_awning and story.s.place == "shelter":
 		foot_hint.text = "正握住棚绳 · 向下退拉棚布\nE系住或松手；绳端未到木桩时可松手再续。"
 	if story.s.left:
+		button(action_box, "回到渡口走访（保留本次后果）", func(): story.s.left = false; travel("street"))
 		button(action_box, "本活动首版到此 · 返回身份选择", func(): started = false; show_title())
 		button(action_box, "退出游戏", func(): get_tree().quit())
 		return
@@ -1256,11 +1316,13 @@ func show_current_response(title: String) -> void:
 
 func act_button(text: String, id: String) -> void:
 	button(modal_body, text, func():
+		if begin_chapter_work(id): return
 		if conversation_target == "zhou" and id in ["deliver", "verify", "zhou_memory", "signal_guess", "promise_forever", "waiting_plan", "force", "apologize", "hypothesis_voices", "hypothesis_brightness", "hypothesis_signals", "wick_explain", "photo_zhou"]:
 			continue_zhou(id)
 		elif conversation_target in ["closing_zhou", "release_scene"] and id in ["closing_ring", "closing_speak", "closing_silent", "closing_watch", "release_rope", "release_watch"]:
 			var target := conversation_target
-			story.act(id)
+			var chapter_acted: bool = story.act(id)
+			chapter_action_feedback(id,chapter_acted)
 			if id == "release_rope":
 				last_place = ""
 				update_world()
@@ -1287,7 +1349,9 @@ func continue_river(id: String) -> void:
 	if story.s.phase != "night" and not id in ["photo_same", "photo_shift"]: return
 	var location := Vector2(460,295) if target == "mooring" else Vector2(570,335)
 	if player.distance_to(location) >= 96: return
-	story.act(id)
+	if chapter_presentation.delegate_question(self,"xu_voice" if id == "ask_departure" else id): return
+	var chapter_acted: bool = story.act(id)
+	chapter_action_feedback(id,chapter_acted)
 	conversation_response = story.notice
 	response_count += 1
 	modal_open = false
@@ -1304,7 +1368,9 @@ func continue_zhou(id: String) -> void:
 		nearest = "zhou"
 		interact()
 		return
-	story.act(id)
+	if chapter_presentation.delegate_question(self,"xu_voice" if id == "ask_departure" else id): return
+	var chapter_acted: bool = story.act(id)
+	chapter_action_feedback(id,chapter_acted)
 	conversation_response = story.notice
 	response_count += 1
 	modal_open = false
@@ -1338,6 +1404,10 @@ func settle_shelter_entry() -> void:
 	reset_actor_motion()
 
 func travel(place: String) -> void:
+	cancel_chapter_work()
+	chapter_opening_age = -1.0
+	chapter_presentation.line = ""
+	chapter_presentation.positions.clear()
 	pulling_cart = false
 	pulling_awning = false
 	if story.flag("stock_carried"):
@@ -1370,11 +1440,140 @@ func travel(place: String) -> void:
 	settle_shelter_entry()
 	refresh_ui()
 
+# Short player-paced work scenes. Only the last deliberate E calls existing rules.
+var chapter_work_id := ""
+var chapter_work_step := 0
+var chapter_work_origin := Vector2.ZERO
+var chapter_work_committing := false
+const CHAPTER_WORK := {
+	"return":["许宁握住半哨，周伯从衣袋理出红绳。本人伸手之前，旧物仍由岸上保管。","E 将半哨和绳结放到各自本人手边；走开便先收回。"],
+	"ledger":["阿禾拆开账页绳结；陶婶按住前天那行。","E 将今天两份另记一行；走开可暂放笔。"],
+	"wick_keep":["阿禾托起纸包，拉开干货抽屉。","E 把纸包放干处，记未交；不是陶婶不给。"],
+	"deliver":["阿禾将纸包托到周伯手边，周伯先压住散纸角。","E 松手交给他；未松手仍由你携带。"],
+	"remove_shade":["周伯让出罩扣一侧，手掌改扶底座。你托住罩沿。","E 松开卡扣、把罩放到架旁；可先停手离开。"],
+	"retrieve_tongue":["棉线还绕着薄铜片。周伯：别拉，线头在下面。","E 解开线结，接住铜舌；不扯断它。"],
+	"install_tongue":["你将铜舌薄端对准钟腹挂孔，另一手托着钟沿。","E 挂稳后轻推；周伯侧耳等这一声。"]}
+
+func begin_chapter_work(id: String) -> bool:
+	if chapter_work_committing or not CHAPTER_WORK.has(id): return false
+	if id == "return" and (story.s.place != "steps" or story.flag("returned") or not story.has("xu_wish") or not story.has("xiaoman_wish") or not story.has("shen_wish")): return false
+	if id in ["ledger","wick_keep","deliver"] and story.s.identity != "he": return false
+	if id == "ledger" and story.has("purchases"): return false
+	if id in ["wick_keep","deliver"] and not story.item("新灯芯"): return false
+	if id in ["remove_shade","retrieve_tongue"] and not story.flag("consent"): return false
+	if id == "remove_shade" and story.flag("shade_off"): return false
+	if id == "retrieve_tongue" and (not story.flag("shade_off") or story.flag("tongue_taken")): return false
+	if id == "install_tongue" and not story.item("拆下的铜舌"): return false
+	if id == "remove_shade" and not story.flag("chapter_repair_space"):
+		chapter_presentation.begin(self,"repair_space")
+	chapter_work_id = id
+	chapter_work_step = 0
+	chapter_work_origin = player
+	chapter_opening_age = -1.0
+	close_modal()
+	chapter_presentation.line = CHAPTER_WORK[id][0]+"\nE 接着做；也可先离开。"
+	queue_redraw()
+	return true
+
+func draw_chapter_work() -> void:
+	# Hands/props share the live player stance; no second NPC body or evidence.
+	var hand := player+Vector2(19,3)
+	var reach := hand+Vector2(17,-13 if chapter_work_step==0 else -4)
+	record_draw("draw_line",[player+Vector2(8,-8),reach,Color("bba58c"),5])
+	if chapter_work_id == "return":
+		draw_return_hands(false)
+	elif chapter_work_id == "ledger":
+		record_draw("draw_rect",[Rect2(hand+Vector2(-5,-10),Vector2(38,27)),Color("d8caa8")])
+		for i in range(2): record_draw("draw_line",[hand+Vector2(0,i*9),hand+Vector2(26,i*9),Color("605d50"),2])
+		record_draw("draw_line",[reach,hand+Vector2(21,8),Color("343c39"),3])
+	elif chapter_work_id in ["deliver","wick_keep"]:
+		record_draw("draw_rect",[Rect2(reach-Vector2(12,6),Vector2(24,12)),Color("d7c7a3")])
+		record_draw("draw_line",[reach-Vector2(0,6),reach+Vector2(0,6),Color("8d7450"),2])
+	else:
+		var prop := Vector2(250,360) if chapter_work_id != "install_tongue" else Vector2(550,240)
+		record_draw("draw_line",[reach,prop,Color("bba58c"),3])
+		if chapter_work_id == "remove_shade":
+			record_draw("draw_arc",[prop,23,PI,TAU,20,Color("e2dcca"),4])
+		else:
+			record_draw("draw_line",[reach-Vector2(0,10),reach+Vector2(0,9),Color("c4a26a"),4])
+		var zhou := zhou_position()
+		record_draw("draw_line",[zhou+Vector2(8,-5),zhou+Vector2(28,-9),Color("bba58c"),4])
+		record_draw("draw_string",[font,zhou+Vector2(-40,-40),"底下扶稳。" if not story.flag("forced") else "先修。",HORIZONTAL_ALIGNMENT_LEFT,180,16,Color("dccfaf")],true)
+
+func draw_return_hands(done: bool) -> void:
+	# Only hands and possessions: existing scene owns all bodies.
+	var xu_hand := player+Vector2(12,-6) if story.s.identity=="xu" else Vector2(517,384)
+	var zhou_hand := Vector2(586,405)
+	for hand in [xu_hand,zhou_hand]:
+		var end: Vector2=hand+Vector2(24 if done else 10,-5)
+		record_draw("draw_line",[hand,end,Color("bba58c"),4])
+		if done: record_draw("draw_circle",[end,4,Color("bba58c")])
+	if not done:
+		record_draw("draw_line",[xu_hand+Vector2(9,-5),xu_hand+Vector2(18,-5),Color("c4a26a"),4])
+		record_draw("draw_arc",[zhou_hand+Vector2(12,-5),7,0,TAU,16,Color("ad6259"),2])
+	else:
+		record_draw("draw_line",[xu_hand+Vector2(37,-5),xu_hand+Vector2(46,-5),Color("c4a26a"),4])
+		record_draw("draw_arc",[zhou_hand+Vector2(41,-5),7,0,TAU,16,Color("ad6259"),2])
+
+func cancel_chapter_work() -> void:
+	chapter_work_id = ""
+	chapter_work_step = 0
+	chapter_work_committing = false
+
+func advance_chapter_work() -> bool:
+	if chapter_work_id.is_empty(): return false
+	if player.distance_to(chapter_work_origin)>70:
+		chapter_work_id = ""
+		chapter_presentation.line = "你先放下手里的动作。没有交出或拆下一半的东西。"
+		return false
+	if chapter_work_id == "remove_shade":
+		if not story.flag("chapter_repair_space"):
+			chapter_presentation.begin(self,"repair_space")
+			chapter_presentation.line = "周伯还在让出灯架一侧，先托住，不抢着拧。"
+			return true
+		if not story.flag("chapter_steady_lamp"):
+			chapter_presentation.begin(self,"steady_lamp")
+			chapter_presentation.line = "周伯改手扶住底架。等他稳住，再松卡扣。"
+			return true
+	chapter_work_step += 1
+	if chapter_work_step == 1:
+		chapter_presentation.line = CHAPTER_WORK[chapter_work_id][1]
+	else:
+		var id := chapter_work_id
+		chapter_work_id = ""
+		chapter_work_committing = true
+		do_action(id)
+		chapter_work_committing = false
+		if id == "ledger" and story.has("purchases") and story.item("新灯芯"):
+			open_modal("今天这卷，由你经手","陶婶把账推回：前天不是今天。送没送，回来记清；你也可以先看看棚里那卷为什么不够。")
+			button(modal_body,"把纸包拿稳，去棚里交给周伯",func(): close_modal(); chapter_presentation.line="纸包在手边。到棚里当面交，不在账上预写已交。")
+			button(modal_body,"这卷先留干处，亲手记未交",func(): begin_chapter_work("wick_keep"))
+	return true
+
+func chapter_action_feedback(id: String, success: bool) -> void:
+	chapter_presentation.after_action(self,id,success)
+	# Examination gestures are local to the actor's real stance. Never send Zhou
+	# through the lamp/table collision merely to illustrate a spoken detail.
+	if chapter_presentation.event.get("actor","") == "zhou" and id != "light_yellow":
+		var stance := zhou_position()
+		chapter_presentation.event.origin = stance
+		chapter_presentation.event.target = stance
+
 func do_action(id: String) -> void:
+	if id == "return" and story.flag("returned"):
+		close_modal()
+		chapter_presentation.line = "许宁的手空着，红绳已经归还。那一句愿意还算，不用再递一次。"
+		return
+	if begin_chapter_work(id): return
+	chapter_opening_age = -1.0
+	chapter_presentation.last_place = story.s.place
+	if chapter_presentation.delegate_question(self,"xu_voice" if id == "ask_departure" else id): return
 	var before_phase: String = story.s.phase
 	story.s.x = player.x
 	story.s.y = player.y
 	var acted: bool = story.act(id)
+	chapter_presentation.last_place = story.s.place
+	chapter_action_feedback(id,acted)
 	if acted and id in ["chair_take","basin_take","take_basin","stock_take","take_wet_stock","evac_pack_take","chair_place","basin_place","move_wet_stock","evac_pack_deliver","stock_put_back","evac_pack_drop"]:
 		update_actor_motion(0.0,"take" if id in ["chair_take","basin_take","take_basin","stock_take","take_wet_stock","evac_pack_take"] else "place")
 	if id in ["chair_take","chair_place","basin_take","basin_place","stock_take","stock_put_back","tool_retrieve","tool_return","ferry_tag_take","ferry_tag_put_back"]:
@@ -1392,7 +1591,9 @@ func do_action(id: String) -> void:
 	refresh_ui()
 
 func interact() -> void:
+	if not modal_open and not paused and advance_chapter_work(): return
 	if not started or modal_open or paused: return
+	if opening_paper_step>0 and opening_paper_step<3 and handle_opening_paper(): return
 	var wait := shelter_wait_scene()
 	if not wait.is_empty() and wait.carried:
 		story.wait_step(0.0,player,{"rope":pulling_awning,"rects":[Rect2(350,285,100,70)]})
@@ -1414,6 +1615,13 @@ func interact() -> void:
 		return
 	if nearest.is_empty() or modal_open or not started: return
 	var target := nearest
+	# Recheck proximity at the interaction boundary, not a cached prior frame.
+	var nearby := false
+	for obj in scene_objects:
+		if obj.id == target and player.distance_to(obj.pos) < 96:
+			nearby = true
+			break
+	if not nearby: return
 	if comparing_photo and target in ["old_root", "old_stairs", "post_socket", "mooring"]:
 		for obj in scene_objects:
 			if obj.id == target:
@@ -1440,6 +1648,11 @@ func interact() -> void:
 		return
 	conversation_target = target if target in ["zhou", "mooring", "voices", "closing_zhou", "release_scene"] else ""
 	open_modal(object_title(target), conversation_response if not conversation_target.is_empty() and not conversation_response.is_empty() else ("周伯扶着灯等你开口。你可以谈眼前的装置，也可以先问他为什么守在这里；不用许诺自己做不到的事。" if target == "zhou" else (("与%s交谈；你也可以先离开。" % object_title(target)) if target in ["tao","ge","xu","roof_ge","roof_ge_door"] else "看看眼前的东西；你也可以先离开。")))
+	var chapter_id: String = chapter_presentation.next_for(self,target)
+	if not chapter_id.is_empty():
+		button(modal_body,"留在现场，看看他接着怎么做",func(): chapter_presentation.begin(self,chapter_id))
+	if not story.chapter_view().is_empty():
+		button(modal_body,"先停下这段动作",func(): story.chapter_interrupt(); close_modal())
 	if story.s.phase == "epilogue":
 		open_modal(object_title(target), "天已经亮了。夜里的处理不会因为你走访而重来；看看人们各自准备做的事，再决定何时离开。")
 		act_button("看看这里今早怎样继续", "epilogue")
@@ -1553,6 +1766,8 @@ func interact() -> void:
 				act_button("再看旧单与今日附记" if story.flag("handover_updated") else "展开公用物件交接单，看两栏记的什么", "handover_revisit" if story.flag("handover_updated") else "handover_read")
 				if story.flag("handover_discussed") and not story.flag("handover_updated"): act_button("另附今日处理记录，不改旧单", "handover_update")
 			"paper":
+				if story.s.identity == "xu" and opening_paper_step<3:
+					button(modal_body,"先放稳钥匙，理开压着的旧照",func(): close_modal(); handle_opening_paper())
 				if not story.flag("drawer_open"): act_button("托住底板，拉开下层抽屉", "drawer_open")
 				act_button("查看旧桌（尊重私人物品）", "paper")
 				if story.s.identity == "xu": act_button("坐一会儿，试试口袋里那半只旧哨", "whistle_memory")
@@ -1597,6 +1812,11 @@ func interact() -> void:
 				button(modal_body, "闲谈 · 明早的渡船", func(): close_modal(); story.note("周伯：最后一班已经走了。明天六点。桥开了，这棚就拆。我还能守几年？她要是回来，看不见灯怎么办？"); refresh_ui())
 				if story.s.identity == "he" and story.item("新灯芯"): act_button("交付新灯芯（物品）", "deliver")
 				if story.flag("wick_kept") and not story.flag("wick_explained"): act_button("亲口说明这卷留店，不把未送推给陶婶", "wick_explain")
+				if story.s.identity == "he":
+					if story.flag("delivered"): add_label(modal_body,"周伯压住新纸包：再亮一点，河上看得见。\n阿禾：白天没这么费。\n周伯：今夜不是白天。",16)
+					elif story.flag("wick_kept"): add_label(modal_body,"周伯先看你的空手：今天没带？\n"+("阿禾：留店的那卷我记清了，不是陶婶不给。" if story.flag("wick_explained") else "这笔由你自己跟他说。"),16)
+				if story.flag("consent") and not story.flag("shade_off"):
+					button(modal_body,"接过他让出的灯架一侧，动手修灯",func(): close_modal(); chapter_presentation.line="周伯：底下扶稳。罩扣在灯侧，去那边，我不替你拆。"; refresh_ui())
 				if story.has("inscription"): act_button("问他：黄灯底座写的‘钟声归岸’是什么意思？", "verify")
 				if not story.core() and story.has("covenant"):
 					button(modal_body, "把目前查到的事告诉周伯", func(): close_modal(); story.note("周伯听完，摇摇头：你说这些都是一回事，可我想知道你在哪儿看见的。\n仍可去现场查看：" + story.missing_sources()); refresh_ui())
@@ -1813,14 +2033,16 @@ func build_presentation_commands() -> void:
 	if story.s.place == "shelter": draw_shelter_actors()
 	for obj in scene_objects:
 		if story.s.place == "shelter": continue # markers are drawn after the sorted actor pass
-		var pos: Vector2 = obj.pos
+		var pos: Vector2 = chapter_presentation.position(obj.id,obj.pos)
 		var color := Color("9ba89c")
 		if obj.kind == "gate":
 			color = Color("a9bdc0")
 			record_draw("draw_rect",[Rect2(pos - Vector2(22, 24), Vector2(44, 48)), Color("4e6268"), false, 3])
 		elif obj.kind == "npc" and not (obj.id == "zhou" and not shelter_wait_scene().is_empty()):
+			record_draw("draw_colored_polygon",[PackedVector2Array([pos+Vector2(-17,25),pos+Vector2(-9,21),pos+Vector2(9,21),pos+Vector2(17,25),pos+Vector2(9,30),pos+Vector2(-9,30)]),Color(0.03,0.05,0.06,0.3)])
 			record_draw("draw_circle",[pos - Vector2(0, 9), 11, Color("bba58c")])
 			record_draw("draw_rect",[Rect2(pos + Vector2(-12, 4), Vector2(24, 25)), Color("556d70")])
+			chapter_presentation.draw_actor_gesture(self,obj.id,pos)
 		elif obj.id not in ["zhou", "wait_chair"]:
 			record_draw("draw_circle",[pos, 7, Color("c1b18a")])
 		record_draw("draw_arc",[pos, 33, 0, TAU, 32, Color(color, 0.6), 1.5],true)
@@ -1842,6 +2064,9 @@ func build_presentation_commands() -> void:
 		if story.flag("ferry_tag_returned"): record_draw("draw_rect",[Rect2(168,322,14,22),Color("b19a70")])
 	if story.s.place != "shelter": draw_player_body()
 	var wick_pos := player+Vector2(-18,7) if story.item("新灯芯") else (Vector2(420,250) if story.flag("wick_kept") and story.s.place == "street" else Vector2.ZERO)
+	if story.flag("delivered") and story.s.place == "shelter": wick_pos = Vector2(285,395)
+	if story.flag("wick_kept") and story.s.place == "street":
+		record_draw("draw_string",[font,Vector2(375,279),"今晚未交 · 留店待用",HORIZONTAL_ALIGNMENT_LEFT,220,15,Color("dccfaf")],true)
 	if wick_pos != Vector2.ZERO:
 		record_draw("draw_rect",[Rect2(wick_pos-Vector2(12,6),Vector2(24,12)),Color("d7c7a3")])
 		record_draw("draw_line",[wick_pos-Vector2(0,6),wick_pos+Vector2(0,6),Color("8d7450"),2])
@@ -1857,10 +2082,34 @@ func build_presentation_commands() -> void:
 		record_draw("draw_rect",[Rect2(55,185,520,62),Color("25363c")],true)
 		var heard_lines := shore_heard_excerpt().split("\n")
 		for i in range(heard_lines.size()): record_draw("draw_string",[font,Vector2(65,209+i*24),heard_lines[i],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("dccfaf")],true)
+	if story.s.place == "steps" and story.flag("returned") and not story.flag("released"): draw_return_hands(true)
+	if not chapter_work_id.is_empty(): draw_chapter_work()
 	if not modal_open: draw_waiting()
 	# Draw above the ordinary object markers, with matching provider geometry.
 	# Modal content occludes this presentation and never advances it.
 	if not modal_open: draw_first_meet(first_meet_scene())
+	# Existing first encounter and departure own their single boat-side actor.
+	if story.s.place != "steps" or (first_meet_scene().is_empty() and not story.flag("released") and not story.flag("closing_release")):
+		chapter_presentation.draw_extra(self)
+	chapter_presentation.draw_caption(self)
+	if chapter_opening_age >= 0 and not modal_open:
+		var reach := sin(clampf(chapter_opening_age/9.0,0,1)*PI)*17.0
+		record_draw("draw_line",[player+Vector2(7,-8),player+Vector2(15+reach,-16),Color("c6b49a"),3.0])
+		if story.s.identity == "xu":
+			var paper_pos := player+Vector2(30,-10)
+			record_draw("draw_rect",[Rect2(paper_pos,Vector2(34,23)),Color("cfc4a7")])
+			record_draw("draw_rect",[Rect2(paper_pos+Vector2(4+reach*0.4,-3),Vector2(17,12)),Color("7e8d8d")])
+			record_draw("draw_line",[paper_pos+Vector2(20,12),paper_pos+Vector2(28,12),Color("8b785a"),2.0])
+	if story.s.identity == "xu" and story.s.place == "house" and opening_paper_step>0:
+		var desk := Vector2(320,340)
+		record_draw("draw_rect",[Rect2(desk-Vector2(26,15),Vector2(52,30)),Color("d4c8a8")])
+		var photo := desk+Vector2(29,-14) if opening_paper_step>=2 else desk+Vector2(8,4)
+		record_draw("draw_rect",[Rect2(photo,Vector2(20,14)),Color("72827f")])
+		if opening_paper_step==1:
+			record_draw("draw_circle",[desk-Vector2(10,0),4,Color("b69d65")])
+			record_draw("draw_line",[desk-Vector2(6,0),desk+Vector2(7,0),Color("b69d65"),3])
+		if opening_paper_step<3 and player.distance_to(desk)<=85:
+			record_draw("draw_line",[player+Vector2(9,-9),desk+Vector2(10,-3),Color("bba58c"),4])
 	if comparing_photo and story.s.place == "steps":
 		record_draw("draw_rect",[Rect2(50,510,210,110),Color("d4c9a7")],true)
 		record_draw("draw_rect",[Rect2(60,520,190,29),Color("72827f")],true)

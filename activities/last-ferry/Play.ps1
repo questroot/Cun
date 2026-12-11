@@ -12,7 +12,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $project 'project.godot') -PathType 
     throw 'Activity project is not ready: game/project.godot is missing.'
 }
 # Capture and inspect import diagnostics: Godot can exit 0 even after script errors.
-$importLog = @(& $EnginePath --headless --path $project --editor --import 2>&1)
+$importLog = @(& $EnginePath --headless --path $project --editor --import --quit 2>&1)
 $importExit = $LASTEXITCODE
 $importLog | ForEach-Object { Write-Host $_ }
 if ($importExit -ne 0 -or ($importLog -match 'SCRIPT ERROR|Parse Error|Failed to load script|ERROR:').Count -gt 0) {

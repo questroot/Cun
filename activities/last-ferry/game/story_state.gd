@@ -21,6 +21,7 @@ var notice := ""
 var save_path := "user://journey.json"
 
 func fresh(identity: String) -> void:
+	chapter_interrupt()
 	_wait_rope = false
 	_wait_blocks = []
 	s = {"version":VERSION, "identity":identity, "phase":"dusk", "place":"house" if identity == "xu" else "street", "x":450.0, "y":410.0, "evidence":[], "items":["铜哨"] if identity == "xu" else ["新灯芯"], "flags":{}, "pollution":0, "ending":"", "journal":[], "left":false}
@@ -86,6 +87,85 @@ func first_meet_view() -> Dictionary:
 	if s.is_empty(): return {}
 	if s.identity != "xu" or s.phase != "night" or s.left or not s.ending.is_empty() or flag("released") or not flag("meet_on"): return {}
 	return {"active":true, "identified":flag("xu_identified"), "settled":flag("meet_done")}
+
+# Optional chapter motion, not evidence/consent/ending conditions. Each completed
+# beat is saved as a bool flag; unfinished motion is transient and safe to restart.
+const CHAPTER_ACTIONS := {
+	"close_ledger":["street","tao",Vector2(420,300),Vector2(445,300),"close_ledger","dusk"],
+	"carry_wick":["shelter","zhou",Vector2(455,430),Vector2(480,370),"carry_wick","dusk"],
+	"count_tools":["street","ge",Vector2(650,470),Vector2(650,470),"count_tools","tools"],
+	"mother_call":["street","ge",Vector2(650,470),Vector2(610,430),"answer_living_mother","count_tools"],
+	"ge_return":["street","ge",Vector2(610,430),Vector2(650,470),"return_to_work","mother_call"],
+	"repair_space":["shelter","zhou",Vector2(455,430),Vector2(490,390),"make_room","consent"],
+	"steady_lamp":["shelter","zhou",Vector2(490,390),Vector2(500,370),"steady_lamp","repair_space"],
+	"stow_board":["steps","shen",Vector2(685,420),Vector2(650,420),"stow_board","night"],
+	"offer_tag":["steps","shen",Vector2(650,420),Vector2(635,420),"offer_public_tag","stow_board"],
+	"withdraw_hand":["steps","shen",Vector2(635,420),Vector2(685,420),"leave_shore_path","offer_tag"]}
+var _chapter_action := ""
+var _chapter_progress := 0.0
+var _chapter_place := ""
+var _chapter_origin := Vector2.ZERO
+
+func chapter_interrupt() -> void:
+	_chapter_action = ""
+	_chapter_progress = 0.0
+	_chapter_place = ""
+
+func chapter_begin(id: String) -> bool:
+	if not CHAPTER_ACTIONS.has(id) or s.is_empty() or s.left or not s.ending.is_empty(): return false
+	var beat: Array = CHAPTER_ACTIONS[id]
+	if s.place != beat[0] or flag("chapter_"+id): return false
+	if id == "carry_wick" and not flag("delivered"): return false
+	if id in ["offer_tag","withdraw_hand"] and (item("旧渡牌") or flag("ferry_tag_returned") or flag("meet_done")): return false
+	var requires: String = beat[5]
+	if requires == "dusk" or requires == "night":
+		if s.phase != requires: return false
+	elif requires == "tools":
+		if not flag("tool_returned"): return false
+	elif requires == "consent":
+		if not flag("consent"): return false
+	elif not flag("chapter_"+requires): return false
+	if id in ["stow_board","offer_tag","withdraw_hand"] and (s.phase != "night" or flag("boat_arrival_pending") or s.identity != "xu"): return false
+	if not _chapter_action.is_empty(): return _chapter_action == id
+	_chapter_origin = beat[2]
+	for endpoint in chapter_endpoints():
+		if endpoint.actor == beat[1]: _chapter_origin = endpoint.position
+	_chapter_action = id
+	_chapter_place = s.place
+	_chapter_progress = 0.0
+	return true
+
+func chapter_endpoints() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if s.is_empty() or s.left or not s.ending.is_empty(): return result
+	# Last completed action for each actor wins; same ordered contract after load.
+	var actors: Dictionary = {}
+	for id in CHAPTER_ACTIONS:
+		var beat: Array = CHAPTER_ACTIONS[id]
+		if beat[0] != s.place or not flag("chapter_"+id): continue
+		if beat[5] == "dusk" and s.phase != "dusk": continue
+		if beat[1] == "shen" and (s.phase != "night" or flag("released")): continue
+		actors[beat[1]] = {"id":id,"actor":beat[1],"position":beat[3],"target":beat[3],"pose":beat[4],"progress":1.0,"completed":true}
+	for value in actors.values(): result.append(value)
+	return result
+
+func chapter_view() -> Dictionary:
+	if _chapter_action.is_empty() or s.place != _chapter_place or s.left or not s.ending.is_empty(): return {}
+	var beat: Array = CHAPTER_ACTIONS[_chapter_action]
+	var origin: Vector2 = _chapter_origin
+	var target: Vector2 = beat[3]
+	return {"id":_chapter_action,"actor":beat[1],"position":origin.lerp(target,_chapter_progress),"target":target,"pose":beat[4],"progress":_chapter_progress,"identity":s.identity,"tag_location":"hook" if flag("ferry_tag_returned") else ("hand" if item("旧渡牌") else "boat")}
+
+func chapter_tick(delta: float, paused: bool = false) -> void:
+	if paused or not is_finite(delta) or delta <= 0: return
+	if chapter_view().is_empty():
+		chapter_interrupt()
+		return
+	_chapter_progress = minf(1.0,_chapter_progress+minf(delta,0.1)/0.8)
+	if _chapter_progress >= 1.0:
+		set_flag("chapter_"+_chapter_action)
+		chapter_interrupt()
+	# No inventory transfer, wish, pollution, journal reward or rule action.
 
 func current_questions() -> String:
 	if s.phase == "epilogue": return "天已亮，可以走访当地人，再从街口确认离开。借来的物品仍可亲手归还。"
@@ -223,12 +303,33 @@ func wait_step(delta: float, player: Vector2, blocked: Dictionary) -> void:
 
 func change_place(place: String) -> void:
 	if not PLACES.has(place): return
+	if place != s.place: chapter_interrupt()
 	if place == "boat" and (s.identity != "xu" or s.phase != "night"): return
 	if s.ending == "flood" and place in ["steps", "boat"]: return
 	if s.place == "shelter" and place != "shelter": _wait_drop()
 	s.place = place
 	s.x = 450.0
 	s.y = 440.0
+
+## Commission stores only an unanswered question; presentation owns motion/time.
+func he_question_allowed(id: String) -> bool:
+	return not s.is_empty() and s.identity == "he" and s.phase == "night" and flag("xu_help") and not flag("released") and not s.left and s.ending.is_empty() and ((id == "xu_voice" and not has("xu_wish")) or (id == "shen" and has("covenant") and has("xu_wish") and not has("shen_wish")))
+
+func he_question_pending() -> String:
+	return str(s.get("he_question", ""))
+
+func he_question_begin(id: String) -> bool:
+	if s.place != "steps" or flag("boat_arrival_pending") or not flag("xu_identified") or not he_question_pending().is_empty() or not he_question_allowed(id): return false
+	s.he_question = id
+	return true
+
+func he_question_report(id: String) -> bool:
+	if s.place != "steps" or flag("boat_arrival_pending") or he_question_pending() != id or not he_question_allowed(id): return false
+	var report := "许宁在干阶上站稳，才把攥着半哨的手放下。\n‘他说愿意。半哨归他；屋的事，我自己决定。我没让你拿东西。’\n阿禾：‘沈渡呢？’\n‘那还没问。这是许澄自己的答复。’" if id == "xu_voice" else "许宁：‘沈渡愿意收班。要两岸说清、旧物归本人，然后他自己解绳。他没叫你拔。’\n阿禾：‘那我们还得问小满，和周伯。’\n‘不是我俩答了就算齐。’"
+	s.erase("he_question")
+	learn("xu_wish" if id == "xu_voice" else "shen_wish")
+	note(report)
+	return true
 
 ## id is supplied only by nearby world interaction buttons, or by the isolated test.
 ## Each consequential action still checks its own location, phase and prerequisites.
@@ -702,7 +803,8 @@ func act(id: String) -> bool:
 		"answer_whistle":
 			if s.phase != "night" or not p in ["steps", "boat"]: return false
 			if s.identity == "he":
-				if not flag("xu_help"): return refuse("你没有许宁的旧约定。若她愿意，可以与她交换亲眼所见，请她自己辨认。")
+				if p != "steps" or flag("boat_arrival_pending") or flag("released") or s.left or not flag("xu_help"): return refuse("要等船靠稳，请愿意协作的许宁本人辨认。")
+				if flag("xu_identified"): return false
 			elif not flag("whistle_rhythm"):
 				return refuse("你吹了一下，水面仍有许多回声。她需要的不是更响的声音，而是自己与弟弟真正约定过的回答；旧屋可能还留着回忆的起点。")
 			set_flag("xu_identified")
@@ -718,7 +820,7 @@ func act(id: String) -> bool:
 		"xu_voice":
 			if s.phase != "night" or not p in ["steps", "boat"]: return false
 			if s.identity == "xu" and not item("铜哨"): return refuse("没有铜哨，混合呼唤不能被当作许澄。")
-			if s.identity == "he" and not flag("xu_help"): return refuse("你尚未与许宁交换信息、获得协助，不能替她确认弟弟。")
+			if s.identity == "he": return refuse("请在干阶把问题交给许宁，听她本人回来回话。")
 			learn("xu_wish")
 			note("铜哨隔开混杂呼唤。许澄问：屋顶还漏吗？许宁答：还没修，我会先找人补。许澄说：我只叫你，不是叫你上船；后来声音太多，不能把那张没有姓名的湿纸当成我的意愿。你明确问他是否想让这一程结束，他说愿意，但不替姐姐决定以后。")
 		"xiaoman_recognize":
@@ -743,8 +845,8 @@ func act(id: String) -> bool:
 				note(("你在干阶上朝船边问：‘你还在等什么？’" if p == "steps" else "你站在侧舷问：‘你还在等什么？’") + "\n沈渡扶住舷边：‘我守船，等岸上把话说清。也想有个收班的时候，不是把还没说完的人撇下。’\n他朝候船棚的灯指了指：‘旧话刻在那盏黄灯底座上。周伯在岸上经管这些年，你可以找他问问。’\n他把滑下去的缆绳提回舷内，继续守着。")
 				return true
 			if s.identity == "he" and (not flag("xu_help") or not has("xu_wish")): return refuse("先主动与许宁合作，并请她携问题核实后回报。阿禾不能读取船上对白。")
+			if s.identity == "he": return refuse("请在干阶把问题交给许宁，等她归岸后亲自回话。")
 			learn("shen_wish")
-			if s.identity == "he": note("许宁自愿从靠岸侧舷核实，归岸后明确转述沈渡的答复：愿意结束，但要两岸归还旧物、解除未接到便不能走的约。你只记录她已说出的信息。")
 		"return":
 			if p != "steps" or not has("xu_wish") or not has("xiaoman_wish") or not has("shen_wish"): return refuse("先分别询问许澄、小满、沈渡。不要把混杂声音当成所有人的共同意愿。")
 			set_flag("returned")
@@ -871,6 +973,7 @@ func finish(result: String) -> void:
 	if not s.ending.is_empty(): return
 	_wait_drop()
 	s.flags["boat_arrival_pending"] = false
+	s.erase("he_question")
 	s.ending = result
 	s.phase = "epilogue"
 	# The mark is physically seen while handling the bell, or on the exposed base during retreat.
@@ -911,6 +1014,7 @@ func load_game() -> bool:
 	data.version = int(data.version)
 	data.pollution = int(data.pollution)
 	s = data
+	chapter_interrupt()
 	_wait_drop()
 	_wait_blocks = []
 	notice = "已读取独立活动存档。"
@@ -962,6 +1066,11 @@ func valid_save(data: Variant) -> bool:
 		if not (data.cart_x is float or data.cart_x is int) or not is_finite(float(data.cart_x)) or data.cart_x < 250 or data.cart_x > 430: return false
 	for key in data.flags:
 		if not key is String or not data.flags[key] is bool: return false
+	if data.has("he_question"):
+		var q = data.he_question
+		if not q is String or q not in ["xu_voice", "shen"] or data.identity != "he" or data.phase != "night" or data.left or not data.ending.is_empty() or data.flags.get("released",false) or data.flags.get("boat_arrival_pending",false) or not data.flags.get("xu_help",false) or not data.flags.get("xu_identified",false): return false
+		if q == "xu_voice" and "xu_wish" in data.evidence: return false
+		if q == "shen" and ("covenant" not in data.evidence or "xu_wish" not in data.evidence or "shen_wish" in data.evidence): return false
 	var pack_carried: bool = data.flags.get("evac_pack_carried",false)
 	var pack_delivered: bool = data.flags.get("evac_pack_delivered",false)
 	if pack_carried and pack_delivered: return false

@@ -26,8 +26,33 @@ def recorded_call(name,arguments):
         receipts.append({'name':name,'arguments':arguments,'error':str(error)});raise
 s.call=recorded_call
 def obs():return s.call('observe',{})
-def key(k,n=1):return s.call('action',{'kind':'key','key':k,'frames':n})
+def world_obs():
+    """Observe world only after explicitly dismissing a return-only response.
+
+    Never dismiss choices or confirmations, and never infer occluded objects.
+    Original response text stays in the raw input receipts.
+    """
+    current=obs()
+    if current.get('visible') and current['visible'][0].get('modal_open'):
+        enabled=[b for b in current['buttons'] if not b.get('disabled')]
+        assert len(enabled)==1 and enabled[0]['text']=='返回探索',('World occluded by a decision',current)
+        s.call('action',{'kind':'click','button_id':enabled[0]['id']})
+        current=obs()
+    assert current.get('visible') and not current['visible'][0].get('modal_open'),current
+    return current
+def key(k,n=1):
+    if k=='e':
+        current=obs()
+        back=next((b for b in current['buttons'] if b['text']=='返回探索' and not b.get('disabled')),None)
+        if back:s.call('action',{'kind':'click','button_id':back['id']})
+    return s.call('action',{'kind':'key','key':k,'frames':n})
 def click(prefix):
+    # Toolbar commands are unavailable beneath a return-only response.
+    if prefix in ('保存','读取','准备好了','记录'):
+        current=obs()
+        enabled=[b for b in current['buttons'] if not b.get('disabled')]
+        if len(enabled)==1 and enabled[0]['text']=='返回探索':
+            s.call('action',{'kind':'click','button_id':enabled[0]['id']})
     o=obs();b=next((b for b in o['buttons'] if b['text'].startswith(prefix)),None)
     for _ in range(8):
         if b: break
@@ -38,6 +63,12 @@ def click(prefix):
     assert b,(prefix,o)
     return s.call('action',{'kind':'click','button_id':b['id']})
 def walk(axis,target):
+    # Read the current response before moving; actions now keep it in a modal.
+    current=obs()
+    if current.get('visible') and current['visible'][0].get('modal_open'):
+        back=next((b for b in current['buttons'] if b['text']=='返回探索' and not b.get('disabled')),None)
+        assert back,('Cannot move while a decision modal is open',current)
+        s.call('action',{'kind':'click','button_id':back['id']})
     speed=200.0
     cap_ms=400
     previous_delta=None
@@ -52,12 +83,17 @@ def walk(axis,target):
         if distance>1:speed=max(80.0,min(800.0,distance/(duration/1000)))
         previous_delta=d
     raise AssertionError(('walk did not converge',axis,target,after))
-def go(x,y):walk('y',400);walk('x',x);walk('y',y)
+def go(x,y):
+    # Last recorded public shelter observation places Zhou/stool at (505,430).
+    # Use the visible clear lower aisle, not the old y=400 collision route.
+    location=world_obs()['visible'][0]['location']
+    aisle=510 if location=='候船棚' else 400
+    walk('y',aisle);walk('x',x);walk('y',y)
 def inspect(x,y):go(x,y);key('e');click('现场检查')
 try:
     s.call('launch',{'project':'last-ferry','headless':not args.render});click('许宁 ·')
-    go(600,290);key('e');click('停下脚步')
-    key('e');click('端起搪瓷盆');go(450,380);key('e');click('把盆放在新湿痕');key('e');click('重新端起接水');assert obs()['visible'][0]['visible_basin']['appearance']=='端在手上',obs()
+    go(600,290);key('e');click('停下脚步');click('返回探索')
+    key('e');click('端起搪瓷盆');go(450,380);key('e');click('把盆放在新湿痕');key('e');click('重新端起接水');assert world_obs()['visible'][0]['visible_basin']['appearance']=='端在手上',obs()
     go(320,375);key('e');click('坐一会儿');go(450,575);key('e')
     go(620,430);key('e');click('说说旧屋漏点');assert '明早量桥前' in json.dumps(obs(),ensure_ascii=False),obs()
     go(750,390);key('e')
