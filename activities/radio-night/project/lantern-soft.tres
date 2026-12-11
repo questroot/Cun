@@ -1,0 +1,10 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://local_light.gd" id="1_shape"]
+
+[resource]
+script = ExtResource("1_shape")
+reach = 300.0
+inner_slope = 0.14
+feather_slope = 0.13
+opening_slope = 0.92
