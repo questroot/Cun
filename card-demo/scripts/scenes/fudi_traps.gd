@@ -29,6 +29,7 @@ func play_visible() -> Array:
 	var result: Array = []
 	if not initialized or game._paused() or game.finished: return result
 	for hazard: Dictionary in hazards:
+		if not game.fog.in_sight(hazard.position): continue
 		var config: Dictionary = Catalog.TRAPS[hazard.kind]
 		var center: Vector2 = game.world_to_screen(hazard.position)
 		var radius: float = float(config.radius) * game.WORLD_ZOOM
@@ -253,8 +254,7 @@ func _draw_hazards() -> void:
 func _draw_minimap() -> void:
 	if not initialized:
 		return
-	var rect := Rect2(Vector2(10, 30), game.minimap.size - Vector2(20, 40))
 	for hazard: Dictionary in hazards:
-		var point: Vector2 = rect.position + hazard.position / Maps.MAPS[region].size * rect.size
+		var point: Vector2 = game.minimap.project(hazard.position)
 		var color := Color("#f27866") if float(hazard.age) >= float(Catalog.TRAPS[hazard.kind].warning) else Color("#f1cd70")
 		game.minimap.draw_colored_polygon(PackedVector2Array([point + Vector2(0, -5), point + Vector2(5, 4), point + Vector2(-5, 4)]), color)

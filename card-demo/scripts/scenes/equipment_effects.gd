@@ -2,11 +2,13 @@ extends Node
 ## Combat-only timers use active game time; secondary damage never triggers procs.
 const Catalog = preload("res://scripts/scenes/equipment_catalog.gd")
 const PixelVFX = preload("res://scripts/scenes/pixel_vfx.gd")
+const Fire = preload("res://scripts/scenes/fudi_fire.gd")
 var gear
 var game
 var elapsed := 0.0
 var heal_ready := 0.0
 var heal_glow := 0.0
+var flame_left := 0.0
 var echo_ready := 0.0
 var shield_charge := 0.0
 var shield_points := 0
@@ -22,6 +24,7 @@ func _ready() -> void:
 	gear = get_parent()
 	game = gear.game
 	game.world_canvas.draw.connect(draw_world)
+	game.status_canvas.draw.connect(draw_fire.bind(game.status_canvas, true))
 	banner = Label.new()
 	banner.position = Vector2(350, 191)
 	banner.add_theme_font_size_override("font_size", 15)
@@ -86,6 +89,7 @@ func after_hit(target: Dictionary, kind: String) -> void:
 			burns.append({"target": target, "next": elapsed + 1.0, "until": elapsed + 3.0})
 	if kind == "j" and weapon() == "w01-ashen-echo" and elapsed + 0.000001 >= echo_ready:
 		echo_ready = elapsed + 2.0
+		flame_left = 0.58
 		pending.append({"kind": "echo", "target": target, "at": elapsed + 0.35})
 	if kind == "j" and weapon() == "w05-bone-halberd":
 		target["gear_slow_until"] = elapsed + 2.0
@@ -96,7 +100,9 @@ func after_hit(target: Dictionary, kind: String) -> void:
 			slowed.append(target)
 		pulse(target.position, "骨枝缚根", Color("#a9db9a"), "H02-grove")
 
-func after_attack(kind: String, radius: float) -> void:
+func after_attack(kind: String, radius: float, windup: float) -> void:
+	if count("s2") >= 4:
+		flame_left = 0.58 + windup
 	if kind == "l" and weapon() == "w06-falling-crag":
 		pending.append({"kind": "quake", "position": game.player_foot, "radius": radius, "at": elapsed + 0.45})
 
@@ -118,6 +124,7 @@ func clear_transients() -> void:
 	slowed.clear()
 	visuals.clear()
 	heal_glow = 0.0
+	flame_left = 0.0
 	notice_left = 0.0
 	if banner != null:
 		banner.text = ""
@@ -157,6 +164,7 @@ func tick(delta: float) -> void:
 		if float(visuals[i].life) <= 0:
 			visuals.remove_at(i)
 	heal_glow = maxf(0.0, heal_glow - delta)
+	flame_left = maxf(0.0, flame_left - delta)
 	notice_left = maxf(0.0, notice_left - delta)
 	banner.text = notice if notice_left > 0 else ("镜潮护盾 %d / 18" % shield_points if count("s3") >= 5 else "")
 	game._remove_dead()
@@ -177,7 +185,14 @@ func pulse(point: Vector2, label: String, color: Color, fx: String = "pickup-fla
 	if banner != null:
 		banner.text = label
 
+func draw_fire(canvas: CanvasItem, front: bool) -> void:
+	if flame_left <= 0.0: return
+	var anchor: Vector2 = game.player_foot - Vector2(game.facing.x * 31, 51 + game.facing.y * 12)
+	var power := smoothstep(0.0, 0.48, flame_left) * (1.0 - smoothstep(0.58, 0.86, flame_left))
+	Fire.draw(canvas, anchor, game.loot_glint_time, power, Fire.MEDIUM, front, smoothstep(0.0, 0.20, flame_left))
+
 func draw_world() -> void:
+	draw_fire(game.world_canvas, false)
 	# Shield while it holds, heal on trigger.
 	if shield_points > 0 and count("s3") >= 5:
 		PixelVFX.draw(game.world_canvas, "status-shield", game.player_foot - Vector2(0, 34), elapsed, Vector2.ONE * 1.7, 0.0, Color(1, 1, 1, 0.85), true)

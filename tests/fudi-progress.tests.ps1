@@ -59,3 +59,13 @@ $closeConfig = $config.Replace(('Cun-Fudi-Progress-' + $testId), ('Cun-Fudi-Prog
 [IO.File]::WriteAllText($configPath, $closeConfig, (New-Object Text.UTF8Encoding($false)))
 Invoke-ProgressCheck 'window-close' ($checkArgs + @('--', '--save-on-close'))
 Invoke-ProgressCheck 'continue-after-close' ($checkArgs + @('--', '--verify-close'))
+Invoke-ProgressCheck 'defeat-on-close' ($checkArgs + @('--', '--defeat-on-close'))
+Invoke-ProgressCheck 'continue-after-defeat' ($checkArgs + @('--', '--verify-defeat'))
+foreach ($suite in @('main_quest', 'martial_arts', 'routes', 'field_events', 'interiors', 'water', 'pots', 'rewards', 'fire', 'lightning', 'wind', 'weapon', 'whirl',
+        'terrace', 'connectivity', 'combo', 'hero_shadow', 'season', 'cycle', 'facade', 'fog', 'snow')) {
+    $suiteConfig = $config.Replace("Cun-Fudi-Progress-$testId", "Cun-Fudi-Progress-$suite-$testId")
+    [IO.File]::WriteAllText($configPath, $suiteConfig, (New-Object Text.UTF8Encoding($false)))
+    $suiteArgs = $checkArgs -replace 'fudi_progress_smoke', "fudi_${suite}_smoke"
+    Invoke-ProgressCheck $suite $suiteArgs
+    if ($suite -eq 'martial_arts') { Invoke-ProgressCheck 'martial-relaunch' ($suiteArgs + @('--', '--verify-relaunch')) }
+}

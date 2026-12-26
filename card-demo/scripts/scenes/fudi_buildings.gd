@@ -2,9 +2,7 @@ extends Node
 ## Round-local rolls and two timed status slots. No loot or equipment state is mutated.
 const Catalog = preload("res://scripts/scenes/building_catalog.gd")
 const Maps = preload("res://scripts/scenes/fudi_maps.gd")
-const Art = preload("res://scripts/scenes/fudi_material_art.gd")
 const UI = preload("res://scripts/scenes/exploration_style.gd")
-const VFX := preload("res://scripts/scenes/pixel_vfx.gd")
 const RIPPLE_PERIOD := 2.4
 var game
 var rng := RandomNumberGenerator.new()
@@ -14,19 +12,41 @@ var region := ""
 var banner: Label
 var ripple_time := 0.0
 
+func _label_offset(id: String) -> Vector2:
+	# Leave the open forge and the bell guardian's health bar clear.
+	if id == "quarry": return Vector2(-188, -455)
+	return Vector2(-Catalog.footprint(id).size.x * 0.45, -132)
+
+func _description(effect: Dictionary) -> String:
+	var action := "靠近自动生效" if effect.positive else "石碑按 E 缔约"
+	return "【%s】%s · %s 60秒" % [effect.name, effect.description, action]
+
 func play_visible() -> Dictionary:
 	if game == null or game._paused() or game.finished: return {}
-	var door: Vector2 = game.world_to_screen(Catalog.entrance(game.region))
-	if not game.ARENA.has_point(door): return {}
-	var result := {"entrance":{"x":door.x,"y":door.y},"activation_radius":Catalog.RADIUS*game.WORLD_ZOOM,"appearance":"建筑入口有贴地涟漪，靠近自动生效"}
-	var rect := Catalog.footprint(game.region)
-	var label_origin: Vector2 = door+Vector2(-rect.size.x*0.45,-132)*game.WORLD_ZOOM
+	var entrance := Catalog.entrance(game.region)
+	var door: Vector2 = game.world_to_screen(entrance)
 	var effect: Dictionary = Catalog.EFFECTS[states[game.region].effect]
-	var text := "%s【%s】%s · 靠近入口获得60秒" % ["增益" if effect.positive else "减益",effect.name,effect.description]
+	var result := {}
+	if not effect.positive:
+		var altar := Catalog.altar_position(game.region)
+		var point: Vector2 = game.world_to_screen(altar)
+		if game.ARENA.has_point(point) and game.fog.in_sight(altar):
+			result["altar"] = {"x":point.x, "y":point.y}
+			result["interaction_radius"] = Catalog.ALTAR_RADIUS * game.WORLD_ZOOM
+			result["appearance"] = "契约石碑，按 E 缔约"
+	if not game.ARENA.has_point(door) or not game.fog.in_sight(entrance): return result
+	result["entrance"] = {"x":door.x, "y":door.y}
+	if effect.positive:
+		result["activation_radius"] = Catalog.RADIUS * game.WORLD_ZOOM
+		result["appearance"] = "建筑入口，靠近自动生效"
+	var label_origin: Vector2 = door + _label_offset(game.region) * game.WORLD_ZOOM
+	var text := _description(effect)
 	var font := ThemeDB.fallback_font
 	var text_size := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,17)
 	var bounds := Rect2(label_origin-Vector2(0,font.get_ascent(17))*game.WORLD_ZOOM,text_size*game.WORLD_ZOOM)
-	if game.ARENA.encloses(bounds): result["visible_label"] = text
+	var start := entrance + _label_offset(game.region)
+	if game.ARENA.encloses(bounds) and game.fog.in_sight(start) and game.fog.in_sight(start + Vector2(text_size.x, 0)):
+		result["visible_label"] = text
 	return result
 
 func _ready() -> void:
@@ -41,6 +61,7 @@ func _ready() -> void:
 	game.tools.atlas.set_meta("building_provider", summary)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(12, 50)
+	panel.z_index = 5
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var skin := UI.hud_panel(Color(0.04, 0.10, 0.12, 0.84))
 	panel.add_theme_stylebox_override("panel", skin)
@@ -64,7 +85,7 @@ func tick(delta: float) -> void:
 		states[region].inside = false
 	var state: Dictionary = states[region]
 	var inside: bool = game.player_foot.distance_to(Catalog.entrance(region)) <= Catalog.RADIUS
-	if inside and not state.inside:
+	if inside and not state.inside and Catalog.EFFECTS[state.effect].positive:
 		activate(region)
 	state.inside = inside
 	for slot: String in active.keys():
@@ -83,6 +104,18 @@ func tick(delta: float) -> void:
 	game.world_canvas.queue_redraw()
 	game.minimap.queue_redraw()
 
+func target() -> Dictionary:
+	var effect: Dictionary = Catalog.EFFECTS[states[game.region].effect]
+	if effect.positive: return {}
+	var distance: float = game.player_foot.distance_to(Catalog.altar_position(game.region))
+	if distance > Catalog.ALTAR_RADIUS or not game.interiors.target().is_empty(): return {}
+	return {"kind": "contract", "distance": distance, "name": "缔结" + str(effect.name)}
+
+func interact() -> void:
+	activate(game.region)
+	game.sound_requested.emit("discovery")
+	game.persistence.request_save()
+
 func activate(id: String) -> void:
 	var effect: String = states[id].effect
 	var slot := "buff" if Catalog.EFFECTS[effect].positive else "debuff"
@@ -98,7 +131,9 @@ func multiplier(stat: String) -> float:
 
 func camera_height() -> float:
 	var distance: float = game.player_foot.distance_to(Catalog.entrance(game.region))
-	return lerpf(0.90, 0.65, smoothstep(220.0, 480.0, distance))
+	# Keep the stone and its prompt below the doorway in view.
+	var near_height := 0.90 if Catalog.EFFECTS[states[game.region].effect].positive else 0.75
+	return lerpf(near_height, 0.65, smoothstep(220.0, 480.0, distance))
 
 func summary(id: String) -> String:
 	if not states.has(id):
@@ -107,7 +142,11 @@ func summary(id: String) -> String:
 	var effect: String = states[id].effect
 	var config: Dictionary = Catalog.EFFECTS[effect]
 	var door := Catalog.entrance(id)
-	return "%s · %s【%s】%s\n入口%d,%d；靠近入口获得60秒效果。同类替换，增益/减益各保留一种；本轮已触发%d次。" % [data.name, "增益" if config.positive else "减益", config.name, config.description, int(door.x), int(door.y), states[id].visits]
+	var location := "入口 %d,%d" % [int(door.x), int(door.y)]
+	if not config.positive:
+		var altar := Catalog.altar_position(id)
+		location += " · 石碑 %d,%d" % [int(altar.x), int(altar.y)]
+	return "%s · %s\n%s · 增益与契约各保留一种 · 本轮触发%d次" % [data.name, _description(config), location, states[id].visits]
 
 func status_text() -> String:
 	var lines: Array[String] = []
@@ -115,45 +154,58 @@ func status_text() -> String:
 		if active.has(slot):
 			var status: Dictionary = active[slot]
 			var data: Dictionary = Catalog.EFFECTS[status.effect]
-			lines.append("%s %s · %s · %d秒" % ["增益" if data.positive else "减益", data.name, data.description, ceili(status.left)])
-	return "\n".join(lines) if not lines.is_empty() else "建筑：绿光增益 / 紫光减益\n靠近入口获得60秒效果；M / B查看"
+			lines.append("%s · %s · %d秒" % [data.name, data.description, ceili(status.left)])
+	return "\n".join(lines) if not lines.is_empty() else "绿光入口自动增益，紫光石碑按 E 缔约。持续 60 秒。"
 
 func refresh() -> void:
 	if banner != null:
-		var lines: Array[String] = []
-		for slot: String in ["buff", "debuff"]:
-			if active.has(slot):
-				var state: Dictionary = active[slot]
-				var effect: Dictionary = Catalog.EFFECTS[state.effect]
-				lines.append("%s %s · %s · %ds" % ["增益" if effect.positive else "减益", effect.name, effect.description, ceili(state.left)])
-		banner.text = "\n".join(lines)
-		banner.get_parent().visible = not lines.is_empty()
+		banner.get_parent().visible = not active.is_empty()
+		if not active.is_empty(): banner.text = status_text()
 
 func draw_minimap() -> void:
-	var rect := Rect2(Vector2(10, 30), game.minimap.size - Vector2(20, 40))
-	var point: Vector2 = rect.position + Catalog.entrance(game.region) / Maps.MAPS[game.region].size * rect.size
-	var color := Catalog.color(states[game.region].effect)
-	game.minimap.draw_rect(Rect2(point - Vector2(5, 5), Vector2(10, 10)), color)
-	game.minimap.draw_rect(Rect2(point - Vector2(2, 2), Vector2(4, 4)), Color("#17383c"))
+	var positive: bool = Catalog.EFFECTS[states[game.region].effect].positive
+	var point := Catalog.entrance(game.region) if positive else Catalog.altar_position(game.region)
+	game.minimap.mark(point, game.minimap.Icon.HOUSE if positive else game.minimap.Icon.CURSED)
 
 func draw_world() -> void:
 	var id: String = game.region
-	var rect := Art.building_rect(id, Catalog.entrance(id))
 	var door := Catalog.entrance(id)
 	var view: Rect2 = game.visible_world()
-	if not view.intersects(rect) and not view.intersects(Rect2(door - Vector2(360, 190), Vector2(720, 290))):
+	if not view.intersects(Rect2(door - Vector2(360, 510), Vector2(760, 680))):
 		return
 	var canvas: Control = game.world_canvas
-	canvas.draw_texture_rect(Art.BUILDINGS[id], rect, false)
-	_draw_entrance(canvas, id, door, Catalog.footprint(id).size.x, Color(Maps.MAPS[id].accent), Catalog.color(states[id].effect))
+	_draw_entrance(canvas, id, door, Color(Maps.MAPS[id].accent), Catalog.color(states[id].effect))
 
-func _draw_entrance(canvas: Control, id: String, door: Vector2, w: float, trim: Color, tint: Color) -> void:
+func _draw_altar(canvas: Control, foot: Vector2, tint: Color) -> void:
+	var stone := Color("#706682")
+	var edge := Color("#30283e")
+	canvas.draw_rect(Rect2(foot + Vector2(-22, -10), Vector2(44, 12)), edge)
+	canvas.draw_rect(Rect2(foot + Vector2(-19, -8), Vector2(38, 5)), stone)
+	canvas.draw_rect(Rect2(foot + Vector2(-15, -52), Vector2(30, 42)), edge)
+	canvas.draw_rect(Rect2(foot + Vector2(-12, -50), Vector2(24, 38)), stone)
+	canvas.draw_rect(Rect2(foot + Vector2(-9, -47), Vector2(18, 32)), edge)
+	canvas.draw_rect(Rect2(foot + Vector2(-9, -56), Vector2(18, 5)), tint)
+	var center := foot - Vector2(0, 32)
+	canvas.draw_polyline(PackedVector2Array([center + Vector2.UP * 10, center + Vector2.RIGHT * 6, center + Vector2.DOWN * 10, center + Vector2.LEFT * 6, center + Vector2.UP * 10]), tint, 2.5)
+	game.draw_field_label(foot + Vector2(0, 24), "E 缔结契约", 18, tint)
+
+func _draw_entrance(canvas: Control, id: String, door: Vector2, trim: Color, tint: Color) -> void:
 	var data: Dictionary = Catalog.REGIONS[id]
-	VFX.draw(canvas, "building-ripple", door, ripple_time * (0.96 / RIPPLE_PERIOD), Vector2(2, 2), 0.0, tint.lerp(Color.WHITE, 0.34), true)
 	var effect: Dictionary = Catalog.EFFECTS[states[id].effect]
-	var description := "%s【%s】%s · 靠近入口获得60秒" % ["增益" if effect.positive else "减益", effect.name, effect.description]
+	var source := door if effect.positive else Catalog.altar_position(id)
+	if not effect.positive:
+		_draw_altar(canvas, source, tint)
+	if game.interiors.state.has(id):
+		game.draw_field_label(door + Vector2(0, 32), "E 进入 · " + str(data.name), 19, Color("#ffdf99"))
+	if game.player_foot.distance_to(source) < 220.0:
+		for i in 3:
+			var phase := fmod(ripple_time / RIPPLE_PERIOD + i / 3.0, 1.0)
+			var point := source + Vector2((i - 1) * 18, -floorf(phase * 8) * 2.5)
+			canvas.draw_rect(Rect2(point, Vector2(2.5, 2.5)), Color(tint, sin(phase * PI)))
+	var description := _description(effect)
 	var font := ThemeDB.fallback_font
 	var label_width := maxf(font.get_string_size(data.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x, font.get_string_size(description, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x)
-	canvas.draw_style_box(UI.hud_panel(Color(0.04, 0.10, 0.12, 0.9)), Rect2(door + Vector2(-w * 0.45 - 10, -186), Vector2(label_width + 20, 66)))
-	canvas.draw_string(ThemeDB.fallback_font, door + Vector2(-w * 0.45, -160), data.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, trim)
-	canvas.draw_string(font, door + Vector2(-w * 0.45, -132), description, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, tint)
+	var origin := door + _label_offset(id)
+	canvas.draw_style_box(UI.hud_panel(Color(0.04, 0.10, 0.12, 0.9)), Rect2(origin - Vector2(10, 54), Vector2(label_width + 20, 66)))
+	canvas.draw_string(font, origin - Vector2(0, 28), data.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, trim)
+	canvas.draw_string(font, origin, description, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, tint)

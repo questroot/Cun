@@ -3,15 +3,17 @@ extends RefCounted
 const Maps = preload("res://scripts/scenes/fudi_maps.gd")
 const DURATION := 60.0
 const RADIUS := 100.0
+const DOOR_RADIUS := 90.0
+const ALTAR_RADIUS := 70.0
 const EFFECTS := {
 	"haste": {"name": "顺风", "positive": true, "description": "移速 +20%", "speed": 1.2},
-	"vigor": {"name": "振奋", "positive": true, "description": "JKL伤害 +25%", "attack": 1.25},
+	"vigor": {"name": "振奋", "positive": true, "description": "六招直伤 +25%", "attack": 1.25},
 	"ward": {"name": "庇佑", "positive": true, "description": "受击伤害 -25%", "incoming": 0.75},
 	"renewal": {"name": "复苏", "positive": true, "description": "每秒恢复 2 生命", "healing": 2.0},
-	"heavy": {"name": "滞重", "positive": false, "description": "移速 -20%", "speed": 0.8},
-	"weaken": {"name": "衰弱", "positive": false, "description": "JKL伤害 -20%", "attack": 0.8},
-	"fragile": {"name": "易伤", "positive": false, "description": "受击伤害 +25%", "incoming": 1.25},
-	"fatigue": {"name": "灵滞", "positive": false, "description": "技能冷却 +25%", "cooldown": 1.25},
+	"heavy": {"name": "滞重契约", "positive": false, "description": "移速 -20% / 受伤 -20%", "speed": 0.8, "incoming": 0.8},
+	"weaken": {"name": "衰弱契约", "positive": false, "description": "六招直伤 -15% / 冷却 -25%", "attack": 0.85, "cooldown": 0.75},
+	"fragile": {"name": "易伤契约", "positive": false, "description": "受伤 +25% / 六招直伤 +25%", "incoming": 1.25, "attack": 1.25},
+	"fatigue": {"name": "灵滞契约", "positive": false, "description": "冷却 +25% / 基础回蓝 ×2", "cooldown": 1.25, "mana": 2.0},
 }
 const REGIONS := {
 	"grove": {"name": "青岚百味大食堂", "kind": "hall", "wall": "#79654d", "roof": "#426d59", "pool": ["renewal", "vigor", "weaken", "heavy"]},
@@ -37,6 +39,15 @@ static func entrance(region: String) -> Vector2:
 		return Vector2(door[0], door[1]) * Maps.MAPS[region].size
 	var rect := footprint(region)
 	return Vector2(rect.get_center().x, rect.end.y + 65)
+
+static func altar_position(region: String) -> Vector2:
+	var door := entrance(region)
+	# Follow the painted approach, keeping the stone to one side of the door.
+	match region:
+		"quarry", "kilnwood": return door + Vector2(-124, 54)
+		"causeway": return door + Vector2(-72, 110)
+		"ruins", "wetland": return door + Vector2(94, 96)
+	return door + Vector2(72, 110)
 
 static func color(effect: String) -> Color:
 	return Color("#98e7b0") if EFFECTS[effect].positive else Color("#e8a0cb")

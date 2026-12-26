@@ -1,15 +1,15 @@
 extends RefCounted
 const VFX := preload("res://scripts/scenes/pixel_vfx.gd")
-## Map paintings and roadside props; snowridge retains its authored ground geometry.
+## Terrain, snowbound cliffs and roadside props.
 const Maps = preload("res://scripts/scenes/fudi_maps.gd")
 const Art = preload("res://scripts/scenes/fudi_material_art.gd")
 const Buildings = preload("res://scripts/scenes/building_catalog.gd")
 const SCENERY := {
-	"grove": [["camphor", Vector2(0.19, 0.42)], ["shrub", Vector2(0.23, 0.35)], ["camphor", Vector2(0.60, 0.63)], ["shrub", Vector2(0.75, 0.55)]],
+	"grove": [["camphor", Vector2(0.60, 0.63)], ["shrub", Vector2(0.75, 0.55)]],
 	"post": [["camphor", Vector2(0.35, 0.38)], ["shrub", Vector2(0.19, 0.39)], ["camphor", Vector2(0.60, 0.88)], ["shrub", Vector2(0.62, 0.43)]],
 	"quarry": [["pine", Vector2(0.46, 0.45)], ["shrub", Vector2(0.56, 0.55)], ["pine", Vector2(0.70, 0.27)], ["shrub", Vector2(0.21, 0.30)]],
 	"ruins": [["lotus", Vector2(0.22, 0.24)], ["reeds", Vector2(0.26, 0.37)], ["lotus", Vector2(0.56, 0.75)], ["reeds", Vector2(0.86, 0.44)]],
-	"refuge": [["pine", Vector2(0.30, 0.24)], ["shrub", Vector2(0.19, 0.43)], ["pine", Vector2(0.66, 0.44)], ["shrub", Vector2(0.67, 0.77)]],
+	"refuge": [["pine", Vector2(0.30, 0.24)], ["shrub", Vector2(0.19, 0.43)], ["pine", Vector2(0.66, 0.44)], ["shrub", Vector2(0.77, 0.81)]],
 	"wetland": [["reeds", Vector2(0.24, 0.56)], ["lotus", Vector2(0.54, 0.44)], ["reeds", Vector2(0.74, 0.70)], ["lotus", Vector2(0.77, 0.33)]],
 	"causeway": [["reeds", Vector2(0.20, 0.29)], ["lotus", Vector2(0.40, 0.53)], ["reeds", Vector2(0.60, 0.72)], ["lotus", Vector2(0.81, 0.36)]],
 	"kilnwood": [["charred_pine", Vector2(0.20, 0.40)], ["pine", Vector2(0.70, 0.44)], ["charred_pine", Vector2(0.43, 0.85)], ["pine", Vector2(0.39, 0.20)]],
@@ -17,79 +17,144 @@ const SCENERY := {
 	"snowridge": [["snow_pine", Vector2(0.17, 0.44)], ["snow_pine", Vector2(0.29, 0.58)], ["snow_pine", Vector2(0.53, 0.16)], ["snow_pine", Vector2(0.66, 0.68)]],
 }
 
-static func paint(canvas: CanvasItem, id: String, visible: Rect2) -> void:
-	var data: Dictionary = Maps.MAPS[id]
-	var extent: Vector2 = data.size
-	var ground := Color(data.ground)
-	var accent := Color(data.accent)
-	var painting := Maps.Art.texture(id)
-	if painting != null:
-		canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		canvas.draw_texture_rect(painting, Rect2(Vector2.ZERO, extent), false)
-		draw_scenery(canvas, id, visible)
-		return
-	canvas.draw_rect(Rect2(Vector2.ZERO, extent), ground)
-	# Stable terrain patches make distant screens distinct without imported bitmap assets.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 431 + Maps.IDS.find(id) * 177
-	for i in range(260):
-		var point := Vector2(rng.randf_range(50, extent.x - 50), rng.randf_range(50, extent.y - 50))
-		var radius := rng.randf_range(22, 100)
-		if visible.grow(110).has_point(point):
-			canvas.draw_circle(point, radius, Color(ground.lightened(0.13), 0.18))
-			canvas.draw_line(point, point + Vector2(18, -8), Color(accent, 0.15), 2, true)
-	for road: Array in data.roads:
-		var points := PackedVector2Array()
-		for point: Vector2 in road:
-			points.append(point * extent)
-		canvas.draw_polyline(points, Color("#182a2b"), 90, true)
-		canvas.draw_polyline(points, Color(data.road), 74, true)
-		canvas.draw_polyline(points, Color(accent, 0.23), 3, true)
-	var obstacles := Maps.obstacles(id)
-	for index in range(obstacles.size()):
-		if index == 2: continue # The independent building sprite supplies this silhouette.
-		var rect: Rect2 = obstacles[index]
-		if not visible.grow(200).intersects(rect):
-			continue
-		if data.terrain == "garden":
-			canvas.draw_style_box(_box(Color("#203e37"), Color("#739276")), rect)
-			for x in range(int(rect.position.x) + 30, int(rect.end.x), 45):
-				canvas.draw_line(Vector2(x, rect.position.y + 20), Vector2(x, rect.end.y - 20), Color("#516d4a"), 12, true)
-		elif data.terrain == "wetland" or data.terrain == "causeway":
-			canvas.draw_style_box(_box(Color("#1d414f"), Color("#76a6ab")), rect)
-			for n in range(5):
-				var y := rect.position.y + (n + 1) * rect.size.y / 6
-				canvas.draw_line(Vector2(rect.position.x + 15, y), Vector2(rect.end.x - 15, y - 8), Color("#80c7d0", 0.28), 3, true)
-			if data.terrain == "wetland":
-				for n in range(6):
-					var point := rect.position + Vector2(16 + n * rect.size.x / 7, rect.size.y - 8)
-					canvas.draw_line(point, point - Vector2(7, 30), Color("#a5c488"), 3, true)
-		elif data.terrain == "quarry" or data.terrain == "snowridge":
-			canvas.draw_style_box(_box(Color("#55483e"), Color("#ab9068")), rect)
-			for n in range(4):
-				var p := rect.position + rect.size * Vector2((n + 0.5) / 4.0, 0.55)
-				canvas.draw_colored_polygon(PackedVector2Array([p + Vector2(-32, 18), p + Vector2(-20, -34), p + Vector2(22, -45), p + Vector2(44, 10)]), Color("#cedcda") if data.terrain == "snowridge" else Color("#8a7b65"))
-		else:
-			building(canvas, rect, Color("#46565a") if data.terrain == "archive" else Color("#746855"), accent)
-	draw_scenery(canvas, id, visible)
-	# The boundary is visible and shares the exact movement bounds.
-	canvas.draw_rect(Rect2(Vector2(20, 20), extent - Vector2(40, 40)), Color(accent, 0.50), false, 8)
+const CRAGS = preload("res://assets/fudi/terrain/crags.png")
+const GRID = preload("res://assets/fudi/terrain/paintings.png")
+const BRUSHES = preload("res://assets/fudi/terrain/brushes.png")
+const PAVING := {
+	"grove": "#be9e6b", "post": "#948972", "quarry": "#b16b46",
+	"ruins": "#608487", "refuge": "#94865c", "wetland": "#918858",
+	"causeway": "#968d76", "kilnwood": "#775639", "archive": "#988799",
+}
+const TERRACES := {
+	"refuge": [Vector2(2600, 1920), preload("res://assets/fudi/routes/refuge-terrace.png")],
+	"causeway": [Vector2(940, 2050), preload("res://assets/fudi/routes/causeway-terrace.png")],
+	"kilnwood": [Vector2(3090, 1980), preload("res://assets/fudi/routes/kilnwood-terrace.png")],
+}
+static var snow_grid: ImageTexture
+static var snow_cells: Image
 
-static func draw_scenery(canvas: CanvasItem, id: String, visible: Rect2) -> void:
+static func create_ground() -> TextureRect:
+	var ground := TextureRect.new()
+	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ground.show_behind_parent = true
+	ground.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var shader := ShaderMaterial.new()
+	shader.shader = preload("res://scripts/scenes/fudi_terrain.gdshader")
+	shader.set_shader_parameter("brushes", BRUSHES)
+	shader.set_shader_parameter("current", preload("res://assets/fudi/terrain/current.png"))
+	shader.set_shader_parameter("rings", preload("res://assets/fudi/terrain/rain-rings.png"))
+	shader.set_shader_parameter("foliage", preload("res://assets/fudi/terrain/foliage.png"))
+	shader.set_shader_parameter("lamp_art", preload("res://assets/fudi/lantern.png"))
+	ground.material = shader
+	return ground
+
+static func set_ground(ground: TextureRect, id: String) -> void:
+	ground.size = Maps.MAPS[id].size
+	var material := ground.material as ShaderMaterial
+	material.set_shader_parameter("extent", ground.size)
+	material.set_shader_parameter("snowridge", id == "snowridge")
+	if id == "snowridge":
+		if snow_grid == null:
+			snow_cells = _snow_grid()
+			snow_grid = ImageTexture.create_from_image(snow_cells)
+		ground.texture = snow_grid
+		material.set_shader_parameter("cells", ground.texture)
+		material.set_shader_parameter("grid_origin", Vector2i.ZERO)
+	else:
+		ground.texture = Maps.Art.texture(id)
+		material.set_shader_parameter("painting", ground.texture)
+		material.set_shader_parameter("shore", load("res://assets/fudi/terrain/%s-shore.png" % id))
+		material.set_shader_parameter("paths", Maps.Art.path_texture(id))
+		var area := Rect2()
+		if TERRACES.has(id):
+			var ledge: Texture2D = TERRACES[id][1]
+			area = Rect2(TERRACES[id][0], ledge.get_size() * 2.5)
+			material.set_shader_parameter("terrace", ledge)
+		material.set_shader_parameter("terrace_area", Vector4(area.position.x, area.position.y, area.size.x, area.size.y))
+		material.set_shader_parameter("open_path", Maps.Art.opened.get(id, false))
+		material.set_shader_parameter("paving", Color(PAVING[id]))
+		material.set_shader_parameter("masonry", id in ["grove", "post", "archive", "ruins", "causeway"])
+		material.set_shader_parameter("bridge", id == "causeway")
+		var index := Maps.Art.PAINTED_REGIONS.find(id)
+		material.set_shader_parameter("cells", GRID)
+		material.set_shader_parameter("grid_origin", Vector2i(index % 3 * 192, floori(index / 3.0) * 128))
+
+# Snow, frost grass, ice, gravel paths, and paved landings at the three landmarks.
+static func _snow_grid() -> Image:
+	var data: Dictionary = Maps.MAPS.snowridge
+	var size := Vector2i(data.size / 20.0)
+	var cells := Image.create(size.x, size.y, false, Image.FORMAT_L8)
+	var noise := FastNoiseLite.new()
+	noise.seed = 635
+	noise.frequency = 0.022
+	noise.fractal_octaves = 2
+	for y in size.y:
+		for x in size.x:
+			var point := (Vector2(x, y) + Vector2(0.5, 0.5)) * 20.0
+			var wind := noise.get_noise_2d(x, y * 1.7)
+			var kind := 1 if wind < -0.31 else (2 if wind > 0.34 else 0)
+			for road: Array in data.roads:
+				for i in range(1, road.size()):
+					var near := Geometry2D.get_closest_point_to_segment(point, road[i - 1] * data.size, road[i] * data.size)
+					if point.distance_to(near) < 76.0 + wind * 32.0:
+						kind = 3
+			for site: Array in data.sites:
+				if point.distance_to(site[1] * data.size) < 142:
+					kind = 4
+			var arena := point.distance_to(Vector2(0.76, 0.54) * data.size)
+			if arena < 565 + wind * 25:
+				kind = 2 if arena < 510 else 4
+			cells.set_pixel(x, y, Color8(kind, kind, kind))
+	return cells
+
+static func paint(canvas: CanvasItem, id: String, visible: Rect2, clock := 0.0, wind := 0.0) -> void:
+	if id == "snowridge":
+		var obstacles := Maps.obstacles(id)
+		# Obstacle 2 is the observatory, drawn as a separate building.
+		var ridges := [0, 1, 3]
+		for i in ridges.size():
+			var rect: Rect2 = obstacles[ridges[i]]
+			var origin := Vector2(rect.get_center().x, rect.end.y) - Vector2(120, 294) * 2.5
+			var target := Rect2(origin.round(), Vector2(240, 300) * 2.5)
+			if visible.intersects(target):
+				canvas.draw_texture_rect_region(CRAGS, target, Rect2(240 * i, 0, 240, 300))
+		canvas.draw_rect(Maps.bounds(id).grow(-20), Color("#779399"), false, 8)
+	draw_scenery(canvas, id, visible, clock, wind)
+
+static func scenery_rect(kind: String, point: Vector2) -> Rect2:
+	var size: Vector2 = Art.SCENERY[kind].get_size()
+	size *= (260.0 if kind in ["camphor", "pine", "charred_pine", "snow_pine"] else 115.0) / size.y
+	return Rect2(point - Vector2(size.x * 0.5, size.y), size)
+
+static func shadow_rect(rect: Rect2) -> Rect2:
+	return Rect2(Vector2(rect.position.x, rect.end.y - rect.size.y * 0.04), Vector2(rect.size.x, -rect.size.y * 0.23))
+
+static func draw_scenery(canvas: CanvasItem, id: String, visible: Rect2, clock: float, wind: float) -> void:
+	const BEND := {"camphor": 5.0, "pine": 4.0, "charred_pine": 3.0, "snow_pine": 3.5, "reeds": 5.5, "lotus": 3.0, "shrub": 3.5}
+	const WATER := [Vector2(0.20, 0.29), Vector2(0.40, 0.53), Vector2(0.60, 0.72)]
+	var season := Art.season(clock)
 	var data: Dictionary = Maps.MAPS[id]
 	var building := Art.building_rect(id, Buildings.entrance(id))
 	# Authored ground/water placements avoid putting tree roots into painted rivers.
 	for prop: Array in SCENERY[id]:
 		var point: Vector2 = prop[1] * data.size
-		var art: Texture2D = Art.SCENERY[prop[0]]
-		var size: Vector2 = art.get_size()
-		size *= (260.0 if prop[0] in ["camphor", "pine", "charred_pine", "snow_pine"] else 115.0) / size.y
-		var rect := Rect2(point - Vector2(size.x * 0.5, size.y), size)
-		if not visible.intersects(rect) or building.intersects(rect): continue
-		canvas.draw_set_transform(point, 0, Vector2(1, 0.25))
-		canvas.draw_circle(Vector2.ZERO, size.x * 0.25, Color(0.02, 0.04, 0.04, 0.23))
-		canvas.draw_set_transform(Vector2.ZERO)
-		canvas.draw_texture_rect(art, rect, false)
+		var rect := scenery_rect(prop[0], point)
+		var size := rect.size
+		if not visible.intersects(rect.grow(52)) or building.intersects(rect): continue
+		if wind == 0.0:
+			canvas.draw_ellipse(point, size.x * 0.25, size.x * 0.0625, Color(0.02, 0.04, 0.04, 0.23))
+			canvas.draw_texture_rect(Art.SCENERY[prop[0]], rect, false)
+			continue
+		var frame := Art.scenery_frame(prop[0], season)
+		var art: Texture2D = frame[0]
+		var source: Rect2 = frame[1]
+		# Only the three stands out in the causeway channel have open water below.
+		var water: bool = id == "causeway" and prop[1] in WATER
+		var tint := Color(0.47, 0.74, 0.88, 0.4) if water else Color(0.04, 0.06, 0.09, 0.27)
+		canvas.draw_texture_rect_region(art, shadow_rect(rect), source, tint)
+		canvas.draw_ellipse(point, size.x * 0.19, size.x * 0.04, Color(0.02, 0.04, 0.04, 0.23))
+		var bend: float = Art.sway(point, clock, wind) * BEND[prop[0]]
+		Art.draw_foliage(canvas, art, rect, source, bend, source.size.y * 0.017, source.size.y * 0.76)
 
 static func _box(color: Color, edge: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -109,11 +174,7 @@ static func building(canvas: CanvasItem, rect: Rect2, wall: Color, accent: Color
 		var point := Vector2(rect.position.x + rect.size.x * (n + 1) / 4, rect.end.y - 35)
 		canvas.draw_rect(Rect2(point - Vector2(9, 18), Vector2(18, 24)), Color(accent, 0.4))
 
-static func landmark(canvas: CanvasItem, point: Vector2, kind: String, accent: Color, baked: bool = false) -> void:
-	VFX.cue_circle(canvas, point, 65.0, Color(accent, 0.10))
-	VFX.cue_arc(canvas, point, 56.0, 0.0, TAU, 3.0, Color(accent, 0.65))
-	if baked:
-		return # Keep the painted structure visible; only the interaction ring is added.
+static func landmark(canvas: CanvasItem, point: Vector2, kind: String, accent: Color) -> void:
 	match kind:
 		"stove", "table", "workshop", "post", "archive", "camp":
 			building(canvas, Rect2(point - Vector2(48, 76), Vector2(96, 76)), Color("#675e4f"), accent)

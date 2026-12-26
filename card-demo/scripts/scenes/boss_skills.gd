@@ -40,15 +40,26 @@ const MOVES := {
 		{"name":"钟摆十字", "fx":"H06-pendulum", "shape":"cross", "radius":33.0, "reach":320.0, "windup":1.6, "damage":23, "cooldown":4.4, "hint":"走进十字夹角"}],
 }
 const HALF_ANGLE := PI * 0.36
+const CROSS_ARM := 180.0
+const AREA_SHAPES := ["circle", "line", "cross", "sector", "ring", "multi"]
+const SIGILS := preload("res://assets/effects/boss-areas/sigils.png")
+const ERUPTIONS := {
+	"H01": preload("res://assets/effects/boss-areas/H01.png"),
+	"H02": preload("res://assets/effects/boss-areas/H02.png"),
+	"H03": preload("res://assets/effects/boss-areas/H03.png"),
+	"H04": preload("res://assets/effects/boss-areas/H04.png"),
+	"H05": preload("res://assets/effects/boss-areas/H05.png"),
+	"H06": preload("res://assets/effects/boss-areas/H06.png"),
+}
 const SHAPE_NAMES := {"circle":"圆形","ring":"环形","line":"直线","sector":"扇形","multi":"多点","cross":"十字"}
 const HIT_AILMENTS := {"H05": "status-freeze"}
 const CAST_STYLE := {
-	"H01": ["boss-steel", Color("#ffad84")],
-	"H02": ["boss-leaves", Color("#adea93")],
-	"H03": ["boss-spray", Color("#8de8ff")],
-	"H04": ["boss-feather", Color("#ffe7a3")],
-	"H05": ["boss-frost", Color("#bed3ff")],
-	"H06": ["boss-rubble", Color("#ffc18a")],
+	"H01": ["boss-steel", Color("#ff5031")],
+	"H02": ["boss-leaves", Color("#51f592")],
+	"H03": ["boss-spray", Color("#39d9ff")],
+	"H04": ["boss-feather", Color("#ffda65")],
+	"H05": ["boss-frost", Color("#998bff")],
+	"H06": ["boss-rubble", Color("#ff8a2a")],
 }
 
 static func current(boss: Dictionary) -> Dictionary:
@@ -75,7 +86,7 @@ static func hits(boss: Dictionary, point: Vector2) -> bool:
 		"line": return point.distance_to(Geometry2D.get_closest_point_to_segment(point, origin, origin + d * float(s.reach))) <= float(s.radius)
 		"cross":
 			for axis: Vector2 in [d, d.orthogonal()]:
-				if point.distance_to(Geometry2D.get_closest_point_to_segment(point, boss.target - axis * 180, boss.target + axis * 180)) <= float(s.radius): return true
+				if point.distance_to(Geometry2D.get_closest_point_to_segment(point, boss.target - axis * CROSS_ARM, boss.target + axis * CROSS_ARM)) <= float(s.radius): return true
 			return false
 		"sector": return relative.length() <= float(s.radius) and absf(d.angle_to(relative)) <= HALF_ANGLE
 		"ring": return relative.length() <= float(s.radius) and relative.length() >= float(s.inner)
@@ -94,8 +105,8 @@ static func polygons(boss: Dictionary) -> Array[PackedVector2Array]:
 		var axes: Array[Vector2] = [d]
 		if s.shape == "cross": axes.append(d.orthogonal())
 		for axis: Vector2 in axes:
-			var a: Vector2 = origin if s.shape == "line" else boss.target - axis * 180
-			var b: Vector2 = origin + axis * float(s.reach) if s.shape == "line" else boss.target + axis * 180
+			var a: Vector2 = origin if s.shape == "line" else boss.target - axis * CROSS_ARM
+			var b: Vector2 = origin + axis * float(s.reach) if s.shape == "line" else boss.target + axis * CROSS_ARM
 			# Rounded capsules exactly match closest-point collision, including both caps.
 			var pts := PackedVector2Array()
 			for i in range(17): pts.append(b + Vector2.from_angle(axis.angle() - PI/2 + PI*i/16.0) * float(s.radius))
@@ -124,80 +135,147 @@ static func bounds(boss: Dictionary) -> Rect2:
 		for p: Vector2 in polygon: rect = rect.expand(p)
 	return rect
 
-static func draw_warning(canvas: Control, boss: Dictionary) -> void:
+# A region can have both a resident boss and one mutated chest.
+# Keep separate floor layers so simultaneous casts never replace each other.
+static func create_area() -> ColorRect:
+	var area := ColorRect.new()
+	var ink := ShaderMaterial.new()
+	ink.shader = preload("res://scripts/scenes/fudi_boss_area.gdshader")
+	ink.set_shader_parameter("half_angle", HALF_ANGLE)
+	area.material = ink
+	area.show_behind_parent = true
+	area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	area.hide()
+	return area
+
+static func _project(area: ColorRect, skill: Dictionary, target: Vector2, direction: Vector2,
+		zones: Array, color: Color, progress: float, released: bool) -> void:
+	var ink := area.material as ShaderMaterial
+	var half := Vector2.ONE * (float(skill.radius) + (38.0 if released else 4.0))
+	var center := target
+	match skill.shape:
+		"line":
+			var arm := direction * (float(skill.reach) * .5)
+			center += arm
+			half += arm.abs()
+			ink.set_shader_parameter("run", skill.reach)
+		"cross":
+			half += Vector2.ONE * CROSS_ARM
+			ink.set_shader_parameter("run", CROSS_ARM)
+		"multi":
+			var b: Vector2 = zones[1] - target
+			var c: Vector2 = zones[2] - target
+			half += b.abs().max(c.abs())
+			ink.set_shader_parameter("zone_b", b)
+			ink.set_shader_parameter("zone_c", c)
+		"ring":
+			ink.set_shader_parameter("inner_radius", skill.inner)
+	area.position = center - half
+	area.size = half * 2.0
+	ink.set_shader_parameter("extent", area.size)
+	ink.set_shader_parameter("shape", AREA_SHAPES.find(skill.shape))
+	ink.set_shader_parameter("aim", direction)
+	ink.set_shader_parameter("radius", skill.radius)
+	ink.set_shader_parameter("element", color)
+	ink.set_shader_parameter("progress", progress)
+	ink.set_shader_parameter("released", released)
+
+static func draw_warning(canvas: Control, boss: Dictionary, area: ColorRect) -> void:
 	var s := current(boss)
 	var progress := 1.0 - float(boss.windup) / float(s.windup)
-	var danger := Color(0.98, 0.25, 0.13, 0.25 + progress * 0.19)
-	if s.shape == "ring":
-		var width: float = s.radius - s.inner
-		VFX.cue_arc(canvas, boss.target, float(s.inner) + width * 0.5, 0.0, TAU, width, danger)
-		for radius: float in [s.inner,s.radius]:
-			VFX.cue_arc(canvas, boss.target, radius, 0.0, TAU, 3.0, Color("#ffae78"))
-	else:
-		for polygon: PackedVector2Array in polygons(boss):
-			VFX.cue_fill(canvas, polygon, danger)
-			for i in range(polygon.size()):
-				VFX.cue_segment(canvas, polygon[i], polygon[(i + 1) % polygon.size()], 3.0, Color("#ffae78"))
-	VFX.cue_arc(canvas, boss.target, 18.0, -PI/2, -PI/2 + maxf(0.02, progress * TAU), 4.0, Color("#fff1c9"))
 	var color: Color = CAST_STYLE[boss.id][1]
-	VFX.draw(canvas, "boss-charge", boss.position, progress * 0.92, Vector2(2, 1),
-		0.0, Color(color, lerpf(0.45, 1.0, progress)), true)
+	var d: Vector2 = boss.direction
+	var target: Vector2 = boss.target
+	var radius := float(s.radius)
+	_project(area, s, target, d, boss.zones, color, progress, false)
+	var seals: Array[Vector2] = []
+	match s.shape:
+		"line":
+			seals.append(target + d * float(s.reach))
+		"cross":
+			for axis: Vector2 in [d, -d, d.orthogonal(), -d.orthogonal()]:
+				seals.append(target + axis * CROSS_ARM)
+		"sector":
+			seals.append(target + d * (radius - 39.0))
+		"ring":
+			for i in 4:
+				seals.append(target + d.rotated(i * PI * .5 - progress * .52) * ((radius + s.inner) * .5))
+		_:
+			for zone: Vector2 in boss.zones:
+				seals.append(zone + Vector2.DOWN * (radius * .42))
+	var src := Rect2((int(boss.id.right(1)) - 1) * 32, 0, 32, 32)
+	for point in seals:
+		var tip := -PI * .5 + TAU * progress
+		canvas.draw_circle(point, 21, Color("#2b0f20", .82))
+		canvas.draw_arc(point, 21, -PI * .5, tip, 40, Color("#ffedac"), 2.75)
+		canvas.draw_circle(point + Vector2.from_angle(tip) * 21, 3.4, Color.WHITE)
+		canvas.draw_texture_rect_region(SIGILS, Rect2(point - Vector2(20,20), Vector2(40,40)), src)
+	VFX.draw(canvas, "boss-charge", boss.position, progress * .92, Vector2(2, 1),
+		0.0, Color(color.lightened(.36), lerpf(.45, 1.0, progress)), true)
 
-static func draw_cast(canvas: Control, cast: Dictionary) -> void:
+static func _erupt(canvas: Control, id: String, foot: Vector2, age: float, scale: float, lean: float) -> void:
+	if age < 0 or age >= .60: return
+	var frame := 0
+	for time: float in [.04, .10, .17, .24, .32, .41, .51]:
+		if age < time: break
+		frame += 1
+	canvas.draw_set_transform(foot.round(), lean, Vector2(-1 if lean < 0 else 1, 1) * scale)
+	canvas.draw_texture_rect_region(ERUPTIONS[id], Rect2(-32, -68, 64, 80), Rect2(frame * 64, 0, 64, 80))
+	canvas.draw_set_transform(Vector2.ZERO)
+
+static func draw_cast(canvas: Control, cast: Dictionary, area: ColorRect) -> void:
 	var skill: Dictionary = cast.skill
+	var id: String = cast.boss_id
 	var age := VFX.LIFETIME - float(cast.life)
 	var angle: float = cast.direction.angle()
 	var target: Vector2 = cast.target
 	var radius := float(skill.radius)
-	var sweep := 1.0 - pow(maxf(0.0, 1.0 - age / 0.44), 2.0)
-	var fade := 1.0 - smoothstep(0.22, VFX.LIFETIME, age)
-	var style: Array = CAST_STYLE[cast.boss_id]
-	var accent := Color(style[1], 0.64 * fade)
-	var debris := Color(Color.WHITE, 0.9 * fade)
+	var style: Array = CAST_STYLE[id]
+	_project(area, skill, target, cast.direction, cast.zones, style[1], age / VFX.LIFETIME, true)
 	match skill.shape:
-		"line":
-			var origin: Vector2 = cast.origin
-			var reach := float(skill.reach)
-			var end: Vector2 = origin + cast.direction * reach
-			VFX.draw(canvas, skill.fx, origin.lerp(end, 0.5), age, Vector2(reach / 70.0, radius / 14.0), angle)
-			_draw_front(canvas, origin, end, age, sweep, style[0], accent, debris)
-		"cross":
-			for axis: float in [angle, angle + PI * 0.5]:
-				VFX.draw(canvas, skill.fx, target, age, Vector2(4, 2), axis)
-				var arm := Vector2.from_angle(axis) * 180.0
-				_draw_front(canvas, target, target + arm, age, sweep, style[0], accent, debris)
-				_draw_front(canvas, target, target - arm, age, sweep, style[0], accent, debris)
+		"line", "cross":
+			var line: bool = skill.shape == "line"
+			var reach := float(skill.reach) if line else CROSS_ARM
+			var count := 5 if line else 2
+			for i in (1 if line else 4):
+				var axis := Vector2.from_angle(angle + i * PI * .5)
+				if line:
+					VFX.draw(canvas, skill.fx, target + axis * reach * .5, age, Vector2(reach / 70.0, radius / 14.0), angle)
+				elif i < 2:
+					VFX.draw(canvas, skill.fx, target, age, Vector2(4, 2), axis.angle())
+				for j in count:
+					var f := float(j + 1) / count
+					var height := 1.55 if j == count - 1 else .67 + .45 * (j % 2)
+					_erupt(canvas, id, target + axis * reach * f, age - f * .135, height, axis.x * (.52 if line else .20))
+				VFX.draw(canvas, style[0], target + axis * reach, age, Vector2.ONE, axis.angle())
 		"ring":
-			var inner := float(skill.inner)
-			var middle := (inner + radius) * 0.5
-			for i in range(6):
-				var heading := angle + TAU * i / 6.0
-				VFX.draw(canvas, skill.fx, target + Vector2.from_angle(heading) * middle, age, Vector2.ONE, heading + PI * 0.5)
-			var edge := lerpf(inner + 9.0, radius - 9.0, sweep)
-			for i in range(4):
-				var heading := angle + i * PI * 0.5 + sweep * 0.26
-				VFX.cue_arc(canvas, target, edge, heading - 0.45, heading + 0.44, 5.0, accent)
-				VFX.draw(canvas, style[0], target + Vector2.from_angle(heading) * edge, age, Vector2.ONE, heading + PI * 0.5, debris)
+			var middle := (float(skill.inner) + radius) * .5
+			for i in 12:
+				var heading := angle + TAU * i / 12.0
+				var axis := Vector2.from_angle(heading)
+				var point := target + axis * middle
+				if i % 2 == 0:
+					VFX.draw(canvas, skill.fx, point, age, Vector2.ONE, heading + PI * .5)
+				if i % 3 == 0:
+					VFX.draw(canvas, style[0], point, age, Vector2.ONE, heading)
+				_erupt(canvas, id, point, age - (i % 4) * .045, 1.36 if i % 2 == 0 else .76, axis.x * .48)
 		"sector":
-			var center: Vector2 = target + cast.direction * radius * 0.42
+			var center: Vector2 = target + cast.direction * radius * .42
 			VFX.draw(canvas, skill.fx, center, age, Vector2.ONE * (radius / 62.0), angle)
-			var edge := radius * lerpf(0.22, 0.96, sweep)
-			VFX.cue_arc(canvas, target, edge, angle - HALF_ANGLE, angle + HALF_ANGLE, 6.0, accent)
-			for side: float in [-0.58, 0.58]:
-				var heading := angle + HALF_ANGLE * side
-				VFX.draw(canvas, style[0], target + Vector2.from_angle(heading) * edge, age, Vector2.ONE, heading, debris)
+			for i in range(-3, 4):
+				var axis := Vector2.from_angle(angle + HALF_ANGLE * i / 3.5)
+				var point := target + axis * radius * (.85 if i % 2 == 0 else .70)
+				_erupt(canvas, id, point, age - absf(i) * .04, 1.54 - absf(i) * .22, axis.x * .42)
+				if abs(i) == 2: VFX.draw(canvas, style[0], point, age, Vector2.ONE, axis.angle())
 		_:
-			for zone: Vector2 in cast.zones:
+			for k in cast.zones.size():
+				var zone: Vector2 = cast.zones[k]
 				VFX.draw(canvas, skill.fx, zone, age, Vector2.ONE * (radius / 34.0))
-				var edge := radius * lerpf(0.24, 0.93, sweep)
-				for side: float in [-1.0, 1.0]:
-					var heading := angle + side * PI * 0.5
-					VFX.cue_arc(canvas, zone, edge, heading - 0.62, heading + 0.62, 5.0, accent)
-					VFX.draw(canvas, style[0], zone + Vector2.from_angle(heading) * edge, age, Vector2.ONE, heading, debris)
-
-static func _draw_front(canvas: Control, origin: Vector2, end: Vector2, age: float, sweep: float,
-		fx: String, accent: Color, debris: Color) -> void:
-	var head := origin.lerp(end, lerpf(0.11, 0.96, sweep))
-	var tail := origin.lerp(end, maxf(0.0, sweep - 0.29))
-	VFX.cue_segment(canvas, tail, head, 6.0, accent)
-	VFX.draw(canvas, fx, head, age, Vector2.ONE, origin.angle_to_point(end), debris)
+				_erupt(canvas, id, zone, age, 1.60, sin(k * 2.0) * .28)
+				var count := 3 if skill.shape == "multi" else 7
+				for i in count:
+					var axis := Vector2.from_angle(angle + TAU * i / count + .66 * k)
+					var point := zone + axis * radius * (.75 + .085 * sin(i * 5.0))
+					var height := (.9 + .28 * cos(i * 3.7)) * minf(1.0, radius / 88.0)
+					_erupt(canvas, id, point, age - .05 - (i % 3)*.042, height, axis.x * .64)
+					if i % 3 == 0: VFX.draw(canvas, style[0], point, age, Vector2.ONE, axis.angle())

@@ -91,6 +91,36 @@ func run() -> void:
 		DirAccess.remove_absolute(Save.PATH + ".tmp")
 	elif "--verify-close" in OS.get_cmdline_user_args():
 		check(game.health == 82 and game.inventory.wood == 6, "关闭窗口后新进程恢复最新进度")
+	elif "--defeat-on-close" in OS.get_cmdline_user_args():
+		game.enter_region("post")
+		game.player_foot = Maps.site_position("post", 0)
+		game.states.post.rested = true
+		game.states.post.visited[0] = true
+		game.story.state.stage = 1
+		var fused: String = game.equipment.fusion.register_item("s1-top", 3)
+		game.inventory[fused] = 1
+		game.equipment.equip_item(fused)
+		game.inventory.crystal = 5
+		game.mana = 1
+		game.round_cleared = true
+		game.hurt_timer = 0
+		game.take_enemy_hit(1000)
+		game._process(0.01)
+		check(game.finished and game.health == 0 and game.recover_button.visible, "通关后自由探索仍可重伤")
+		game.persistence.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	elif "--verify-defeat" in OS.get_cmdline_user_args():
+		check(game.finished and game.round_cleared and game.health == 0 and game.recover_button.visible and not game.continue_button.visible, "重伤关闭窗口再启动时优先恢复重伤面板")
+		check(game.health_label.text == "生命 0 / 100" and game.health_bar.value == 0, "重伤读档时生命文字和血条均为零")
+		check(game.inventory.crystal == 5 and game.result.text.contains("2 灵晶"), "提示实际代价，重整前不扣灵晶")
+		await capture("defeat")
+		await click(game.recover_button)
+		game.recover_from_defeat()
+		check(not game.finished and not game.outcome.visible and game.health == 60 and game.mana == 100 and game.hurt_timer == 2.0, "真实重整按钮恢复战斗并给予保护")
+		check(game.health_label.text == "生命 60 / 100" and game.health_bar.value == 60, "重整当帧同步生命文字和血条")
+		check(game.player_foot == Maps.MAPS.post.spawn * Maps.MAPS.post.size and game.states.post.rested, "重整回本区出生点且不刷新已用休息点")
+		check(game.inventory.crystal == 3 and game.round_cleared and game.equipment.equipped.top == "s1-top@fusion3" and game.story.state.stage == 1 and game.states.post.visited[0], "重复重整不重扣，保留通关、融合装备、任务和开图")
+		var recovered: Dictionary = game.persistence.read_save()
+		check(not recovered.finished and recovered.health == 60 and recovered.inventory.crystal == 3 and recovered.regions.post.foot == game.player_foot, "重整后自动保存新的位置、生命和余额")
 	elif "--verify-relaunch" in OS.get_cmdline_user_args():
 		await verify_relaunch()
 	else:
@@ -103,11 +133,12 @@ func run() -> void:
 	if current_scene != null:
 		current_scene.free()
 		current_scene = null
-	if "--save-on-close" in OS.get_cmdline_user_args():
+	if "--save-on-close" in OS.get_cmdline_user_args() or "--defeat-on-close" in OS.get_cmdline_user_args():
 		# The close notification already queued quit; do not suspend a coroutine past exit.
 		quit(1 if failures else 0)
 		return
-	await frames()
+	# Let the audio thread release sounds queued just before scene teardown.
+	await create_timer(0.2).timeout
 	quit(1 if failures else 0)
 
 func check_story() -> void:
@@ -337,4 +368,6 @@ func verify_relaunch() -> void:
 	game._end_round(false)
 	check(game.persistence.save_now(), "失败结算可完整保存")
 	await open_game()
-	check(game.health == 0 and game.finished and game.outcome.visible and not game.continue_button.visible, "读档恢复失败面板，不能通过重启复活")
+	check(game.health == 0 and game.finished and game.outcome.visible and game.recover_button.visible and not game.continue_button.visible, "读档恢复重伤面板，不能通过重启复活")
+	await click(game.recover_button)
+	check(game.health == 60 and game.inventory.crystal == 0, "无灵晶也可以重整")

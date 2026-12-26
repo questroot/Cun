@@ -3,6 +3,7 @@ const Rules = preload("res://scripts/scenes/chest_catalog.gd")
 const Loot = preload("res://scripts/scenes/loot_catalog.gd")
 const Gear = preload("res://scripts/scenes/equipment_catalog.gd")
 const Maps = preload("res://scripts/scenes/fudi_maps.gd")
+const Buildings = preload("res://scripts/scenes/building_catalog.gd")
 const Bosses = preload("res://scripts/scenes/boss_catalog.gd")
 const MaterialArt = preload("res://scripts/scenes/fudi_material_art.gd")
 var game
@@ -107,14 +108,17 @@ func run_checks() -> void:
 	for id: String in Maps.IDS:
 		var normal := 0
 		var valid := true
+		var clear_entry := true
 		for chest: Dictionary in chests.regions[id]:
 			normal += int(not chest.mutated)
 			mutations += int(chest.mutated)
 			valid = valid and Maps.walkable(id, chest.position, 28) and chest.position.distance_to(Maps.MAPS[id].spawn * Maps.MAPS[id].size) >= 400
+			clear_entry = clear_entry and chest.position.distance_to(Buildings.entrance(id)) > chests.REACH + Buildings.DOOR_RADIUS and chest.position.distance_to(Buildings.altar_position(id)) > chests.REACH + Buildings.ALTAR_RADIUS
 			for other: Dictionary in chests.regions[id]:
 				if not is_same(chest, other):
 					valid = valid and chest.position.distance_to(other.position) >= 240
 		check(normal == 2 and valid, "地图两普通箱，落点合法并远离出生 " + id)
+		check(clear_entry, "宝箱交互范围避开建筑入口和石碑 " + id)
 	check(mutations >= 1 and mutations <= Maps.IDS.size(), "随机额外异变箱，整轮至少一处")
 	# Normal chest through the actual E input; rewards remain visible pickups.
 	var normal: Dictionary = chests.regions.grove[0]
@@ -186,20 +190,30 @@ func run_checks() -> void:
 				check(chest.warning == warning and game.health == health, "模态暂停宝箱守卫 " + modal.get_class())
 				modal.hide()
 			chest.warning = 0.0
+			var mob: Dictionary = chest.mobs[0]
+			mob.position = chest.position - Vector2(30, 0)
+			mob.technique = 0
+			for frame in [31, 41, 51]:
+				game.hurt_timer = 0.0
+				chests.tick(0.01)
+				check(game.health < health and game.Guards.pose(mob, 0) == frame, "异变守卫轮换拳法，出击与判伤同帧 " + str(frame))
+				game.health = health
+			mob.position = mob.home
+			game.hurt_timer = 0.0
 			boss.position = chest.position + Vector2(80, 0)
 			boss.skill_index = 0
 			boss.cooldown = 0.0
-			chests._tick_boss(boss, 0.01)
+			chests._tick_boss(chest, 0.01)
 			check(boss.windup > 0 and game.health == health, "守箱首领先预警再攻击")
 			game.player_foot = chest.position + Vector2(-220, 0)
-			chests._tick_boss(boss, float(chests.Skills.current(boss).windup)+.01)
+			chests._tick_boss(chest, float(chests.Skills.current(boss).windup)+.01)
 			check(game.health == health, "走出锁定圈可躲守箱首领伤害")
 			game.player_foot = boss.position + Vector2(-65, 0)
 			boss.skill_index = 0
 			boss.cooldown = 0.0
 			game.hurt_timer = 0.0
-			chests._tick_boss(boss, 0.01)
-			chests._tick_boss(boss, float(chests.Skills.current(boss).windup)+.01)
+			chests._tick_boss(chest, 0.01)
+			chests._tick_boss(chest, float(chests.Skills.current(boss).windup)+.01)
 			check(game.health == health - int(boss.damage), "首领实际造成削弱后伤害")
 			boss.hp -= 7
 			var injured: int = boss.hp
@@ -211,8 +225,23 @@ func run_checks() -> void:
 			check(boss.hp == injured and boss.max_hp == ceili(float(base.hp) * 0.60), "天气不覆盖守箱首领")
 			game.equipment.effects.secondary_damage(boss, 24, "测试追加伤害", Color.WHITE)
 			check(boss.hp == injured - 24 and boss.hp_trail == injured, "守箱首领的追加伤害也触发血条拖尾")
+			var bars = game.get_node("Bosses")
+			bars.refresh()
+			check(is_same(bars.focus, boss) and bars.banner.text.contains("守箱") and boss.bar_hit.total == 24, "守箱首领受击独立显示伤害与身份")
 			game.player_foot = boss.position + Vector2(-150, 0)
 			await capture("boss_health_bar_hit")
+			var local_boss: Dictionary = bars.targets(id)[0]
+			local_boss.position = game.player_foot + Vector2(0, -90)
+			game._apply_enemy_damage(local_boss, 16)
+			bars.refresh()
+			check(is_same(bars.focus, local_boss) and bars.impacts.size() == 2, "同场两位首领分别保留拖尾，主条切换到最新受击者")
+			game._apply_enemy_damage(boss, 5)
+			bars.refresh()
+			check(is_same(bars.focus, boss) and boss.bar_hit.total == 29 and local_boss.bar_hit.total == 16, "切换攻击目标不混算两位首领的伤害")
+			local_boss.position = local_boss.home
+			game.enter_region("post")
+			check(bars.impacts.is_empty() and not boss.has("hp_trail") and not local_boss.has("bar_hit"), "切图清空两位首领的血条反馈")
+			game.enter_region(id)
 		# Kill the boss via real J input and prove the two loot branches.
 		var wanted := index % 2 == 0
 		force_boss_roll(wanted)
@@ -242,7 +271,7 @@ func run_checks() -> void:
 		check(chest.state == "cleared" and chests.targets(id).is_empty(), "清空守卫后解锁箱内奖励 " + id)
 		if index == 0:
 			var deaths: Array = game.enemy_feedback.bursts.filter(func(effect: Dictionary) -> bool: return effect.fallen)
-			check(deaths.size() == 5 and deaths[0].boss and deaths[0].extent.x > deaths[-1].extent.x, "清箱后四小怪和首领阵亡特效继续播放，首领保留原体型")
+			check(deaths.size() == 5 and deaths[0].boss and deaths[0].id == boss.id and deaths[0].scale.abs() == Vector2.ONE * game.EnemyFeedback.CHEST_BOSS_SCALE, "清箱后四小怪和首领阵亡特效继续播放，首领保留原体型")
 			game.enemy_feedback.tick(0.18)
 			await capture("chest_guards_fallen")
 		game.player_foot = chest.position
@@ -304,6 +333,24 @@ func run_checks() -> void:
 		boss.hp = 0
 	game._remove_dead()
 	check(not game.finished and chests.remaining() == 5, "场景敌人清空仍须处理已触发的守箱战")
+	var sentry: Dictionary = encounter.mobs[0]
+	var leader: Dictionary = encounter.boss
+	var leader_spawn: Vector2 = leader.position
+	sentry.hp -= 10
+	sentry.position = encounter.position
+	leader.hp -= 20
+	leader.position = encounter.position
+	leader.skill_index = 2
+	encounter.warning = 0.0
+	encounter.mobs[1].hp = 0
+	game._remove_dead()
+	var drops: int = game.states.grove.pickups.size()
+	game.health = 0
+	game._end_round(false)
+	game.recover_from_defeat()
+	check(leader.hp == leader.max_hp and leader.position == leader_spawn and leader.skill_index == 0, "重整时守箱首领满血回到初始位置并重置招式")
+	check(sentry.hp == sentry.max_hp and sentry.position == sentry.home and encounter.warning > 0, "重整时存活守卫归位并恢复预警")
+	check(chests.remaining() == 4 and encounter.mobs[1].paid and game.states.grove.pickups.size() == drops, "已击败守卫不复活且保留原掉落")
 	for guard: Dictionary in chests.targets("grove"):
 		guard.hp = 0
 	game._remove_dead()
@@ -312,6 +359,8 @@ func run_checks() -> void:
 	game.player_foot = encounter.position
 	chests.interact(encounter)
 	check(encounter.state == "opened", "胜后继续探索可领取已解锁宝箱")
+	chests.reset_region_active("grove")
+	check(encounter.state == "opened" and encounter.rewarded and chests.remaining() == 0, "重整保留已领取的宝箱")
 	await open_fudi()
 	check(game._inventory_total() == 0 and game.equipment.equipped.is_empty() and chests.remaining() == 0, "重开清空奖励、异变装备与战斗")
 	check(FileAccess.get_file_as_string(data.SAVE_PATH) == saved, "全流程不修改灵伴隔离存档")

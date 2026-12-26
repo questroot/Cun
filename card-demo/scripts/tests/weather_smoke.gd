@@ -56,11 +56,12 @@ func run_checks() -> void:
 	var progress: Dictionary = data.save_data.duplicate(true)
 	await open_fudi()
 	check(weather.initialized and weather.elapsed == 0, "独立天气模块初始化，暂停父场景不推进")
-	var art_ok := MaterialArt.HERBS.size() == 11 and MaterialArt.PLANTS.size() == 10
-	for item: String in Ecology.PLANTS:
+	check(weather.garden.get_parent() == game.ground and weather.garden.z_index == 0, "药圃与地面共用场景光照")
+	var art_ok := MaterialArt.HERBS.size() == 11 and MaterialArt.PLANTS.get_size() == Vector2(96, 352)
+	for item: String in MaterialArt.HERBS:
 		art_ok = art_ok and Catalog.ITEMS[item].get("icon") == MaterialArt.HERBS[item]
-		art_ok = art_ok and (MaterialArt.PLANTS.has(item) or MaterialArt.HERBS.has(item))
-	check(art_ok, "11种药材图标与10种三阶段药圃贴图均已注册")
+	check(art_ok, "11种背包药材图标保留，地面使用三阶段植株图集")
+	check(MaterialArt.PROPS.get_size() == Vector2(768, 48) and MaterialArt.RESOURCES.size() == 11, "地面资源与场景道具图集尺寸正确")
 	var initial := {}
 	for id: String in Maps.IDS:
 		initial[id] = weather.climates[id]
@@ -81,7 +82,8 @@ func run_checks() -> void:
 	check(plot.ripe and game.states.grove.pickups.has(plot.pickup), "雨属性草药生长成熟，生成真实采集物")
 	check(weather.plots.quarry[4].growth == 0 and not weather.plots.quarry[4].ripe, "石缝苔在炎阳停止生长")
 	check(weather.plots.post[0].ripe and weather.plots.ruins[0].ripe and weather.plots.refuge[0].ripe, "非当前地图仍按各自气候生长")
-	game.player_foot = plot.position
+	# Stand beside the crop so the hero does not obscure the ground during comparison.
+	game.player_foot = plot.position + Vector2(96, 0)
 	game._update_camera()
 	await capture("rain_garden")
 	if DisplayServer.get_name() != "headless":
@@ -95,6 +97,7 @@ func run_checks() -> void:
 		var without_garden := root.get_texture().get_image()
 		weather.garden.show()
 		check(with_garden.get_region(plant_area).get_data() != without_garden.get_region(plant_area).get_data() and with_garden.get_pixelv(plant_base) == without_garden.get_pixelv(plant_base), "成熟植株真实渲染且脚下不绘制底圈")
+	game.player_foot = plot.position
 	var before: int = game.inventory[plot.item]
 	game._collect_nearby()
 	check(game.inventory[plot.item] == before + 1, "成熟植物采集进现有材料行囊")

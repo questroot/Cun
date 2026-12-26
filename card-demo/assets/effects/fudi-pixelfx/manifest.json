@@ -741,6 +741,146 @@
       ]
     },
     {
+      "key": "attack-dawn",
+      "source": "local/sun-edge",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "attack-tide",
+      "source": "local/moon-edge",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "attack-eclipse",
+      "source": "local/star-cross",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "attack-stream",
+      "source": "local/twin-stream",
+      "durations": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ]
+    },
+    {
+      "key": "attack-vortex",
+      "source": "local/jade-ring",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "attack-spin",
+      "source": "melee/spin-slash",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "attack-arrow",
+      "source": "projectiles/arrow",
+      "durations": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ]
+    },
+    {
+      "key": "attack-thunder",
+      "source": "lightning/lightning-strike",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
+      "key": "attack-seal",
+      "source": "arcane/rune-circle",
+      "durations": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ]
+    },
+    {
+      "key": "attack-spires",
+      "source": "ice/frost-nova",
+      "durations": [
+        90,
+        70,
+        50,
+        100,
+        80,
+        80,
+        100,
+        130
+      ]
+    },
+    {
       "key": "impact-enemy",
       "source": "impacts/hit-spark",
       "durations": [

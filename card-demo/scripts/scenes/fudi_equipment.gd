@@ -3,7 +3,7 @@ extends CanvasLayer
 const Catalog = preload("res://scripts/scenes/equipment_catalog.gd")
 const Loot = preload("res://scripts/scenes/loot_catalog.gd")
 const UI = preload("res://scripts/scenes/exploration_style.gd")
-const Hero = preload("res://scripts/scenes/hero_walk_sprite.gd")
+const Hero = preload("res://scripts/scenes/fudi_hero.gd")
 const Effects = preload("res://scripts/scenes/equipment_effects.gd")
 const Fusion = preload("res://scripts/scenes/equipment_fusion.gd")
 var game
@@ -23,6 +23,7 @@ var detail_name: Label
 var detail_stats: Label
 var comparison: Label
 var detail_icon: TextureRect
+var equipped_portrait: TextureRect
 var equip_button: Button
 var unequip_button: Button
 var filter: OptionButton
@@ -61,6 +62,20 @@ func is_open() -> bool:
 func bonuses() -> Dictionary:
 	return Catalog.loadout_stats(equipped)
 
+func sync_weapon() -> void:
+	var weapon := effects.weapon()
+	var sheet: Texture2D
+	if weapon.is_empty():
+		equipped_portrait.texture = Hero.IDLE_ART
+	else:
+		sheet = load("res://assets/characters/hero/%s.png" % weapon)
+		var portrait := AtlasTexture.new()
+		portrait.atlas = sheet
+		portrait.region = Rect2(Hero.FOOT - Vector2(64, 142), Vector2(128, 152))
+		equipped_portrait.texture = portrait
+	for actor: Hero in [game.model, game.interiors.hero, game.interiors.reflection]:
+		actor.set_weapon(sheet)
+
 func equip_item(item: String) -> bool:
 	var key := Catalog.slot(item)
 	if not Catalog.SLOTS.has(key) or int(game.inventory.get(item, 0)) <= 0 or game.finished:
@@ -68,6 +83,7 @@ func equip_item(item: String) -> bool:
 	if equipped.get(key, "") == item:
 		return false
 	equipped[key] = item
+	if key == "weapon": sync_weapon()
 	effects.loadout_changed()
 	selected = item
 	refresh()
@@ -79,6 +95,7 @@ func unequip_slot(key: String) -> bool:
 		return false
 	selected = equipped[key]
 	equipped.erase(key)
+	if key == "weapon": sync_weapon()
 	effects.loadout_changed()
 	refresh()
 	if game.persistence != null: game.persistence.request_save()
@@ -172,8 +189,9 @@ func _build() -> void:
 	var portrait := VBoxContainer.new()
 	portrait.custom_minimum_size.x = 132
 	doll.add_child(portrait)
-	_art(portrait, Hero.IDLE_ART, Vector2(132, 270))
-	var note := _label(portrait, "装备属性生效\n角色外观沿用原图", 14, Color("#8fb3ac"))
+	equipped_portrait = _art(portrait, Hero.IDLE_ART, Vector2(132, 270))
+	equipped_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var note := _label(portrait, "装备属性生效\n武器外观随穿戴切换", 14, Color("#8fb3ac"))
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)

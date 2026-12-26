@@ -31,6 +31,10 @@ var wander_gate := Vector2.ZERO
 var wander_wait := 3.0
 var visited_regions: Array[String] = []
 var clock := 0.0
+var herbalist: Vector2
+var errands := PackedVector2Array()
+var at_market := false
+var delivery_wait := 0.0
 static var fixed_positions: Dictionary = {}
 
 static func fixed_position(id: String) -> Vector2:
@@ -63,6 +67,7 @@ static func reserved(map_id: String, point: Vector2) -> bool:
 
 func _ready() -> void:
 	game = get_parent()
+	herbalist = fixed_position("ye-ting")
 	rng.randomize()
 	for id: String in DEFINITIONS:
 		tasks[id] = "available"
@@ -117,6 +122,8 @@ func _process(delta: float) -> void:
 func tick(delta: float) -> void:
 	if delta <= 0 or game._paused() or game.finished: return
 	clock += minf(delta, 0.1)
+	if game.region == "grove" and game.interiors.state.grove >= 3:
+		_deliver_herbs(minf(delta, 0.1))
 	# Stop beside the player so E can reliably start a conversation.
 	if game.region == wander_region and game.player_foot.distance_to(wander_foot) < 130: return
 	var budget := SPEED * minf(delta, 0.1)
@@ -142,6 +149,22 @@ func tick(delta: float) -> void:
 		budget -= step
 		if wander_foot.distance_to(target) < 0.01: wander_route.remove_at(0)
 		if step <= 0: break
+
+# After the first meal, Ye Ting carries herbs between the garden and the new market.
+func _deliver_herbs(delta: float) -> void:
+	if herbalist.distance_to(game.player_foot) < 115: return
+	if delivery_wait > 0:
+		delivery_wait -= delta
+		return
+	if errands.is_empty():
+		var destination: Vector2 = fixed_position("ye-ting") if at_market else game.Routes.MARKET + Vector2(125, 0)
+		errands = _grid("grove").get_point_path(_cell("grove", herbalist), _cell("grove", destination))
+		errands.append(destination)
+		at_market = not at_market
+	herbalist = herbalist.move_toward(errands[0], SPEED * delta)
+	if herbalist == errands[0]:
+		errands.remove_at(0)
+		if errands.is_empty(): delivery_wait = 7.0
 
 func _grid(map_id: String) -> AStarGrid2D:
 	if grids.has(map_id): return grids[map_id]
@@ -211,6 +234,7 @@ func region_of(id: String) -> String:
 	return wander_region if id == "changdaozhe" else str(DEFINITIONS[id].region)
 
 func position_of(id: String) -> Vector2:
+	if id == "ye-ting": return herbalist
 	return wander_foot if id == "changdaozhe" else fixed_position(id)
 
 func refresh() -> void:
@@ -240,23 +264,19 @@ func interaction_target() -> Dictionary:
 		var distance: float = game.player_foot.distance_to(position_of(id))
 		if distance < nearest:
 			nearest = distance
-			result = {"kind":"npc", "npc_id":id, "name":"与%s交谈" % DEFINITIONS[id].name}
+			result = {"kind":"npc", "npc_id":id, "name":"与%s交谈" % DEFINITIONS[id].name, "distance":distance}
 	return result
 
 func talk(id: String) -> void:
 	if not DEFINITIONS.has(id): return
 	var config: Dictionary = DEFINITIONS[id]
 	var state := task_state(id)
-	var message: String = config.intro
 	if state == "available":
 		tasks[id] = "active"
-		message = "已接取 · " + message
 	elif state == "ready":
 		tasks[id] = "complete"
-		message = "委托记录已完成 · " + str(config.done)
-	elif state == "complete":
-		message = config.done
-	game.dialogue_text.text = "%s · %s\n%s\n\n%s" % [config.name, config.quest, message, progress_text(id)]
+	var message: String = config.done if tasks[id] == "complete" else config.intro
+	game.dialogue_text.text = "%s：“%s”\n\n调查进度\n%s" % [config.name, message, progress_text(id)]
 	game.dialogue.show()
 	game.sound_requested.emit("discovery")
 	game.model.update_movement(Vector2.ZERO, 0)
@@ -279,18 +299,18 @@ func journal_lines() -> Array[String]:
 	return lines
 
 func draw_minimap() -> void:
-	var rect := Rect2(Vector2(10, 30), game.minimap.size - Vector2(20, 40))
 	for id: String in actors:
-		if region_of(id) != game.region: continue
-		var point: Vector2 = rect.position + position_of(id) / Maps.MAPS[game.region].size * rect.size
-		game.minimap.draw_circle(point, 3, Color("#91c9ed") if id == "changdaozhe" else Color("#f4c65d"))
+		if region_of(id) == game.region:
+			game.minimap.mark(position_of(id), game.minimap.Icon.TRAVELER if id == "changdaozhe" else game.minimap.Icon.NPC)
 
 func play_visible() -> Array:
 	var result: Array = []
 	if game._paused() or game.finished: return result
 	for id: String in actors:
 		if region_of(id) != game.region: continue
-		var foot: Vector2 = game.world_to_screen(position_of(id))
+		var world := position_of(id)
+		if not game.fog.in_sight(world) or not game.fog.in_sight(world - Vector2(0,155)): continue
+		var foot: Vector2 = game.world_to_screen(world)
 		var bounds := Rect2(foot - Vector2(48, 175) * game.WORLD_ZOOM, Vector2(96, 200) * game.WORLD_ZOOM)
 		# Only fully drawn actors; never expose other maps, routes or unaccepted text.
 		if not game.ARENA.encloses(bounds): continue

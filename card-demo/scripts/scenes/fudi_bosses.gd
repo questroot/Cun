@@ -11,16 +11,30 @@ const EnemyFeedback = preload("res://scripts/scenes/fudi_enemy_feedback.gd")
 var game: Control
 var bosses: Dictionary = {}
 var banner: Label
+var meter := Control.new()
+var focus: Dictionary = {}
+var impacts: Array[Dictionary] = []
 var casts: Array[Dictionary] = []
+var area := Skills.create_area()
+
+func reset_region_alive(region_id: String) -> void:
+	for boss: Dictionary in targets(region_id):
+		if boss.hp < boss.max_hp:
+			boss.hp = boss.max_hp
+			boss.position = boss.home
+			boss.skill_index = 0
+			boss.cooldown = 1.8
 
 func enter_region() -> void:
 	# Cancel warnings during travel; returning always leaves time to react.
 	casts.clear()
+	for boss: Dictionary in impacts:
+		HealthBar.clear(boss)
+	impacts.clear()
 	for boss: Dictionary in bosses.values():
 		boss.windup = 0.0
 		boss.flash = 0.0
-		boss.erase("hp_trail")
-		boss["attack_pose"] = 0.0
+		EnemyFeedback.reset_boss(boss)
 		boss.cooldown = maxf(1.8, float(boss.cooldown))
 	refresh()
 
@@ -29,10 +43,11 @@ func play_visible() -> Dictionary:
 	var visible: Array = []
 	var warnings: Array = []
 	for boss: Dictionary in targets(game.region):
+		if not game.fog.in_sight(boss.position): continue
 		var config: Dictionary = Catalog.DEFINITIONS[boss.id]
 		var point: Vector2 = game.world_to_screen(boss.position)
 		if game.ARENA.has_point(point): visible.append({"title":str(config.name),"x":point.x,"y":point.y,"kind":"boss"})
-		if float(boss.windup) > 0:
+		if float(boss.windup) > 0 and game.fog.in_sight(boss.target):
 			var bounds := Skills.bounds(boss)
 			var clipped: Rect2 = game.ARENA.intersection(Rect2(game.world_to_screen(bounds.position),bounds.size*game.WORLD_ZOOM))
 			if clipped.has_area(): warnings.append({"appearance":"红色%s攻击预警" % Skills.SHAPE_NAMES[Skills.current(boss).shape],"visible_bounds":{"x":clipped.position.x,"y":clipped.position.y,"width":clipped.size.x,"height":clipped.size.y}})
@@ -43,17 +58,23 @@ func _ready() -> void:
 	for id: String in Catalog.DEFINITIONS:
 		var config: Dictionary = Catalog.DEFINITIONS[id]
 		var home: Vector2 = config.point * Maps.MAPS[config.region].size
-		bosses[id] = {"id": id, "position": home, "home": home, "hp": config.hp, "max_hp": config.hp, "hit_radius": 42.0, "hit_height": 45.0, "flash": 0.0, "cooldown": 1.8, "windup": 0.0, "attack_pose": 0.0, "target": home, "paid": false, "skill_index": 0}
+		bosses[id] = {"id": id, "position": home, "home": home, "hp": config.hp, "max_hp": config.hp, "hit_radius": 42.0, "hit_height": 45.0, "flash": 0.0, "cooldown": 1.8, "windup": 0.0, "target": home, "paid": false, "skill_index": 0}
+		EnemyFeedback.reset_boss(bosses[id])
 	game.world_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	game.world_canvas.add_child(area)
 	game.world_canvas.draw.connect(draw_world)
 	game.minimap.draw.connect(draw_minimap)
-	var panel := PanelContainer.new()
-	panel.position = Vector2(420, game.ARENA.size.y - 46)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", UI.hud_panel(Color(0.11, 0.045, 0.04, 0.9)))
-	game.world_view.add_child(panel)
-	banner = UI.label("", 15, Color("#f3c997"))
-	panel.add_child(banner)
+	meter.position = Vector2(364, game.ARENA.size.y - 64)
+	meter.size = Vector2(520, 52)
+	meter.z_index = 4
+	meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meter.draw.connect(_draw_meter)
+	game.world_view.add_child(meter)
+	banner = UI.label("", 16, Color("#ffe2ad"))
+	banner.add_theme_constant_override("outline_size", 4)
+	banner.position = Vector2(14, 2)
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meter.add_child(banner)
 	game.tools.atlas.set_meta("boss_provider", summary)
 	refresh()
 
@@ -81,6 +102,8 @@ func collect_defeated() -> void:
 		for i in range(casts.size()-1,-1,-1):
 			if casts[i].boss_id == id: casts.remove_at(i)
 		var config: Dictionary = Catalog.DEFINITIONS[id]
+		if config.region == game.region:
+			game.rewards.announce("击败首领", config.name)
 		for i in range(int(config.count)):
 			game.states[config.region].pickups.append({"item": config.drop, "position": boss.position, "boss_drop": true})
 	refresh()
@@ -98,13 +121,22 @@ func summary(region: String) -> String:
 	return "本区暂无首领" if lines.is_empty() else "\n".join(lines)
 
 func _process(delta: float) -> void:
-	if game.is_processing() and not game.finished and not game._paused():
+	if game.is_processing() and not game._paused():
 		tick(minf(delta, 0.1))
 	refresh()
 
+func record_hit(boss: Dictionary, before: int) -> void:
+	HealthBar.hit(boss, before)
+	impacts.erase(boss)
+	impacts.append(boss)
+
 func tick(delta: float) -> void:
-	if game.finished or game._paused() or delta <= 0:
-		return
+	if game._paused() or delta <= 0: return
+	# Keep the last hit visible after a defeated boss leaves the combat targets.
+	for i in range(impacts.size() - 1, -1, -1):
+		if HealthBar.tick(impacts[i], delta):
+			impacts.remove_at(i)
+	if game.finished: return
 	for i in range(casts.size()-1,-1,-1):
 		casts[i].life -= delta
 		if float(casts[i].life) <= 0: casts.remove_at(i)
@@ -113,13 +145,13 @@ func tick(delta: float) -> void:
 		var skill := Skills.current(boss)
 		var slow: float = game.equipment.effects.enemy_speed_scale(boss) if game.equipment != null else 1.0
 		boss.flash = maxf(0, float(boss.flash) - delta)
-		HealthBar.tick(boss, delta)
 		boss.attack_pose = maxf(0, float(boss.attack_pose) - delta)
+		boss.walking = false
 		var offset: Vector2 = game.player_foot - boss.position
 		if float(boss.windup) > 0:
 			boss.windup = maxf(0, float(boss.windup) - delta)
 			if float(boss.windup) == 0:
-				boss.attack_pose = 0.28
+				boss.attack_pose = EnemyFeedback.BOSS_RELEASE
 				# Lock geometry at cast time. Each cast resolves once, even across multi zones.
 				casts.append({"boss_id":boss.id,"skill":skill,"target":boss.target,"origin":boss.get("cast_origin",boss.position),"direction":boss.get("direction",Vector2.RIGHT),"zones":boss.get("zones",[boss.target]).duplicate(),"life":VFX.LIFETIME})
 				if Skills.hits(boss,game.player_foot):
@@ -129,13 +161,13 @@ func tick(delta: float) -> void:
 			continue
 		boss.cooldown = maxf(0, float(boss.cooldown) - delta)
 		if offset.length() > Catalog.SIGHT_RANGE or game.player_foot.distance_to(boss.home) > Catalog.LEASH_RANGE:
-			boss.position = game.move_world(boss.position, boss.position.direction_to(boss.home) * minf(float(config.speed) * slow * delta, boss.position.distance_to(boss.home)))
+			EnemyFeedback.step_boss(boss, game.move_world(boss.position, boss.position.direction_to(boss.home) * minf(float(config.speed) * slow * delta, boss.position.distance_to(boss.home))))
 			continue
 		if offset.length() <= float(skill.reach) and float(boss.cooldown) <= 0 and visible_path(boss.position, game.player_foot):
 			Skills.lock(boss,game.player_foot)
 			boss.windup = skill.windup
 		elif offset.length() > 65:
-			boss.position = game.move_world(boss.position, offset.normalized() * minf(float(config.speed) * slow * delta, offset.length() - 65))
+			EnemyFeedback.step_boss(boss, game.move_world(boss.position, offset.normalized() * minf(float(config.speed) * slow * delta, offset.length() - 65)))
 	if game.health <= 0:
 		game._end_round(false)
 	game.world_canvas.queue_redraw()
@@ -149,49 +181,52 @@ func visible_path(start: Vector2, end: Vector2) -> bool:
 	return true
 
 func refresh() -> void:
-	var active := targets(game.region)
-	var text := ""
-	var nearby := false
-	if not active.is_empty():
-		var boss: Dictionary = active[0]
-		for candidate: Dictionary in active:
-			if game.player_foot.distance_to(candidate.position) < game.player_foot.distance_to(boss.position):
-				boss = candidate
-		var config: Dictionary = Catalog.DEFINITIONS[boss.id]
-		nearby = game.visible_world().has_point(boss.position) and game.player_foot.distance_to(boss.position) <= Catalog.SIGHT_RANGE
-		text = "%s  %d / %d" % [config.name, boss.hp, boss.max_hp]
-		if float(boss.windup) > 0:
-			var skill := Skills.current(boss)
-			text = "%s · %.1f秒后 %s · %s" % [config.name, boss.windup, skill.name, skill.hint]
+	focus = {}
+	if not impacts.is_empty():
+		focus = impacts.back()
+	else:
+		var active := targets(game.region)
+		var chests := game.get_node_or_null("Chests")
+		if chests != null:
+			for chest: Dictionary in chests.regions[game.region]:
+				if chest.state == "guarding" and chest.boss.hp > 0:
+					active.append(chest.boss)
+		var nearest := Catalog.SIGHT_RANGE
+		for boss: Dictionary in active:
+			var distance: float = game.player_foot.distance_to(boss.position)
+			if distance <= nearest and game.visible_world().has_point(boss.position) and game.fog.in_sight(boss.position):
+				focus = boss
+				nearest = distance
+	meter.visible = not focus.is_empty()
+	if not meter.visible: return
+	var text := ("守箱 · " if focus.has("art") else "") + str(Catalog.DEFINITIONS[focus.id].name)
+	if focus.windup > 0 and focus.hp > 0:
+		var skill := Skills.current(focus)
+		text += "   %.1f 秒后 %s · %s" % [focus.windup, skill.name, skill.hint]
 	banner.text = text
-	banner.get_parent().visible = nearby
+	meter.queue_redraw()
+
+func _draw_meter() -> void:
+	HealthBar.draw_meter(meter, focus)
 
 func draw_world() -> void:
 	var canvas: Control = game.world_canvas
-	var font := ThemeDB.fallback_font
+	var active := not casts.is_empty()
 	for boss: Dictionary in targets(game.region):
 		var config: Dictionary = Catalog.DEFINITIONS[boss.id]
 		var color := Color(config.color)
 		var point: Vector2 = boss.position
 		if float(boss.windup) > 0:
-			Skills.draw_warning(canvas,boss)
-		canvas.draw_set_transform(point, 0, Vector2(1, 0.28))
-		canvas.draw_circle(Vector2.ZERO, 48, Color(0.01, 0.02, 0.03, 0.55))
-		canvas.draw_set_transform(Vector2.ZERO)
-		var art: Texture2D = Catalog.ART[boss.id]
-		var extent := art.get_size() * EnemyFeedback.BOSS_SCALE
-		# Keep the feet planted while the existing art compresses, strikes and recoils.
-		var scale := Vector2(1.10, 0.90) if boss.windup > 0 else Vector2(0.94, 1.06) if boss.attack_pose > 0 else Vector2.ONE
-		var lean := 0.07 if boss.attack_pose > 0 else -0.04 if boss.windup > 0 else 0.0
-		EnemyFeedback.draw_actor(canvas, boss, art, extent, Color.WHITE, lean, scale)
-		var top := point - Vector2(68, extent.y + 16)
+			active = true
+			Skills.draw_warning(canvas, boss, area)
+		EnemyFeedback.draw_boss(canvas, boss, game.player_foot, game.loot_glint_time)
+		var top := point - Vector2(68, EnemyFeedback.BOSS_HEIGHT[boss.id] * EnemyFeedback.BOSS_SCALE + 16)
 		HealthBar.draw(canvas, Rect2(top, Vector2(136, 8)), boss, color)
-		canvas.draw_string(font, top + Vector2(-8, -9), config.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, color)
+		game.draw_field_label(top + Vector2(68, -9), config.name, 18, color)
 	for cast: Dictionary in casts:
-		Skills.draw_cast(canvas, cast)
+		Skills.draw_cast(canvas, cast, area)
+	area.visible = active
 
 func draw_minimap() -> void:
-	var rect := Rect2(Vector2(10, 30), game.minimap.size - Vector2(20, 40))
 	for boss: Dictionary in targets(game.region):
-		var p: Vector2 = rect.position + boss.position / Maps.MAPS[game.region].size * rect.size
-		game.minimap.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -6), p + Vector2(6, 0), p + Vector2(0, 6), p + Vector2(-6, 0)]), Color("#ff7d6b"))
+		game.minimap.mark(boss.position, game.minimap.Icon.BOSS)

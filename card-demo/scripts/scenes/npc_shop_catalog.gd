@@ -32,3 +32,15 @@ const STOCK := {
 
 static func is_merchant(id: String) -> bool:
 	return STOCK.has(id)
+
+# Units per crystal. Only listed materials can be traded.
+static func recycle_rate(item: String) -> int:
+	match item:
+		"wood", "fiber", "bloodgrass", "dewleaf", "herb", "berry", "mint", "wakeleaf", "bitterroot", "warmflower", "restflower", "moss", "rush": return 4
+		"resin", "sand", "iron", "copper", "paper_ash": return 3
+		"ore": return 2
+		"memory_sand", "spirit_stone": return 1
+		_: return 0
+
+static func dismantle_reward(item: String) -> Dictionary:
+	return {"crystal": 3, "ore": 2} if item.ends_with("@mutated") else {"crystal": 1, "ore": 1}

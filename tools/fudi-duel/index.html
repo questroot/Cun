@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>福地 · 试剑台 | 装备与伤害对比</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="shell toolbar">
+  <svg class="seal" viewBox="0 0 46 46" fill="none" aria-hidden="true">
+    <path stroke="#bfa675" d="M23 1 45 23 23 45 1 23Z M7 23 23 7 39 23 23 39Z" opacity=".6"/>
+    <path fill="#ffe1a4" d="m23 3 3 7v15l-3 4-3-4V10zm-11 19 11 4 11-4-3 5-7 3v7h-2v-7l-7-3z"/>
+    <path stroke="#785e35" d="M23 10v15"/><path fill="#94e1c9" d="m23 34 3 4-3 4-3-4z"/>
+  </svg>
+  <h1>福地<span>·</span>试剑台</h1><span class="subtitle">装备与伤害对比</span>
+  <nav><button id="rulesBtn">计算规则</button><button id="reset">重置</button>
+  <button id="export"><svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 1v10m-4-4 4 4 4-4M2 11v5h14v-5"/></svg>导出 CSV</button></nav>
+</div></header>
+<main class="shell">
+  <section class="bar">
+    <div class="skill" id="keys" role="group" aria-label="连续施放招式"></div>
+    <label id="bolts" hidden>棱光命中 <select aria-label="棱光命中数" data-setting="bolts"><option value="1">1 发</option><option value="2">2 发</option><option value="3">3 发</option></select></label>
+    <button id="trialBtn">词条试算</button><button id="copy">复制 A 到 B</button>
+  </section>
+  <aside id="flag" hidden></aside>
+  <div class="grid">
+    <section class="panel a kit" id="kit0" aria-label="配装 A"></section>
+    <section class="panel b kit" id="kit1" aria-label="配装 B"></section>
+    <section class="panel report">
+      <div class="line"><h2 id="heading">木桩累计伤害</h2><div id="span" role="group" aria-label="计时区间"></div></div>
+      <div id="scores" aria-live="polite"></div>
+      <div id="plot"></div>
+      <div id="numbers"></div>
+      <div id="boss"></div>
+    </section>
+  </div>
+  <footer><span>离线模拟 · 不读取或修改游戏存档</span><span>木桩固定血线，首领按实际剩余生命结算。单招连续命中，不计走位与建筑增益。</span></footer>
+</main>
+<dialog id="rules"><form method="dialog"><div class="line"><h2>计算规则</h2><button aria-label="关闭说明">关闭</button></div>
+<h3>装备与品质</h3><p>这里使用福地现有的 20 件基础装备。异变把每项非零属性乘 1.3 后向上取整。每次融合增加品质调整后属性的 10%，向上取整，最多 +10。套装按不同部位计数。可点击品质切换普通与异变。</p>
+<h3>单招输出</h3><p>从第 0 秒开始，有足够法力且冷却结束就出招，截止时刻不再计入。起始法力 100，每秒恢复 4。穿云箭蓄力 0.12 秒，引雷诀蓄力 0.22 秒。忽略飞行时间、走位、帧取整与建筑状态。棱光长刀可选每轮命中数。</p>
+<p>单次伤害先加装备与套装，裂墟重刃在命中前目标生命不高于 35% 时再乘 1.6 并向上取整。烽炉灼烧刷新持续时间，保留下一跳时刻。回响和余震分开结算。追归四件按当前程序作用于六招。</p>
+<h3>木桩与首领</h3><p>木桩保持所选起始血线，记录时间窗内的全部伤害。击破时间另算，首领每次命中后扣血，生命耗尽即停。0 秒表示出手即击破。单次承伤按首领基础伤害 × max(30%, 40 ÷ (40 + 防御)) 向上取整。镜潮四件再乘 0.8 向上取整。按未充盾计算，治疗和减速只在配装栏说明。</p>
+<h3>可选的词条假设</h3><p>各方案最多 10 点预算，点价仅用于比较。基础暴击倍率 150%。期望直伤乘以 1 + 暴击率 × (暴击倍率 − 1)，再乘 40 ÷ (40 + 有效护甲)。穿透按比例降低护甲。出招速度作用于冷却，追加与灼烧不吃词条倍率。击破按平均每击估计，短战暴击会有波动。点“清除试算”即可回到当前游戏规则。</p></form></dialog>
+<dialog id="lab"><div class="line"><h2>词条试算</h2><button id="cancel">取消</button></div>
+<p>各有 10 点预算。可以手动分配或随机试一套，观察同等投入下的差异。点价和敌方护甲均为假设，只作用于本页。</p>
+<div class="line"><label>假设目标护甲　<select id="arm"><option value="0">0 · 无护甲</option><option>20</option><option>40</option><option>80</option></select></label><button id="roll">随机分配两组</button></div>
+<div id="traits"></div>
+<div class="line"><button id="clear">清除试算</button><button class="gold" id="apply">应用到对比</button></div></dialog>
+<dialog id="csv"><form method="dialog">
+<div class="line"><h2>导出对比结果</h2><button>关闭</button></div>
+<p>保存 CSV 文件，或点选下方内容后复制。</p>
+<textarea readonly aria-label="CSV 内容" rows="14"></textarea>
+<a class="gold" id="save">保存 CSV</a>
+</form></dialog>
+<script src="duel.js"></script>
+<script src="screen.js"></script>
+</body></html>

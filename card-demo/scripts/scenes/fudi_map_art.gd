@@ -4,6 +4,9 @@ const PAINTED_REGIONS := ["grove", "post", "quarry", "ruins", "refuge", "wetland
 # The world atlas uses the geometry in this script from other games too. Do not
 # decode any Fudi painting unless its region is actually being drawn.
 static var textures: Dictionary[String, Texture2D] = {}
+static var paths: Dictionary[String, Texture2D] = {}
+static var clearance: Dictionary[String, Image] = {}
+static var opened := {"wetland": false, "causeway": false}
 static var layouts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/backgrounds/fudi/manifest.json")).maps
 
 static func has_art(id: String) -> bool:
@@ -38,7 +41,21 @@ static func apply_layouts(original: Dictionary) -> Dictionary:
 		data.art_radius = float(config.half_width)
 	return result
 
-static func on_ground(data: Dictionary, point: Vector2, margin: float) -> bool:
+static func path_texture(id: String) -> Texture2D:
+	if not paths.has(id):
+		paths[id] = load("res://assets/fudi/routes/%s-paths.png" % id)
+		clearance[id] = paths[id].get_image()
+	return paths[id]
+
+# R = courtyards and branches, G = gated path, B = original roads.
+# Resolve the narrow transition band of the original roads analytically for old saves.
+static func on_ground(id: String, data: Dictionary, point: Vector2, margin: float) -> bool:
+	if not clearance.has(id): path_texture(id)
+	var d := clearance[id].get_pixel(int(point.x / 5), int(point.y / 5))
+	if d.r8 >= margin + 32 or (opened.get(id, false) and d.g8 >= margin + 32):
+		return true
+	if d.b8 >= margin + 36: return true
+	if d.b8 < margin + 28: return false
 	var radius := float(data.art_radius) - margin
 	if radius < 0:
 		return false

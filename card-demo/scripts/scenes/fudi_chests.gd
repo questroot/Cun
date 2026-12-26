@@ -5,32 +5,35 @@ const Loot = preload("res://scripts/scenes/loot_catalog.gd")
 const Gear = preload("res://scripts/scenes/equipment_catalog.gd")
 const Items = preload("res://scripts/scenes/exploration_catalog.gd")
 const Maps = preload("res://scripts/scenes/fudi_maps.gd")
+const Buildings = preload("res://scripts/scenes/building_catalog.gd")
 const Bosses = preload("res://scripts/scenes/boss_catalog.gd")
 const Skills = preload("res://scripts/scenes/boss_skills.gd")
 const VFX = preload("res://scripts/scenes/pixel_vfx.gd")
 const Art = preload("res://scripts/scenes/fudi_material_art.gd")
 const HealthBar = preload("res://scripts/scenes/fudi_boss_health_bar.gd")
 const EnemyFeedback = preload("res://scripts/scenes/fudi_enemy_feedback.gd")
+const Guards = preload("res://scripts/scenes/fudi_guards.gd")
 const SHAKE_DURATION := 0.65
+const CHEST_SIZE := 80.0
+const REACH := 105.0
 var game
 var rng := RandomNumberGenerator.new()
 var regions: Dictionary = {}
 var initialized := false
 var opening_shakes: Dictionary = {}
+var area := Skills.create_area()
+
+func _label(chest: Dictionary) -> String:
+	var title := "异变宝箱" if chest.mutated else "普通宝箱"
+	return title + " · " + {"sealed":"E开启", "guarding":"守卫中", "cleared":"E领奖", "opened":"已领取"}[chest.state]
 
 func play_visible() -> Array:
 	var result: Array = []
 	if not initialized or game._paused() or game.finished: return result
 	for chest: Dictionary in regions[game.region]:
 		var point: Vector2 = game.world_to_screen(chest.position)
-		if not game.ARENA.has_point(point): continue
-		var label := "异变宝箱" if chest.mutated else "普通宝箱"
-		match chest.state:
-			"guarding": label += " · 守卫中"
-			"cleared": label += " · E领奖"
-			"opened": label += " · 已领取"
-			_: label += " · E开启"
-		result.append({"title":label,"x":point.x,"y":point.y,"kind":"chest"})
+		if not game.ARENA.has_point(point) or not game.fog.in_sight(chest.position): continue
+		result.append({"title":_label(chest),"x":point.x,"y":point.y,"kind":"chest"})
 	return result
 
 func play_visible_encounters() -> Dictionary:
@@ -40,15 +43,15 @@ func play_visible_encounters() -> Dictionary:
 	for chest: Dictionary in regions[game.region]:
 		if chest.state != "guarding": continue
 		for mob: Dictionary in chest.mobs:
-			if int(mob.hp)>0: _visible_actor(actors,mob.position,"异变守卫")
+			if int(mob.hp)>0 and game.fog.in_sight(mob.position): _visible_actor(actors,mob.position,"异变守卫")
 		var boss: Dictionary = chest.boss
-		if int(boss.hp)>0:
+		if int(boss.hp)>0 and game.fog.in_sight(boss.position):
 			_visible_actor(actors,boss.position,"守箱·"+str(Bosses.DEFINITIONS[boss.art].name))
-			if float(boss.windup)>0:
+			if float(boss.windup)>0 and game.fog.in_sight(boss.target):
 				var bounds := Skills.bounds(boss)
 				var clipped: Rect2 = game.ARENA.intersection(Rect2(game.world_to_screen(bounds.position),bounds.size*game.WORLD_ZOOM))
 				if clipped.has_area(): warnings.append({"appearance":"红色守箱首领攻击预警","visible_bounds":{"x":clipped.position.x,"y":clipped.position.y,"width":clipped.size.x,"height":clipped.size.y}})
-		if float(chest.warning)>0: _visible_warning(warnings,chest.position,135,"异变惊醒紫色圈")
+		if float(chest.warning)>0 and game.fog.in_sight(chest.position): _visible_warning(warnings,chest.position,135,"异变惊醒紫色圈")
 	return {"actors":actors,"warnings":warnings}
 
 func _visible_actor(result: Array, position: Vector2, title: String) -> void:
@@ -76,6 +79,7 @@ func _ready() -> void:
 			has_mutation = has_mutation or chest.mutated
 	if not has_mutation:
 		_add_chest(Maps.IDS[rng.randi_range(0, Maps.IDS.size() - 1)], true)
+	game.world_canvas.add_child(area)
 	game.world_canvas.draw.connect(draw_world)
 	game.minimap.draw.connect(draw_minimap)
 	game.tools.atlas.set_meta("chest_provider", summary)
@@ -85,31 +89,32 @@ func _add_chest(id: String, mutated: bool) -> void:
 	var occupied: Array = game.states[id].pickups.duplicate()
 	occupied.append_array(game.states[id].enemies)
 	occupied.append_array(regions[id])
-	var point: Vector2 = game._free_point(id, rng, occupied)
+	var door := Buildings.entrance(id)
+	var altar := Buildings.altar_position(id)
 	var separated_point := Vector2.INF
 	var preferred_margin := 150.0
 	if Maps.Art.has_art(id):
 		preferred_margin = float(Maps.MAPS[id].art_radius) - 35.0
 	# Prefer roomy ground so the initial encounter has safe, reachable spawn positions.
 	for attempt in range(200):
-		var separated := true
+		var point: Vector2 = game._free_point(id, rng, occupied)
+		# Keep the chest's E prompt out of the doorway and contract interaction zones.
+		var separated := point.distance_to(door) > REACH + Buildings.DOOR_RADIUS and point.distance_to(altar) > REACH + Buildings.ALTAR_RADIUS
 		for other: Dictionary in regions[id]:
 			separated = separated and point.distance_to(other.position) >= 240
 		if separated:
 			separated_point = point
 			if Maps.walkable(id, point, preferred_margin):
 				break
-		point = game._free_point(id, rng, occupied)
 	# A failed preference search must never discard the mandatory chest spacing.
-	if separated_point != Vector2.INF:
-		point = separated_point
-	regions[id].append({"position": point, "mutated": mutated, "state": "sealed", "mobs": [], "boss": {}, "warning": 0.0, "rewarded": false})
+	assert(separated_point != Vector2.INF, "找不到可用宝箱落点 " + id)
+	regions[id].append({"position": separated_point, "mutated": mutated, "state": "sealed", "mobs": [], "boss": {}, "warning": 0.0, "rewarded": false})
 
 func interaction_target() -> Dictionary:
 	if not initialized:
 		return {}
 	var closest: Dictionary = {}
-	var distance := 105.0
+	var distance := REACH
 	for chest: Dictionary in regions[game.region]:
 		var current: float = game.player_foot.distance_to(chest.position)
 		if chest.state == "opened" or current > distance:
@@ -120,11 +125,11 @@ func interaction_target() -> Dictionary:
 			name = "异变宝箱 · 先击败全部守卫"
 		elif chest.state == "cleared":
 			name = "异变宝箱 · 领取战利品"
-		closest = {"kind": "chest", "chest": chest, "name": name}
+		closest = {"kind": "chest", "chest": chest, "name": name, "distance": distance}
 	return closest
 
 func interact(chest: Dictionary) -> void:
-	if game.finished or game._paused() or not regions[game.region].has(chest) or game.player_foot.distance_to(chest.position) > 105:
+	if game.finished or game._paused() or not regions[game.region].has(chest) or game.player_foot.distance_to(chest.position) > REACH:
 		return
 	if chest.state == "opened" or chest.state == "guarding":
 		return
@@ -176,10 +181,13 @@ func _start_encounter(chest: Dictionary) -> void:
 	var art_id: String = Rules.REGION_BOSS[game.region]
 	var base: Dictionary = Bosses.DEFINITIONS[art_id]
 	for i in range(Rules.GUARD_COUNT):
-		chest.mobs.append({"position": points[i], "home": points[i], "hp": 36, "max_hp": 36, "damage": 6, "speed": 72.0, "flash": 0.0, "paid": false})
+		var mob := {"position": points[i], "home": points[i], "hp": 36, "max_hp": 36, "damage": 6, "speed": 72.0, "flash": 0.0, "paid": false}
+		Guards.reset_walk(mob)
+		chest.mobs.append(mob)
 	var hp := ceili(float(base.hp) * Rules.BOSS_HP_SCALE)
-	chest.boss = {"position": points[-1], "home": chest.position, "hp": hp, "max_hp": hp, "damage": ceili(float(base.damage) * Rules.BOSS_DAMAGE_SCALE), "flash": 0.0, "cooldown": 2.0, "windup": 0.0, "target": points[-1], "art": art_id, "paid": false, "hit_radius": 38.0, "hit_height": 45.0}
+	chest.boss = {"position": points[-1], "home": points[-1], "hp": hp, "max_hp": hp, "damage": ceili(float(base.damage) * Rules.BOSS_DAMAGE_SCALE), "flash": 0.0, "cooldown": 2.0, "windup": 0.0, "target": points[-1], "art": art_id, "paid": false, "hit_radius": 38.0, "hit_height": 45.0}
 	chest.boss.merge({"id":art_id,"skill_index":0,"cast_fx":{}})
+	EnemyFeedback.reset_boss(chest.boss)
 	chest.state = "guarding"
 	chest.warning = 1.2
 	_shake_chest(chest.position, 0.32)
@@ -192,6 +200,7 @@ func _pay_chest(chest: Dictionary) -> void:
 	var choices := Loot.pool(Loot.REGIONS[game.region])
 	var item: String = choices[rng.randi_range(0, choices.size() - 1)]
 	game._spawn_equipment(game.region, item, chest.position, "chest_drop")
+	game.rewards.announce("异变宝箱掉落" if chest.mutated else "宝箱掉落", Loot.ITEMS[item].name)
 	# Each pool has five armor pieces and one weapon.
 	_shake_chest(chest.position, 0.82 if Gear.WEAPONS.has(item) else 0.48)
 	var materials: Array = Items.REGIONS[game.region].resources.keys()
@@ -228,6 +237,8 @@ func collect_defeated() -> void:
 			var boss: Dictionary = chest.boss
 			if int(boss.hp) <= 0 and not boss.paid:
 				boss.paid = true
+				if id == game.region:
+					game.rewards.announce("击败守箱首领", Bosses.DEFINITIONS[boss.id].name)
 				if rng.randf() < Rules.BOSS_DROP_CHANCE:
 					var choices := Loot.pool(Loot.REGIONS[id])
 					var item: String = choices[rng.randi_range(0, choices.size() - 1)] + "@mutated"
@@ -246,6 +257,22 @@ func collect_defeated() -> void:
 				chest.state = "cleared"
 				chest.warning = 0.0
 
+func reset_region_active(region_id: String) -> void:
+	for chest: Dictionary in regions[region_id]:
+		if chest.state != "guarding":
+			continue
+		chest.warning = 1.2
+		for mob: Dictionary in chest.mobs:
+			if mob.hp > 0:
+				mob.hp = mob.max_hp
+				mob.position = mob.home
+		var boss: Dictionary = chest.boss
+		if boss.hp > 0:
+			boss.hp = boss.max_hp
+			boss.position = boss.home
+			boss.skill_index = 0
+			boss.cooldown = 2.0
+
 func enter_region() -> void:
 	opening_shakes.clear()
 	for chests: Array in regions.values():
@@ -253,11 +280,11 @@ func enter_region() -> void:
 			if chest.state == "guarding":
 				chest.boss.windup = 0.0
 				chest.boss.flash = 0.0
-				chest.boss.erase("hp_trail")
 				chest.boss.cast_fx = {}
+				EnemyFeedback.reset_boss(chest.boss)
 				chest.boss.cooldown = maxf(1.8, float(chest.boss.cooldown))
 				for mob: Dictionary in chest.mobs:
-					mob["attack_fx"] = 0.0
+					Guards.reset_walk(mob)
 					mob.flash = 0.0
 
 func _process(delta: float) -> void:
@@ -283,18 +310,24 @@ func tick(delta: float) -> void:
 			if int(mob.hp) <= 0:
 				continue
 			mob.flash = maxf(0, float(mob.flash) - delta)
-			mob["attack_fx"] = maxf(0,float(mob.get("attack_fx",0.0))-delta)
+			mob.attack_fx = maxf(0, mob.attack_fx - delta)
+			var previous: Vector2 = mob.position
 			var offset: Vector2 = game.player_foot - mob.position
+			# Telegraph the next blow during the last three steps or as immunity wears off.
+			var ready_in := maxf((offset.length() - 32.0) / mob.speed, game.hurt_timer)
+			mob.prepare = clampi(2 - floori(ready_in / 0.12), -1, 2)
 			if offset.length() > 32 and offset.length() < 600:
 				var slow: float = game.equipment.effects.enemy_speed_scale(mob)
 				mob.position = game.move_world(mob.position, offset.normalized() * minf(float(mob.speed) * slow * delta, offset.length() - 32))
 			elif offset.length() <= 32:
 				if game.hurt_timer <= 0:
+					mob.technique = (mob.technique + 1) % 3
 					mob["attack_fx"] = VFX.LIFETIME
 					mob["attack_point"] = game.player_foot
 					mob["attack_angle"] = offset.angle()
 				game.take_enemy_hit(int(mob.damage), "", Vector2(mob.position).direction_to(game.player_foot))
-		_tick_boss(chest.boss, delta)
+			Guards.step(mob, previous)
+		_tick_boss(chest, delta)
 	if game.health <= 0:
 		game._end_round(false)
 	game.world_canvas.queue_redraw()
@@ -309,7 +342,8 @@ func weather_boost() -> float:
 		boost = maxf(boost, shake.strength * shake.left / SHAKE_DURATION)
 	return boost
 
-func _tick_boss(boss: Dictionary, delta: float) -> void:
+func _tick_boss(chest: Dictionary, delta: float) -> void:
+	var boss: Dictionary = chest.boss
 	if int(boss.hp) <= 0:
 		boss["cast_fx"] = {}
 		return
@@ -318,10 +352,12 @@ func _tick_boss(boss: Dictionary, delta: float) -> void:
 		boss.cast_fx.life -= delta
 		if float(boss.cast_fx.life) <= 0: boss.cast_fx = {}
 	boss.flash = maxf(0, float(boss.flash) - delta)
-	HealthBar.tick(boss, delta)
+	boss.walking = false
+	boss.attack_pose = maxf(0, float(boss.attack_pose) - delta)
 	if float(boss.windup) > 0:
 		boss.windup = maxf(0, float(boss.windup) - delta)
 		if float(boss.windup) == 0:
+			boss.attack_pose = EnemyFeedback.BOSS_RELEASE
 			boss.cast_fx = {"boss_id":boss.id,"skill":skill,"target":boss.target,"origin":boss.cast_origin,"direction":boss.direction,"zones":boss.zones.duplicate(),"life":VFX.LIFETIME}
 			if Skills.hits(boss,game.player_foot):
 				game.take_enemy_hit(ceili(float(skill.damage)*Rules.BOSS_DAMAGE_SCALE), Skills.HIT_AILMENTS.get(boss.id, ""), Vector2(boss.cast_origin).direction_to(game.player_foot))
@@ -330,14 +366,14 @@ func _tick_boss(boss: Dictionary, delta: float) -> void:
 		return
 	boss.cooldown = maxf(0, float(boss.cooldown) - delta)
 	var offset: Vector2 = game.player_foot - boss.position
-	if game.player_foot.distance_to(boss.home) > Bosses.LEASH_RANGE:
-		boss.position = game.move_world(boss.position, boss.position.direction_to(boss.home) * minf(55 * delta, boss.position.distance_to(boss.home)))
+	if game.player_foot.distance_to(chest.position) > Bosses.LEASH_RANGE:
+		EnemyFeedback.step_boss(boss, game.move_world(boss.position, boss.position.direction_to(chest.position) * minf(55 * delta, boss.position.distance_to(chest.position))))
 	elif offset.length() <= float(skill.reach) and float(boss.cooldown) <= 0 and _path_clear(game.region, boss.position, game.player_foot):
 		Skills.lock(boss,game.player_foot)
 		boss.windup = skill.windup
 	elif offset.length() > 65:
 		var slow: float = game.equipment.effects.enemy_speed_scale(boss)
-		boss.position = game.move_world(boss.position, offset.normalized() * minf(55 * slow * delta, offset.length() - 65))
+		EnemyFeedback.step_boss(boss, game.move_world(boss.position, offset.normalized() * minf(55 * slow * delta, offset.length() - 65)))
 
 func summary(id: String) -> String:
 	var normal := 0
@@ -356,6 +392,7 @@ func summary(id: String) -> String:
 func draw_world() -> void:
 	if not initialized:
 		return
+	var active := false
 	var canvas: Control = game.world_canvas
 	var font := ThemeDB.fallback_font
 	for chest: Dictionary in regions[game.region]:
@@ -363,69 +400,73 @@ func draw_world() -> void:
 		var color := Color("#c38bff") if chest.mutated else Color("#e7c076")
 		if chest.state == "opened":
 			color = Color("#7b8c88")
-		var tint := Color(0.72, 0.78, 0.75, 0.92) if chest.state == "opened" else Color.WHITE
+		var tint := Color(0.72, 0.78, 0.75, 0.92) if chest.state == "opened" else Color("#e0e6ea")
 		var texture := Art.chest_texture(chest.mutated, str(chest.state))
+		canvas.draw_ellipse(point - Vector2(0, 8), 32, 9, Color("#09162366"))
 		if opening_shakes.has(point):
 			var shake: Dictionary = opening_shakes[point]
 			var age: float = SHAKE_DURATION - shake.left
 			var amplitude: float = shake.strength * pow(shake.left / SHAKE_DURATION, 2)
 			var tilt := sin(age * TAU * 9.0) * amplitude * 0.14
 			var lift := sin(age * TAU * 4.5)
-			var motion := Vector2(tilt * 50, -lift * lift * amplitude * 13)
+			var motion := Vector2(tilt * 32, -lift * lift * amplitude * 8)
 			canvas.draw_set_transform(point + motion, tilt)
-			Art.draw_chest(canvas, texture, Vector2.ZERO, 128, tint.lerp(Color.WHITE, amplitude))
+			Art.draw_chest(canvas, texture, Vector2.ZERO, CHEST_SIZE, tint.lerp(Color.WHITE, amplitude))
 			canvas.draw_set_transform(Vector2.ZERO)
-			VFX.draw(canvas, "pickup-flash", point + motion - Vector2(0, 43), age, Vector2.ONE, 0.0, color.lerp(Color.WHITE, 0.5))
+			VFX.draw(canvas, "pickup-flash", point + motion - Vector2(0, 27), age, Vector2.ONE * 0.625, 0.0, color.lerp(Color.WHITE, 0.5))
 		else:
-			Art.draw_chest(canvas, texture, point, 128, tint)
-		var label := "异变宝箱" if chest.mutated else "普通宝箱"
-		match chest.state:
-			"guarding": label += " · 守卫中"
-			"cleared": label += " · E领奖"
-			"opened": label += " · 已领取"
-			_: label += " · E开启"
-		canvas.draw_string(font, point + Vector2(-70, 39), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, color)
+			Art.draw_chest(canvas, texture, point, CHEST_SIZE, tint)
+		if game.player_foot.distance_to(point) <= REACH:
+			game.draw_field_label(point + Vector2(0, 23), _label(chest), 16, color)
+		if chest.state == "opened":
+			var materials := PackedStringArray()
+			for pickup: Dictionary in game.states[game.region].pickups:
+				if not pickup.get("chest_drop", false) or Loot.ITEMS.has(pickup.item): continue
+				if point.distance_to(pickup.position) <= 32 and game.player_foot.distance_to(pickup.position) < 145:
+					materials.append(Items.ITEMS[pickup.item].name)
+			if not materials.is_empty():
+				game.draw_field_label(point + Vector2(0, 64), " · ".join(materials), 15, Color("#d3f4cf"))
 		if chest.state != "guarding":
 			continue
 		for mob: Dictionary in chest.mobs:
 			if int(mob.hp) <= 0:
 				continue
-			_draw_guard(canvas, mob, EnemyFeedback.STONE, EnemyFeedback.CHEST_GUARD_SIZE, "异变守卫", 25)
-			if float(mob.get("attack_fx",0.0)) > 0:
+			EnemyFeedback.draw_guard(canvas, mob, game.player_foot, game.loot_glint_time)
+			_draw_health(canvas, mob, Guards.BAR_OFFSET.y, "异变守卫", 25)
+			if mob.attack_fx > 0:
 				var age := VFX.LIFETIME - float(mob.attack_fx)
 				VFX.draw(canvas, "guard-fog", mob.attack_point, age)
 				VFX.draw(canvas, "guard-swipe", mob.attack_point - Vector2(0, 20), age, Vector2.ONE, mob.attack_angle, Color("#f0baff"))
 		var boss: Dictionary = chest.boss
 		if int(boss.hp) > 0:
+			var height: float = EnemyFeedback.BOSS_HEIGHT[boss.id] * EnemyFeedback.CHEST_BOSS_SCALE
 			if float(boss.windup) > 0:
-				Skills.draw_warning(canvas,boss)
+				active = true
+				Skills.draw_warning(canvas, boss, area)
 				var skill := Skills.current(boss)
-				canvas.draw_string(font,boss.target+Vector2(-90,-20),"%s · %s" % [skill.name,skill.hint],HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("#fff0c0"))
-			var art: Texture2D = Bosses.ART[boss.art]
-			var extent := art.get_size() * EnemyFeedback.CHEST_BOSS_SCALE
-			_draw_guard(canvas, boss, art, extent, "守箱·" + str(Bosses.DEFINITIONS[boss.art].name), 56)
-			if not boss.cast_fx.is_empty(): Skills.draw_cast(canvas, boss.cast_fx)
+				game.draw_field_label(boss.position - Vector2(0, height + 45), "%s · %s" % [skill.name, skill.hint], 16, Color("#fff0c0"))
+			EnemyFeedback.draw_boss(canvas, boss, game.player_foot, game.loot_glint_time)
+			_draw_health(canvas, boss, height + 15, "守箱·" + str(Bosses.DEFINITIONS[boss.art].name), 56)
+			if not boss.cast_fx.is_empty():
+				active = true
+				Skills.draw_cast(canvas, boss.cast_fx, area)
 		if float(chest.warning) > 0:
 			VFX.cue_arc(canvas, point, 135.0, 0.0, TAU, 5.0, Color("#e3a3ff"))
 			canvas.draw_string(font, point + Vector2(55, -55), "异变惊醒！准备迎战", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#e8c4ff"))
+	area.visible = active
 
-func _draw_guard(canvas: Control, guard: Dictionary, art: Texture2D, extent: Vector2, name: String, width: float) -> void:
-	var point: Vector2 = guard.position
-	EnemyFeedback.draw_actor(canvas, guard, art, extent, Color("#dfb8ef"))
-	var top := point - Vector2(width, extent.y + 10)
+func _draw_health(canvas: Control, guard: Dictionary, height: float, name: String, width: float) -> void:
+	var top: Vector2 = guard.position - Vector2(width, height)
 	if guard.has("skill_index"):
 		HealthBar.draw(canvas, Rect2(top, Vector2(width * 2, 8)), guard, Color("#cc9dee"))
 	else:
 		canvas.draw_rect(Rect2(top, Vector2(width * 2, 5)), Color("#28212f"))
 		canvas.draw_rect(Rect2(top, Vector2(width * 2 * float(guard.hp) / float(guard.max_hp), 5)), Color("#cc9dee"))
-	canvas.draw_string(ThemeDB.fallback_font, top + Vector2(-10, -7), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#e4c3f5"))
+	game.draw_field_label(top + Vector2(width, -7), name, 15, Color("#e4c3f5"))
 
 func draw_minimap() -> void:
 	if not initialized:
 		return
-	var rect := Rect2(Vector2(10, 30), game.minimap.size - Vector2(20, 40))
 	for chest: Dictionary in regions[game.region]:
-		if chest.state == "opened":
-			continue
-		var point: Vector2 = rect.position + chest.position / Maps.MAPS[game.region].size * rect.size
-		game.minimap.draw_rect(Rect2(point - Vector2(3, 3), Vector2(6, 6)), Color("#cf9bff") if chest.mutated else Color("#e8c076"))
+		if chest.state != "opened":
+			game.minimap.mark(chest.position, game.minimap.Icon.MUTATED if chest.mutated else game.minimap.Icon.CHEST)

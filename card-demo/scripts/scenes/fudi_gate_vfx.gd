@@ -6,12 +6,9 @@ const FLOW_PERIOD := 2.4
 const OPEN_SECONDS := 0.82
 const CLOSE_SECONDS := 0.42
 const COLUMNS := 6
-const RIPPLE_CELL := Vector2(144, 88)
 const DOOR_CELL := Vector2(144, 152)
-const RIPPLE_FRAMES := 48
 const OPENING_FRAMES := 25
 const FLOW_FRAMES := 36
-const RIPPLE_ART := preload("res://assets/effects/fudi-pixelfx/gate-ripples.png")
 const OPENING_ART := preload("res://assets/effects/fudi-pixelfx/gate-opening.png")
 const FLOW_ART := preload("res://assets/effects/fudi-pixelfx/gate-flow.png")
 
@@ -38,18 +35,22 @@ func tick(delta: float, exits: Array, extent: Vector2, player: Vector2) -> void:
 			flow_times.erase(destination)
 
 func draw(canvas: CanvasItem, foot: Vector2, destination: String) -> void:
-	var ripple := floori(ripple_time * RIPPLE_FRAMES / RIPPLE_PERIOD)
-	_draw_frame(canvas, RIPPLE_ART, ripple, RIPPLE_CELL, foot, Vector2(72, 44), 1.0)
 	var amount: float = openings.get(destination, 0.0)
+	if amount == 0.0:
+		return
+	var pulse := 0.5 + 0.3 * sin(TAU * ripple_time / RIPPLE_PERIOD)
+	for side: int in [-1, 1]:
+		var spark := foot + Vector2(side * 32, -12 * amount)
+		canvas.draw_rect(Rect2(spark, Vector2(2.5, 2.5)), Color("#a1edff", pulse * amount))
 	if amount == 1.0:
 		var frame := floori(flow_times[destination] * FLOW_FRAMES / FLOW_PERIOD)
-		_draw_frame(canvas, FLOW_ART, frame, DOOR_CELL, foot, Vector2(72, 126), 2.0)
-	elif amount > 0.0:
+		_draw_frame(canvas, FLOW_ART, frame, foot)
+	else:
 		var frame := roundi(amount * (OPENING_FRAMES - 1))
-		_draw_frame(canvas, OPENING_ART, frame, DOOR_CELL, foot, Vector2(72, 126), 2.0)
+		_draw_frame(canvas, OPENING_ART, frame, foot)
 
-func _draw_frame(canvas: CanvasItem, art: Texture2D, frame: int, cell: Vector2, foot: Vector2, pivot: Vector2, scale: float) -> void:
+func _draw_frame(canvas: CanvasItem, art: Texture2D, frame: int, foot: Vector2) -> void:
 	@warning_ignore("integer_division")
 	var row := frame / COLUMNS
-	var origin := Vector2(frame % COLUMNS, row) * cell
-	canvas.draw_texture_rect_region(art, Rect2(foot.round() - pivot * scale, cell * scale), Rect2(origin, cell))
+	var origin := Vector2(frame % COLUMNS, row) * DOOR_CELL
+	canvas.draw_texture_rect_region(art, Rect2(foot.round() - Vector2(144, 252), DOOR_CELL * 2), Rect2(origin, DOOR_CELL))

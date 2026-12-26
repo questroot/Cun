@@ -31,7 +31,87 @@ export function sceneEffects({ hex, rand, sparkle, TAU, tileNoise, WHITE }) {
     }
   }
 
+  // A moving wedge along a quadratic blade path. The thin edge travels ahead
+  // of the lacquered bands, then the whole stroke breaks into flecks.
+  const sun = ["#a42737", "#ee4a25", "#ff902d", "#ffe076", "#fffbd4"].map(hex);
+  const moon = ["#293497", "#2569d7", "#0acdd5", "#94fff2", "#efffff"].map(hex);
+  const star = ["#6e177a", "#c42a91", "#ff5390", "#ffbeb2", "#ffffed"].map(hex);
+  function edge(p, t, colors, path, seed) {
+    if (t < 0 || t >= 1) return;
+    const head = 1 - Math.max(0, .64 - t * 3) ** 2;
+    const tail = Math.min(.99, Math.max(0, (t - .15) * 1.36));
+    const fade = 1 - t ** 1.5;
+    const pos = (u, shift) => {
+      const [x, y, cx, cy, ex, ey] = path, v = 1 - u;
+      const dx = v * (cx - x) + u * (ex - cx), dy = v * (cy - y) + u * (ey - cy);
+      const n = shift / Math.hypot(dx, dy);
+      return [v * v * x + 2 * v * u * cx + u * u * ex - dy * n,
+        v * v * y + 2 * v * u * cy + u * u * ey + dx * n];
+    };
+    for (let i = 0; i <= 128; i++) {
+      const q = i / 128, u = tail + q * (head - tail);
+      const w = Math.sin(q ** 1.4 * Math.PI) ** .7 * 10 * fade;
+      if (w < .2 || rand(i, seed) < t * t * .9) continue;
+      for (const [a, b, index] of [[.65, 1, 0], [.33, .7, 1], [.1, .38, 2], [0, .16, 3], [-.03, .02, 4]]) {
+        p.line(...pos(u, a * w), ...pos(u, b * w), colors[index], fade);
+      }
+      if (i % 8 === 0) p.glow(...pos(u, 0), 9, colors[2], .3 * fade);
+      if (q > .18 && q < .86) p.blend(...pos(u, -3 - 3 * (1 - q)), colors[3], fade);
+      if (q < .75) p.blend(...pos(u, w + 4), colors[2], fade);
+    }
+    for (let i = 0; i < 32; i++) {
+      const u = rand(i, seed + 3) * head;
+      const drift = (rand(i, seed + 1) - .5) * 31;
+      const [x, y] = pos(u, drift * Math.sqrt(t));
+      const len = 4 * rand(i, seed + 2) * fade;
+      p.line(x - len, y + len, x, y, colors[2 + i % 3], fade);
+      if (i % 9 === 1) sparkle(p, x, y, 3 * fade, WHITE, colors[3], fade);
+    }
+    if (t < .5) sparkle(p, ...pos(head, 0), 6 * (1 - 2 * t), WHITE, colors[2], fade);
+  }
+
   return {
+    "sun-edge": once((p, t) => edge(p, t, sun, [-33, -18, 62, -19, -9, 31], 7)),
+    "moon-edge": once((p, t) => edge(p, t, moon, [-25, 31, 52, 8, -2, -32], 11)),
+    "star-cross": once((p, t) => {
+      edge(p, t, star, [-28, -31, 13, -10, 24, 29], 39);
+      edge(p, (t - .025) / .975, sun, [-29, 28, 9, 10, 30, -30], 42);
+      if (t > .13 && t < .54) sparkle(p, 5, -1, 12 * (.54 - t) * 2, WHITE, amber, 1);
+    }),
+    "jade-ring": once((p, t) => {
+      if (t >= 1) return;
+      const jade = hex("#29edb7"), deep = hex("#168798");
+      const speed = 1 - (1 - t) ** 3;
+      for (let n = 0; n < 3; n++) {
+        const spin = n * TAU / 3 - speed * TAU;
+        for (let i = 0; i < 76; i++) {
+          const u = i / 76, angle = spin + u * 2, strength = (1 - u) * (1 - t);
+          const x = Math.cos(angle), y = Math.sin(angle) * .49;
+          const outer = 39 + 2 * speed - u * 10;
+          const width = Math.sqrt(Math.sin(u * Math.PI)) * 9 * (1 - t) ** 2;
+          p.line(x * outer, y * outer, x * (outer - width), y * (outer - width), deep, strength);
+          p.line(x * outer, y * outer, x * (outer - width * .5), y * (outer - width * .5), jade, strength);
+          p.blend(x * outer, y * outer, WHITE, strength);
+          if (i % 6 === 0) p.glow(x * outer, y * outer, 6, jade, strength * .6);
+          if (i % 11 === 0) p.blend(x * 42, y * 42 - speed * rand(i, n) * 14, ivory, 1 - t);
+        }
+        sparkle(p, Math.cos(spin) * 39, Math.sin(spin) * 19, 4 * (1 - t), WHITE, jade, 1 - t);
+      }
+    }),
+    "twin-stream": loop((p, t) => {
+      for (let i = 0; i < 72; i++) {
+        const u = i / 72, x = 32 - i, power = (1 - u) ** .72;
+        const wave = Math.sin(TAU * (t - u * 1.55)) * (2 + u * 12);
+        for (const side of [-1, 1]) {
+          const y = side * wave, color = side < 0 ? blue : violet;
+          p.line(x, y - power, x, y + power, color, power);
+          p.blend(x, y, WHITE, power);
+          if (i % 5 === 0) p.glow(x, y, 6, color, .38 * power);
+        }
+        if (i % 6 === 0) p.blend(x, Math.sin(t * TAU + i * 11) * 13, WHITE, power);
+      }
+      sparkle(p, 32, 0, 5, WHITE, blue, 1);
+    }),
     "quake-wave": once((p, t) => {
       for (const lag of [0, .16]) {
         const u = Math.min(1, Math.max(0, (t - lag) / (1 - lag)));

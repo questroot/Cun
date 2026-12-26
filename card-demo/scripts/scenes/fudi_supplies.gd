@@ -1,9 +1,19 @@
 extends Node
 const Items = preload("res://scripts/scenes/exploration_catalog.gd")
+const UI = preload("res://scripts/scenes/exploration_style.gd")
 var game
+var buffs := {}
+var status: Label
 
 func _ready() -> void:
 	game = get_parent()
+	status = UI.label("", 15, Color("#ffdf9f"))
+	status.position = Vector2(12, 126)
+	status.z_index = 5
+	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status.add_theme_stylebox_override("normal", UI.hud_panel(Color("#102a30df")))
+	status.hide()
+	game.world_view.add_child(status)
 
 func can_craft(id: String) -> bool:
 	for material: String in Items.SUPPLIES[id].cost:
@@ -24,10 +34,12 @@ func use(id: String) -> bool:
 	return true
 
 func can_use(id: String) -> bool:
-	return not game.finished and int(game.inventory.get(id, 0)) > 0 and needs_recovery(Items.SUPPLIES[id].resource)
+	if game.finished or game.inventory.get(id, 0) == 0: return false
+	var resource: String = Items.SUPPLIES[id].resource
+	return resource == "buff" or needs_recovery(resource)
 
 func needs_recovery(resource: String) -> bool:
-	return game.health < 100 if resource == "health" else game.mana < game.MAX_MANA
+	return (resource == "health" and game.health < 100) or (resource == "mana" and game.mana < game.MAX_MANA)
 
 func quick_count(resource: String) -> int:
 	var total := 0
@@ -46,11 +58,45 @@ func use_quick(resource: String) -> void:
 func consume(id: String) -> void:
 	var recipe: Dictionary = Items.SUPPLIES[id]
 	game.inventory[id] -= 1
-	if recipe.resource == "health":
-		game.health = mini(100, game.health + recipe.restore)
-	else:
-		game.mana = minf(game.MAX_MANA, game.mana + recipe.restore)
+	match recipe.resource:
+		"health": game.health = mini(100, game.health + recipe.restore)
+		"mana": game.mana = minf(game.MAX_MANA, game.mana + recipe.restore)
+		"buff":
+			buffs[id] = {"left": recipe.duration}
+			if id == "moss_powder": buffs[id].points = 24
 	changed()
+
+func tick(delta: float) -> void:
+	for id: String in buffs.keys():
+		buffs[id].left -= delta
+		if buffs[id].left <= 0: buffs.erase(id)
+
+func multiplier(stat: String) -> float:
+	if stat == "attack" and buffs.has("edge_balm"): return 1.2
+	if stat == "cooldown" and buffs.has("focus_incense"): return 0.85
+	return 1.0
+
+func mana_bonus(delta: float) -> float:
+	return 4.0 * minf(delta, buffs.focus_incense.left) if buffs.has("focus_incense") else 0.0
+
+func absorb(damage: int) -> int:
+	if not buffs.has("moss_powder"): return damage
+	var shield: Dictionary = buffs.moss_powder
+	var absorbed := mini(damage, shield.points)
+	shield.points -= absorbed
+	if shield.points == 0: buffs.erase("moss_powder")
+	return damage - absorbed
+
+func refresh_status() -> void:
+	status.visible = not buffs.is_empty()
+	if buffs.is_empty(): return
+	var labels: Array[String] = []
+	for id: String in buffs:
+		var title: String = Items.SUPPLIES[id].name
+		if id == "moss_powder": title = "护盾 %d" % buffs[id].points
+		labels.append("%s %ds" % [title, ceili(buffs[id].left)])
+	status.text = "  ·  ".join(labels)
+	status.reset_size()
 
 func can_repair() -> bool:
 	return game.states[game.region].rested and game.player_foot.distance_to(game.Maps.MAPS[game.region].spawn * game.Maps.MAPS[game.region].size) <= 95 and game.inventory.wood >= 3 and game.inventory.resin >= 1

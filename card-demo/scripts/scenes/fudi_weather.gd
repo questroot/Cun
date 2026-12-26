@@ -6,29 +6,46 @@ const Maps = preload("res://scripts/scenes/fudi_maps.gd")
 const UI = preload("res://scripts/scenes/exploration_style.gd")
 const PixelVFX = preload("res://scripts/scenes/pixel_vfx.gd")
 const MaterialArt = preload("res://scripts/scenes/fudi_material_art.gd")
+const CLOUDS := preload("res://assets/fudi/terrain/rain-clouds.png")
+const BOOTS := preload("res://assets/fudi/terrain/snowprints.png")
+const STRIDE := 47.5
+const TRACK_LIFE := 6.0
+const LABEL_RANGE := 145.0
+const LABEL_Y := 32.0
+var tracks: Array[Dictionary] = []
+var stride := 0.0
+var boot := 0
 var game: Control
 var elapsed := 0.0
 var climates: Dictionary = {}
 var plots: Dictionary = {}
 var overlay: Control
+var clouds := TextureRect.new()
 var garden: Control
 var weather_label: Label
 var initialized := false
 
+func _plot_label(plot: Dictionary) -> String:
+	var state := "成熟 · 靠近采集"
+	if not plot.ripe:
+		var percent := int(100.0 * plot.growth / Ecology.PLANTS[plot.item].time)
+		state = ("生长 %d%%" if Ecology.compatible(plot.item, climates[game.region]) else "待候 %d%%") % percent
+	return "%s · %s" % [Catalog.ITEMS[plot.item].name, state]
+
 func play_visible() -> Array:
 	var result: Array = []
-	if not initialized or game._paused() or game.finished: return result
+	if not initialized or not garden.is_visible_in_tree() or game._paused() or game.finished: return result
 	for plot: Dictionary in plots[game.region]:
 		var point: Vector2 = game.world_to_screen(plot.position)
-		if not game.ARENA.has_point(point): continue
+		if not game.ARENA.has_point(point) or not game.fog.in_sight(plot.position): continue
 		var entry := {"x":point.x,"y":point.y,"appearance":"药圃植株"}
 		# Match the draw-time proximity rule and require the complete label to fit.
-		if game.player_foot.distance_to(plot.position)<200:
-			var progress := float(plot.growth)/float(Ecology.PLANTS[plot.item].time)
-			var stage := "成熟 · 靠近采集" if plot.ripe else ("生长 %d%%" % int(progress*100) if Ecology.compatible(plot.item,climates[game.region]) else "待候 %d%%" % int(progress*100))
-			var label := "%s · %s" % [Catalog.ITEMS[plot.item].name,stage]
+		if game.player_foot.distance_to(plot.position) < LABEL_RANGE:
+			var label := _plot_label(plot)
 			var font := ThemeDB.fallback_font
-			var label_bounds := Rect2(point+Vector2(-50,42-font.get_ascent(16))*game.WORLD_ZOOM,font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16)*game.WORLD_ZOOM)
+			var size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
+			var offset := Vector2(-size.x * 0.5, LABEL_Y - font.get_ascent(16))
+			var label_bounds := Rect2(point + offset * game.WORLD_ZOOM, size * game.WORLD_ZOOM)
 			if game.ARENA.encloses(label_bounds): entry["visible_label"] = label
 		result.append(entry)
 	return result
@@ -53,12 +70,21 @@ func initialize() -> void:
 		game.states[id]["weather"] = climates[id]
 		game.states[id]["weather_plots"] = plots[id]
 	garden = Control.new()
-	garden.size = game.world_canvas.size
 	garden.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	garden.z_index = 2
 	garden.draw.connect(_draw_garden)
-	game.world_canvas.add_child(garden)
+	game.ground.add_child(garden)
+	garden.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	game.minimap.draw.connect(_draw_garden_map)
+	# Behind actors and field labels, above the lit terrain.
+	clouds.texture = CLOUDS
+	clouds.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	clouds.size = Vector2(game.ARENA.size.x, CLOUDS.get_height()) * 0.5
+	clouds.scale = Vector2.ONE * 2.0 / game.WORLD_ZOOM
+	clouds.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clouds.show_behind_parent = true
+	clouds.material = ShaderMaterial.new()
+	clouds.material.shader = preload("res://scripts/scenes/fudi_rain_clouds.gdshader")
+	game.world_canvas.add_child(clouds)
 	overlay = Control.new()
 	overlay.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	overlay.size = game.ARENA.size
@@ -66,6 +92,7 @@ func initialize() -> void:
 	overlay.draw.connect(_draw_weather)
 	game.world_view.add_child(overlay)
 	var panel := PanelContainer.new()
+	panel.z_index = 5
 	panel.position = Vector2(12, 12)
 	panel.add_theme_stylebox_override("panel", UI.hud_panel(Color(0.04, 0.09, 0.12, 0.82)))
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -114,6 +141,8 @@ func tick(delta: float) -> void:
 				climates[id] = next
 				game.states[id].weather = next
 				adapt_enemies(id)
+	while not tracks.is_empty() and elapsed - tracks.front().time >= TRACK_LIFE:
+		tracks.pop_front()
 
 func _grow(id: String, delta: float) -> void:
 	for plot: Dictionary in plots[id]:
@@ -144,10 +173,63 @@ func adapt_enemies(id: String) -> void:
 		enemy["tint"] = Color(weather.color)
 		enemy["drop"] = weather.drop
 
+func hour() -> float:
+	return fposmod(7.0 + elapsed * 0.08, 24.0)
+
+func _snowing(time: float) -> bool:
+	var sky := Ecology.weather_at(game.region, time)
+	return sky == "snow" or (MaterialArt.season(time) == 3 and sky in ["wind", "clear"])
+
+# Seasons change on weather boundaries. Rebuild the snow depth on travel and load.
+func snow_cover() -> float:
+	var age := fmod(elapsed, Ecology.PERIOD)
+	var settled := elapsed >= Ecology.PERIOD and _snowing(elapsed - Ecology.PERIOD)
+	if _snowing(elapsed):
+		return 1.0 if settled else minf(age / 12.0, 1.0)
+	if not settled: return 0.0
+	var thaw := 9.0 if climates[game.region] in ["rain", "storm", "heat"] else 36.0
+	return maxf(0.0, 1.0 - age / thaw)
+
+func reset_tracks() -> void:
+	tracks.clear()
+	stride = 0.0
+	boot = 0
+
+func _snow_at(point: Vector2, cover: float) -> float:
+	if game.region == "snowridge":
+		var kind: int = game.Landscape.snow_cells.get_pixelv(Vector2i(point / 20)).r8
+		if kind == 2: return 0.0 # Exposed ice.
+		if kind == 0: return 1.0
+	else:
+		var tile: Color = Maps.Art.clearance[game.region].get_pixelv(Vector2i(point / 5))
+		if maxf(tile.r8, tile.b8) <= 32: return 0.0
+		if tile.g8 > 32 and Maps.Art.opened.get(game.region, false): return 0.0
+	return cover
+
+func walk(from: Vector2, to: Vector2) -> void:
+	var direction := from.direction_to(to)
+	stride += from.distance_to(to)
+	while stride >= STRIDE:
+		stride -= STRIDE
+		var sole := to - direction * stride + direction.orthogonal() * (10 if boot else -10)
+		sole = sole.snapped(Vector2.ONE * 2.5)
+		if _snow_at(sole, snow_cover()) > 0.35:
+			var sector := posmod(roundi(direction.angle() / (PI / 4)), 8)
+			tracks.append({"point": sole, "frame": Vector2(sector, boot), "time": elapsed})
+		boot = 1 - boot
+
+func draw_tracks(canvas: Node2D, view: Rect2, cover: float) -> void:
+	for mark: Dictionary in tracks:
+		if not view.grow(20).has_point(mark.point): continue
+		var fade := 1.0 - smoothstep(2.0, TRACK_LIFE, elapsed - mark.time)
+		var tint := Color(1, 1, 1, fade * smoothstep(0.12, 0.72, _snow_at(mark.point, cover)))
+		canvas.draw_texture_rect_region(BOOTS, Rect2(mark.point - Vector2(20,20), Vector2(40,40)),
+			Rect2(mark.frame * 16, Vector2(16,16)), tint)
+
 func _refresh() -> void:
-	garden.size = game.world_canvas.size
 	var climate: Dictionary = Ecology.WEATHER[climates[game.region]]
-	weather_label.text = "%s · %s属性" % [climate.name, climate.attribute]
+	var minutes := int(hour() * 60)
+	weather_label.text = "%s · %02d:%02d   %s · %s属性" % [["春", "夏", "秋", "冬"][MaterialArt.season(elapsed)], minutes / 60, minutes % 60, climate.name, climate.attribute]
 	overlay.queue_redraw()
 	garden.queue_redraw()
 
@@ -155,29 +237,43 @@ func _draw_garden() -> void:
 	if not initialized:
 		return
 	var font := ThemeDB.fallback_font
+	var view: Rect2 = game.visible_world().grow(LABEL_RANGE)
+	var wind := MaterialArt.wind_strength(climates[game.region])
 	for plot: Dictionary in plots[game.region]:
-		var color := Color(Catalog.ITEMS[plot.item].color)
-		var progress := float(plot.growth) / float(Ecology.PLANTS[plot.item].time)
 		var point: Vector2 = plot.position
-		if not MaterialArt.draw_plant(garden, plot.item, point, progress, plot.ripe, Vector2(78, 78)):
-			garden.draw_line(point, point - Vector2(0, 12 + progress * 16), color, 3, true)
-			for side in [-1, 1]:
-				var leaf := point + Vector2(side * (7 + progress * 5), -8 - progress * 10)
-				garden.draw_circle(leaf, 4 + progress * 3, color)
-		if game.player_foot.distance_to(point) < 200:
-			var stage := "成熟 · 靠近采集" if plot.ripe else ("生长 %d%%" % int(progress * 100) if Ecology.compatible(plot.item, climates[game.region]) else "待候 %d%%" % int(progress * 100))
-			garden.draw_string(font, point + Vector2(-50, 42), "%s · %s" % [Catalog.ITEMS[plot.item].name, stage], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, color)
+		if not view.has_point(point): continue
+		var stage := 2 if plot.ripe else int(plot.growth >= Ecology.PLANTS[plot.item].time * 0.5)
+		MaterialArt.draw_plant(garden, plot.item, point, stage, elapsed, wind)
+		if game.player_foot.distance_to(point) < LABEL_RANGE:
+			var label := _plot_label(plot)
+			var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+			var baseline := point + Vector2(-width * 0.5, LABEL_Y)
+			garden.draw_string_outline(font, baseline, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 3, Color("#122a2a"))
+			garden.draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#d3f4cf"))
+
 func _draw_garden_map() -> void:
 	if not initialized:
 		return
-	var rect := Rect2(Vector2(10, 30), game.minimap.size - Vector2(20, 40))
 	for plot: Dictionary in plots[game.region]:
-		var point: Vector2 = rect.position + plot.position / Maps.MAPS[game.region].size * rect.size
-		game.minimap.draw_circle(point, 3.5, Color("#bce7ad") if plot.ripe else Color("#669b6e"))
+		if plot.ripe:
+			game.minimap.mark(plot.position, game.minimap.Icon.HERB)
+		else:
+			game.minimap.draw_circle(game.minimap.project(plot.position), 2, Color("#669b6e"))
 
 func _draw_weather() -> void:
 	if not initialized:
 		return
 	var weather: String = climates[game.region]
+	clouds.visible = weather in ["rain", "storm"]
+	if clouds.visible:
+		var storm := weather == "storm"
+		# Follow the local strike in PixelVFX.draw_weather.
+		var flash := 1.0 - smoothstep(0.08, 0.35, fmod(elapsed, 8.0)) if storm else 0.0
+		clouds.position = game.visible_world().position - Vector2(0, 0 if storm else 16.0 / game.WORLD_ZOOM)
+		clouds.material.set_shader_parameter("clock", elapsed)
+		clouds.material.set_shader_parameter("storm", storm)
+		clouds.material.set_shader_parameter("flash", flash)
 	var boost: float = game.get_node("Chests").weather_boost()
+	if _snowing(elapsed):
+		weather = "snow"
 	PixelVFX.draw_weather(overlay, weather, overlay.size, elapsed, boost)

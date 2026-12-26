@@ -167,10 +167,12 @@ func run_checks() -> void:
 	key(KEY_L)
 	check(target.hp == before - 68, "真实L键震荡首领")
 	check(target.hp_trail == before and target.flash > 0, "连续命中保留旧血量拖尾，实际扣血立即生效")
+	bosses.refresh()
+	check(target.bar_hit.total == 68 and bosses.impacts.size() == 1 and is_same(bosses.focus, target), "两击合并一处断点，底部血条跟随受击者")
 	await capture("health_bar_hit")
 	game.journal.show()
 	bosses.tick(0.3)
-	check(target.hp_trail == before, "暂停时血条拖尾保持原位")
+	check(target.hp_trail == before and target.bar_hit.age == 0, "暂停时血条拖尾保持原位")
 	game.journal.hide()
 	key(KEY_K)
 	game._tick_projectiles(0.2)
@@ -212,9 +214,16 @@ func run_checks() -> void:
 	target.hp = 1
 	game._damage(target, 26)
 	game._remove_dead()
+	check(target.bar_hit.total == 1 and target.hp == 0 and bosses.meter.visible, "斩杀只显示实际损失，短暂保留归零血条")
+	bosses.tick(0.26)
+	check(target.hp_trail > 0.0 and target.hp_trail < 1.0, "归零后亮段收拢")
+	bosses.tick(0.35)
+	bosses.refresh()
+	check(not target.has("bar_hit") and not target.has("hp_trail") and bosses.impacts.is_empty() and not bosses.meter.visible, "死亡尾帧释放首领引用和拖尾")
 	check(bosses.targets("grove").is_empty() and game.states.grove.pickups.size() == pickup_count + 4, "首领死亡掉落三份材料和一件装备")
+	bosses.reset_region_alive("grove")
 	game._remove_dead()
-	check(game.states.grove.pickups.size() == pickup_count + 4, "反复清理不会重复发奖")
+	check(target.hp == 0 and target.paid and game.states.grove.pickups.size() == pickup_count + 4, "重整不会复活已击败首领或重复发奖")
 	game.player_foot = target.position
 	var resin: int = game.inventory.resin
 	game._collect_nearby()
@@ -235,12 +244,22 @@ func run_checks() -> void:
 	game.enter_region("grove")
 	target = bosses.bosses.H02
 	game.player_foot = target.home + Vector2(65, 0)
+	target.hp -= 33
+	target.position += Vector2(8, 0)
+	var distant: Dictionary = bosses.targets("causeway")[0]
+	distant.hp -= 7
 	game.health = 1
+	game._refresh_ui()
 	game.hurt_timer = 0
 	target.cooldown = 0.0
 	bosses.tick(0.01)
 	bosses.tick(2)
-	check(game.health == 0 and game.finished and not game.continue_button.visible, "首领致死进入失败结算")
+	check(game.health == 0 and game.finished and not game.continue_button.visible and game.recover_button.visible, "首领致死进入重伤结算")
+	check(game.health_label.text == "生命 0 / 100" and game.health_bar.value == 0, "致命一击当帧更新生命文字和血条")
+	check(target.hp == target.max_hp - 33, "重整前首领仍保留伤势")
+	game.recover_from_defeat()
+	check(target.hp == target.max_hp and target.position == target.home and target.skill_index == 0 and bosses.casts.is_empty(), "重整恢复本区首领血量、位置和招式，清除攻击")
+	check(distant.hp == distant.max_hp - 7 and game.inventory.crystal == 0, "重整不影响外区首领，灵晶不足不倒扣")
 	check(FileAccess.get_file_as_string(data.SAVE_PATH) == saved, "灵伴实际隔离存档逐字不变")
 	print("BOSS_RESULT: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)

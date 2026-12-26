@@ -35,6 +35,8 @@ func key(code: Key) -> void:
 
 func click(control: Control) -> void:
 	if game != null and game.equipment.scroll.is_ancestor_of(control):
+		# A rebuilt inventory grid needs layout before scrolling, even without screenshots.
+		await frames()
 		game.equipment.scroll.ensure_control_visible(control)
 	await frames()
 	var point := control.get_global_rect().get_center()

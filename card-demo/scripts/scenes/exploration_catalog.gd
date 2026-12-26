@@ -35,6 +35,10 @@ const SUPPLIES := {
 	"berry_tonic": {"name": "甘露薄荷饮", "color": "#e99f9e", "resource": "health", "restore": 45, "cost": {"berry": 2, "mint": 1}},
 	"dewleaf_potion": {"name": "青露灵液", "color": "#8cd8ed", "resource": "mana", "restore": 30, "cost": {"dewleaf": 2, "herb": 1}},
 	"wakeleaf_potion": {"name": "醒神灵液", "color": "#9cb3f5", "resource": "mana", "restore": 50, "cost": {"wakeleaf": 2, "mint": 1}},
+	"edge_balm": {"name": "暖绒锐锋膏", "color": "#ffc18c", "resource": "buff", "duration": 45.0, "description": "45秒直伤+20%", "cost": {"warmflower": 2, "sand": 1}},
+	"focus_incense": {"name": "安息凝神香", "color": "#c5b0ef", "resource": "buff", "duration": 45.0, "description": "45秒冷却−15%，每秒回蓝+4", "cost": {"restflower": 2, "rush": 1}},
+	"moss_powder": {"name": "苔石护身散", "color": "#98debd", "resource": "buff", "duration": 30.0, "description": "30秒护盾24点", "cost": {"moss": 2, "bitterroot": 1}},
+	"spirit_talisman": {"name": "凝灵替身符", "color": "#ffe09b", "resource": "passive", "description": "致命时自动回到45血，无敌2秒", "cost": {"spirit_stone": 1, "paper_ash": 2}},
 }
 const SUPPLY_LABELS := {"health": "生命", "mana": "法力"}
 static var ITEMS: Dictionary = _all_items()

@@ -13,6 +13,8 @@ func run_checks() -> void:
 	current_scene = game
 	await process_frame
 	game.set_process(false)
+	# Edge fixtures move the camera independently of the hero and the sight mask.
+	game.fog.hide()
 	var bosses = game.get_node("Bosses")
 	bosses.set_process(false)
 	var id: String = bosses.bosses.keys()[0]
@@ -31,6 +33,11 @@ func run_checks() -> void:
 	enemy.max_hp = 60
 	var guards: Array = game.play_visible().objects.filter(func(t):return t.kind == "enemy")
 	check(guards.size()==1 and guards[0].visible_health_bar.fill_ratio==0.5,"drawn guard bar reports proportion not internal hp")
+	enemy.hp = 60
+	game.player_foot = Vector2(1000,200)
+	guards = game.play_visible().objects.filter(func(t):return t.kind == "enemy")
+	check(not guards[0].has("visible_health_bar"),"distant resting guard hides its full health bar")
+	enemy.hp = 30
 	enemy.position = Vector2(300,50)
 	guards = game.play_visible().objects.filter(func(t):return t.kind == "enemy")
 	check(guards.size()==1 and not guards[0].has("visible_health_bar"),"clipped guard bar omitted independently of visible body")
@@ -47,7 +54,7 @@ func run_checks() -> void:
 	var view: Dictionary = bosses.play_visible()
 	check(view.visible_warnings.size()==1,"visible warning described")
 	var rect: Dictionary = view.visible_warnings[0].visible_bounds
-	check(rect.x>=24 and rect.y>=212 and rect.x+rect.width<=1256 and rect.y+rect.height<=642,"warning clipped to arena")
+	check(game.ARENA.encloses(Rect2(rect.x, rect.y, rect.width, rect.height)), "warning clipped to arena")
 	boss.target = Vector2(9000,9000)
 	check(bosses.play_visible().visible_warnings.is_empty(),"offscreen warning omitted")
 	boss.windup = 0.0
@@ -72,7 +79,7 @@ func run_checks() -> void:
 	traps.hazards.append({"kind":kind,"position":Vector2(5,5),"age":0.0})
 	check(traps.play_visible().size()==1 and traps.play_visible()[0].appearance=="黄色预警圈","visible yellow hazard described")
 	var hazard_bounds: Dictionary = traps.play_visible()[0].visible_bounds
-	check(hazard_bounds.x>=24 and hazard_bounds.y>=212,"hazard clipped at viewport edge")
+	check(Vector2(hazard_bounds.x, hazard_bounds.y) == game.ARENA.position,"hazard clipped at viewport edge")
 	traps.hazards[0].age = float(traps.Catalog.TRAPS[kind].warning)
 	check(traps.play_visible()[0].appearance=="红色爆发圈","active red hazard described")
 	traps.hazards[0].position = Vector2(9000,9000)
@@ -94,13 +101,14 @@ func run_checks() -> void:
 	chest.position = Vector2(9000,9000)
 	check(not chests.play_visible().any(func(t): return t.title=="异变宝箱 · 守卫中"),"offscreen chest omitted")
 	chest.mobs = [{"hp":10,"position":Vector2(300,200)},{"hp":0,"position":Vector2(320,200)},{"hp":10,"position":Vector2(9000,9000)}]
-	chest.boss = {"hp":10,"position":Vector2(350,200),"art":chests.Bosses.DEFINITIONS.keys()[0],"windup":0.5,"target":Vector2(5,5)}
+	chest.boss = {"hp":10,"position":Vector2(350,200),"id":"H03","art":"H03","windup":0.5}
+	chests.Skills.lock(chest.boss, Vector2(5,5))
 	chest.warning = 0.5
 	var encounter: Dictionary = chests.play_visible_encounters()
 	check(encounter.actors.size()==2,"offscreen chest still exposes independently visible live actors only")
 	check(encounter.warnings.size()==1,"visible boss warning but not offscreen chest awakening")
 	var warning_bounds: Dictionary = encounter.warnings[0].visible_bounds
-	check(warning_bounds.x>=24 and warning_bounds.y>=212,"encounter warning clipped")
+	check(Vector2(warning_bounds.x, warning_bounds.y) == game.ARENA.position,"encounter warning clipped")
 	chest.state = "cleared"
 	check(chests.play_visible_encounters().actors.is_empty(),"cleared encounter actors omitted")
 	var weather = game.get_node("Weather")
@@ -117,6 +125,40 @@ func run_checks() -> void:
 	check(not weather.play_visible()[0].has("visible_label"),"clipped garden label omitted")
 	plot.position = Vector2(9000,9000)
 	check(weather.play_visible().is_empty(),"offscreen garden omitted")
+	game.fog.outside(game)
+	game.fog.show()
+	var far := Vector2(300,200)
+	var near := Vector2(1350,200)
+	game.player_foot = far
+	game.fog.explore(far)
+	enemy.position = near
+	var hidden: Dictionary = game.current_guards()[1]
+	hidden.merge({"position":far, "hp":12, "behavior":"melee", "guard_phase":"windup", "guard_target":far}, true)
+	boss.merge({"position":far, "target":far, "windup":0.5}, true)
+	chest.state = "guarding"
+	chest.position = far
+	plot.position = far
+	traps.hazards.append({"kind":kind,"position":far,"age":0.0})
+	game.npcs.wander_region = game.region
+	game.npcs.wander_foot = far
+	view = game.play_visible()
+	check(view.boss_view.visible_bosses.size()==1 and view.visible_guard_warnings.size()==1, "current sight includes live enemies")
+	check(view.chest_encounter_view.actors.size()==2 and view.visible_gardens.size()==1 and view.visible_hazards.size()==1, "current sight includes encounter, crops and hazard")
+	check(view.visible_npcs.any(func(t):return t.name=="长祷者"), "current sight includes traveller")
+	game.player_foot = near
+	game.fog.explore(near)
+	view = game.play_visible()
+	guards = view.objects.filter(func(t):return t.kind == "enemy")
+	check(guards.size()==1 and guards[0].visible_health_bar.fill_ratio==0.5, "hidden enemy cannot overwrite another guard's visible health")
+	check(view.boss_view.visible_bosses.is_empty() and view.boss_view.visible_warnings.is_empty() and view.visible_guard_warnings.is_empty(),"remembered ground hides enemies and warnings")
+	check(view.chest_encounter_view.actors.is_empty() and view.chest_encounter_view.warnings.is_empty() and not view.visible_chests.any(func(t):return t.title=="异变宝箱 · 守卫中"),"remembered ground hides chest and encounter")
+	check(view.visible_gardens.is_empty() and view.visible_hazards.is_empty() and view.visible_npcs.is_empty(), "remembered ground hides crops, hazards and traveller")
+	chest.mobs[0].position = near
+	check(chests.play_visible_encounters().actors.size()==1, "visible guard can emerge from a chest still in fog")
+	game.player_foot = far
+	game.fog.explore(far)
+	game.camera_origin = door - Vector2(600,260)
+	check(buildings.play_visible().is_empty(),"unseen building effect omitted")
 	game.dialogue.show()
 	check(weather.play_visible().is_empty(),"modal hides garden")
 	check(chests.play_visible_encounters().is_empty(),"modal hides encounter")

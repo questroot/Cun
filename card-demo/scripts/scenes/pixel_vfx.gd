@@ -6,6 +6,17 @@ const LIFETIME := 0.70
 const ORIGINAL_ATLAS := "res://assets/effects/pixel/%s.png"
 const FUDI_ATLAS := "res://assets/effects/fudi-pixelfx/%s.png"
 const CUE_ART := preload("res://assets/effects/fudi-pixelfx/warning-pattern.png")
+const LIGHTNING := preload("res://assets/fudi/lightning.png")
+enum Bolt { SPELL, CLOUD, FIST, STONE, CHARGE, SPARKS }
+# First cell, anchor height and time for the twelve frames of each strip.
+const BOLTS := [
+	[Rect2(0, 0, 112, 224), 206, 0.62],
+	[Rect2(0, 224, 112, 144), 11, 0.62],
+	[Rect2(0, 368, 56, 80), 65, 0.42],
+	[Rect2(0, 448, 24, 24), 12, 0.48],
+	[Rect2(0, 472, 36, 36), 18, 0.36],
+	[Rect2(0, 508, 32, 32), 16, 0.30],
+]
 static var textures: Dictionary = {}
 
 ## Which status aura stands for which battle effect key.
@@ -79,10 +90,21 @@ static func cue_segment(canvas: CanvasItem, a: Vector2, b: Vector2, width: float
 	var side := a.direction_to(b).orthogonal() * (width * 0.5)
 	cue_fill(canvas, PackedVector2Array([a + side, b + side, b - side, a - side]), color)
 
+static func draw_lightning(canvas: CanvasItem, kind: Bolt, point: Vector2, age: float) -> void:
+	var strip: Array = BOLTS[kind]
+	if age >= strip[2]: return
+	var src: Rect2 = strip[0]
+	src.position.x = src.size.x * floorf(12.0 * age / strip[2])
+	# The weather layer is in screen space. World effects use the 0.8 exploration zoom.
+	var scale := 2.0 if kind == Bolt.CLOUD else 2.5
+	var pivot := Vector2(src.size.x * 0.5, strip[1])
+	canvas.draw_texture_rect_region(LIGHTNING, Rect2(point.round() - pivot * scale, src.size * scale), src)
+
 static func draw_weather(canvas: Control, weather: String, area: Vector2, elapsed: float, boost: float) -> void:
 	var count := 36 if weather in ["rain","snow","storm"] else (9 if weather == "fog" else 18)
 	count += roundi(count * boost * 0.65)
-	var flash_age := fmod(elapsed, 8.0)
+	if weather == "storm":
+		draw_lightning(canvas, Bolt.CLOUD, Vector2(area.x * 0.72, 14), fmod(elapsed, 8.0))
 	for i in range(count):
 		var speed := 145.0 if weather in ["rain","storm"] else (20.0 if weather == "snow" else -12.0)
 		var point := Vector2(fposmod(i*137.0+elapsed*(16 if weather=="snow" else 35),area.x+160)-80,fposmod(i*79.0+elapsed*speed,area.y+110)-55)
@@ -92,9 +114,6 @@ static func draw_weather(canvas: Control, weather: String, area: Vector2, elapse
 			scale = Vector2(4,2)
 			opacity = 0.16
 		if weather == "storm":
-			# One localized flash every eight seconds, rain throughout; no full-screen strobe.
-			if i == 0 and flash_age < 0.96:
-				draw(canvas,"weather-storm",Vector2(area.x*.72,area.y*.24),flash_age,Vector2(2,3),0,Color(1,1,1,.7),true)
 			draw(canvas,"weather-rain",point,elapsed+i*.17,Vector2.ONE,0,Color(1,1,1,0.5 + boost * 0.24),true)
 		else:
 			draw(canvas, "weather-" + weather, point, elapsed + i * 0.17, scale, 0, Color(1, 1, 1, opacity * (1.0 + boost * 0.45)), true)

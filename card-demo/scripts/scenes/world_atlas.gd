@@ -193,6 +193,8 @@ func select_region(id: String) -> void:
 	_line(str(data.game) + ("  ·  当前位置" if id == current_region else "  ·  资源概览"), 16)
 	if id in Maps.IDS:
 		_line(("内环" if id in Maps.INNER_RING else "外环") + " · 环路可双向行走，辐射通道连接内外环", 16, Color("#d7c18b"))
+		if has_meta("route_provider"):
+			_line("本地玩法 · " + str(get_meta("route_provider").call(id)), 18, Color("#83f2db"))
 	_line(str(data.note))
 	var building_provider: Callable = get_meta("building_provider", Callable())
 	if building_provider.is_valid() and data.game == "福地":

@@ -80,6 +80,18 @@ const replacements = {
   "attack-quake": ["lightning/thunderclap", 70, 67, [.195, .96], { palette: spirit }],
   "attack-quake-crag": ["impacts/ground-slam", 78, 70, [.025, 1.26], { palette: gold }],
   "attack-quake-wave": ["local/quake-wave", 84, 69, [.015, .94]],
+  "attack-dawn": ["local/sun-edge", 88, 78, [.03, .88]],
+  "attack-tide": ["local/moon-edge", 78, 88, [.03, .88]],
+  "attack-eclipse": ["local/star-cross", 86, 86, [.03, .88]],
+  "attack-stream": ["local/twin-stream", 86, 33],
+  "attack-vortex": ["local/jade-ring", 90, 62, [.025, .88]],
+  "attack-spin": ["melee/spin-slash", 90, 65, [.08, .42], {
+    palette: ["#133052", "#165471", "#089592", "#0bd3ac", "#85ffdb", "#eaffbd", "#ffffff"], seed: 32,
+  }],
+  "attack-arrow": ["projectiles/arrow", 86, 28, undefined, { palette: red, wood: gold, steel: gold, wind: "#ffd170" }],
+  "attack-thunder": ["lightning/lightning-strike", 85, 90, [.77, 1.37], { seed: 14 }],
+  "attack-seal": ["arcane/rune-circle", 86, 70, undefined, { palette: spirit }],
+  "attack-spires": ["ice/frost-nova", 90, 62, [.46, 2.08], { palette: spirit }],
 
   "impact-enemy": ["impacts/hit-spark", 54, 70, [.005, .43], { palette: gold }, 17],
   "impact-bolt": ["lightning/zap-hit", 62, 47, [.078, .51], { palette: spirit }, -8],

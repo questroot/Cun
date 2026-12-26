@@ -34,6 +34,37 @@ func capture(label: String) -> void:
 	check(root.get_texture().get_image().save_png("user://vfx_"+label+".png")==OK,"capture "+label)
 	print("VFX_CAPTURE: "+ProjectSettings.globalize_path("user://vfx_"+label+".png"))
 
+func check_area(boss: Dictionary, skill: Dictionary) -> void:
+	# Sample the actual warning material without scenery, sprites or the HUD.
+	var area: ColorRect = bosses.area
+	check(area.visible and area.get_rect().encloses(Skills.bounds(boss)), "complete hazard in view "+skill.name)
+	var view := SubViewport.new()
+	view.transparent_bg = true
+	view.size = Vector2i(area.size.ceil())
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	root.add_child(view)
+	var stamp := ColorRect.new()
+	stamp.size = area.size
+	stamp.material = area.material
+	view.add_child(stamp)
+	await RenderingServer.frame_post_draw
+	var mask := view.get_texture().get_image()
+	var mismatches := 0
+	for y in range(4, view.size.y-4, 9):
+		for x in range(4, view.size.x-4, 9):
+			var p := area.position + Vector2(x+.5, y+.5)
+			var filled := mask.get_pixel(x,y).a > .25
+			if Skills.hits(boss, p):
+				if not filled: mismatches += 1
+			elif filled:
+				# The outline may extend three world units past a damage edge.
+				var border := false
+				for offset in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+					if Skills.hits(boss, p + offset * 5.0): border = true
+				if not border: mismatches += 1
+	check(mismatches == 0, "%s warning vs damage, %d mismatched samples" % [skill.name,mismatches])
+	view.free()
+
 func lane(region: String, point: Vector2) -> Vector2:
 	var maps = preload("res://scripts/scenes/fudi_maps.gd")
 	var nearest := INF
@@ -47,6 +78,49 @@ func lane(region: String, point: Vector2) -> Vector2:
 				nearest = distance
 				result = a.direction_to(b)
 	return result
+
+func check_contact() -> void:
+	game.enter_region("wetland")
+	game.equipment.unequip_slot("weapon")
+	game.cooldowns = {"j": 0.0, "k": 0.0, "l": 0.0}
+	game.mana = 100
+	game.facing = Vector2.RIGHT
+	game.player_foot = game.Maps.site_position("wetland", 0) - Vector2(250, 0)
+	game._update_camera()
+	var hit = game.enemy_feedback
+	var guards: Array = game.states.wetland.enemies
+	guards.clear()
+	check(game.attack("j") and hit.kick_left == 0.0, "missed swing has no contact impulse")
+	game.effects.clear()
+	game.cooldowns.j = 0.0
+	var point: Vector2 = game.player_foot + Vector2(84, 0)
+	var enemy: Dictionary = game.Guards.create(point, "melee")
+	game.guards.recover(enemy)
+	guards.append(enemy)
+	var hud: Vector2 = game.minimap.position
+	check(game.attack("j") and hit.hitstop > 0.0, "direct swing holds the contact frame")
+	game._process(0.01)
+	check(hit.bursts[0].age == 0.0 and game.effects[0].life == VFX.LIFETIME and enemy.position == point, "contact holds sparks and swing without displacing hitboxes")
+	check(game.camera_offset.x > 0.0 and game.minimap.position == hud and game.model.rotation > 0.0, "world kicks in hit direction, HUD stays fixed")
+	await capture("contact_slash")
+	var left: float = hit.hitstop
+	game.menu.show()
+	game._process(1.0)
+	game.menu.hide()
+	check(hit.hitstop == left, "menu freezes contact")
+	game._process(0.09)
+	check(game.model.rotation < 0.0, "hero rebounds after impact")
+	game._process(0.2)
+	check(game.camera_offset == Vector2.ZERO and game.model.rotation == 0.0, "camera and posture settle")
+	check(game.attack("k") and hit.hitstop == 0.0, "casting alone does not shake")
+	game._tick_projectiles(0.1)
+	check(hit.cool_light and hit.hitstop > 0.0 and hit.hitstop < left, "bolt contact gives a shorter cool flash")
+	await capture("contact_bolt")
+	guards.append(game.Guards.create(point - Vector2(168, 0), "melee"))
+	check(game.attack("l") and is_equal_approx(hit.hitstop, 0.06) and hit.impulse.x == 0.0, "quake contact shares one vertical impulse across targets")
+	await capture("contact_quake")
+	game.enter_region("grove")
+	check(hit.kick_left == 0.0 and hit.hitstop == 0.0 and game.camera_offset == Vector2.ZERO, "travel clears contact feedback")
 
 func run() -> void:
 	if not str(ProjectSettings.get_setting("application/config/custom_user_dir_name","")).begins_with("Cun-VFX-"):
@@ -76,8 +150,10 @@ func run() -> void:
 	for key: String in VFX.STATUS_BY_EFFECT.values():
 		check(VFX.texture(key, false).resource_path == VFX.ORIGINAL_ATLAS % key, "turn-based battle plays original aura " + key)
 	check(VFX.frame_at(.0)==0 and VFX.frame_at(.17)==2 and VFX.frame_at(.22)==3 and VFX.frame_at(.699)==7,"nonuniform frame timings")
+	check(Skills.SIGILS.get_size() == Vector2(192,32), "six boss seals")
 	var names := {}
 	for id: String in Skills.MOVES:
+		check(Skills.ERUPTIONS[id].get_size() == Vector2(512,80), "eight impact frames "+id)
 		var config: Dictionary = Catalog.DEFINITIONS[id]
 		game.enter_region(config.region)
 		var boss: Dictionary = bosses.bosses[id]
@@ -94,6 +170,8 @@ func run() -> void:
 			game.hurt_timer = 0.0
 			game.player_foot = boss.home + direction * (150 if s.shape=="ring" else 65)
 			bosses.tick(.01)
+			var first := 16 + index * 12
+			check(game.EnemyFeedback.boss_frame(boss,0)==first,"distinct opening stance "+s.name)
 			check(boss.windup==s.windup and game.health==100,"telegraph before damage "+s.name)
 			check(Skills.hits(boss,game.player_foot),"designated danger point "+s.name)
 			var target: Vector2 = boss.target
@@ -115,13 +193,22 @@ func run() -> void:
 			bosses.tick(3)
 			check(boss.windup==windup and game.health==100,"modal pause "+s.name)
 			game.menu.hide()
+			bosses.tick(float(boss.windup)-.02)
+			check(game.EnemyFeedback.boss_frame(boss,0)==first+4,"fully charged pose "+s.name)
 			await capture(id+"_"+str(index)+"_warning")
-			bosses.tick(float(s.windup)+.01)
+			if DisplayServer.get_name() != "headless": await check_area(boss,s)
+			bosses.tick(float(boss.windup)+.01)
+			check(game.EnemyFeedback.boss_frame(boss,0)==first+5,"release with damage check "+s.name)
 			check(game.health==100 and boss.skill_index==(index+1)%5,"dodge and rotate "+s.name)
 			check(not bosses.casts.is_empty() and bosses.casts[-1].skill.fx==s.fx,"matching animated effect "+s.name)
-			bosses.casts[-1].life = VFX.LIFETIME-.22
+			bosses.tick(.22)
 			await capture(id+"_"+str(index)+"_impact")
+			if DisplayServer.get_name() != "headless":
+				check(bosses.area.visible and bosses.area.material.get_shader_parameter("released"), "impact replaces warning "+s.name)
+			bosses.tick(.14)
+			check(game.EnemyFeedback.boss_frame(boss,0)==first+10,"recover from released move "+s.name)
 			bosses.casts.clear()
+			boss.position = boss.home
 			boss.skill_index = index
 			boss.windup = 0.0
 			boss.cooldown = 0.0
@@ -163,7 +250,7 @@ func run() -> void:
 	target.hp = 0
 	bosses.collect_defeated()
 	check(target.windup==0 and bosses.casts.is_empty(),"death cancels remaining cast effects")
-	# Mutated chest variants inherit all four moves and the existing 60% damage scale.
+	# Mutated chest variants inherit all five moves and the existing 60% damage scale.
 	var chests = game.get_node("Chests")
 	for id: String in Skills.MOVES:
 		var config: Dictionary = Catalog.DEFINITIONS[id]
@@ -178,6 +265,7 @@ func run() -> void:
 		# random spawn accessibility is covered separately by chests_smoke.gd.
 		guard.position = bosses.bosses[id].home
 		guard.home = guard.position
+		chest.position = guard.home
 		var direction := lane(config.region,guard.position)
 		for index in range(Skills.MOVES[id].size()):
 			guard.skill_index = index
@@ -187,17 +275,42 @@ func run() -> void:
 			game.hurt_timer = 0
 			var s: Dictionary = Skills.current(guard)
 			game.player_foot = guard.position+direction*(150 if s.shape=="ring" else 65)
-			chests._tick_boss(guard,.01)
+			chests._tick_boss(chest,.01)
 			check(guard.windup==s.windup,"chest warning "+s.name)
-			chests._tick_boss(guard,float(s.windup)+.01)
+			chests._tick_boss(chest,float(s.windup)+.01)
+			check(game.EnemyFeedback.boss_frame(guard,0)==21+index*12,"chest release pose "+s.name)
 			check(game.health==100-ceili(float(s.damage)*.6),"chest scaled skill damage "+s.name)
 			check(guard.skill_index==(index+1)%5 and guard.cast_fx.skill.fx==s.fx,"chest cycle and effect "+s.name)
 			guard.cast_fx.life=VFX.LIFETIME-.22
-			if index==2: await capture("chest_"+id)
-			chests._tick_boss(guard,.8)
+			if index==2:
+				await capture("chest_"+id)
+				if DisplayServer.get_name() != "headless":
+					check(chests.area.visible and chests.area.material.get_shader_parameter("released"),"chest impact "+id)
+			chests._tick_boss(chest,.8)
 			check(guard.cast_fx.is_empty(),"chest effect expires "+s.name)
+		if id == "H01" and DisplayServer.get_name() != "headless":
+			var resident: Dictionary = bosses.bosses[id]
+			resident.skill_index = 3
+			resident.cooldown = 0.0
+			chest.warning = 0.0
+			guard.skill_index = 1
+			guard.cooldown = 0.0
+			game.player_foot = guard.home + direction * 65
+			bosses.tick(.01)
+			chests.tick(.01)
+			await capture("overlap")
+			check(bosses.area.visible and chests.area.visible and bosses.area.size != chests.area.size, "resident ring and chest thrust have separate footprints")
+			chests.tick(guard.windup)
+			await capture("overlap_release")
+			check(not bosses.area.material.get_shader_parameter("released") and chests.area.material.get_shader_parameter("released"), "chest strike leaves the resident warning active")
+			chests.tick(.8)
+			await frames()
+			check(bosses.area.visible and not chests.area.visible, "expired chest impact leaves the resident ring")
 		game.enter_region("post")
 		check(guard.windup==0 and guard.cast_fx.is_empty(),"chest travel cleanup "+id)
+	if DisplayServer.get_name() != "headless":
+		await frames()
+		check(not bosses.area.visible and not chests.area.visible, "travel removes both floor layers")
 	# A full-cast fight without resetting the selected move proves the complete rotation.
 	game.enter_region("causeway")
 	var fighter: Dictionary = bosses.bosses.H01
@@ -322,6 +435,7 @@ func run() -> void:
 	game.hurt_timer = 0.0
 	game.take_enemy_hit(11, "", Vector2.UP)
 	check(game.health == 89 and game.player_hit_left == game.PLAYER_HIT_DURATION and is_equal_approx(game.player_hit_angle, Vector2.UP.angle()), "actual player damage starts directional impact")
+	check(game.enemy_feedback.impulse.y < 0.0 and game.enemy_feedback.hitstop > 0.0, "actual player damage kicks in attack direction")
 	await capture("player_hit")
 	game.menu.show()
 	game._process(0.3)
@@ -341,11 +455,13 @@ func run() -> void:
 	await capture("status_shield")
 	game.hurt_timer = 0.0
 	check(game.take_enemy_hit(7) == 0 and game.player_hit_left == 0.0, "full shield absorption suppresses player impact")
+	check(game.enemy_feedback.kick_left == 0.0, "full shield absorption suppresses camera shake")
 	game.equipment.effects.shield_points = 0
 	game.equipment.effects.heal_glow = 0.5
 	game.equipment.effects.elapsed = 0.36
 	await capture("status_heal")
 	game.equipment.effects.heal_glow = 0.0
+	await check_contact()
 	check(FileAccess.get_file_as_string(data.SAVE_PATH)==saved,"existing isolated save unchanged")
 	game.queue_free()
 	await create_timer(.5).timeout

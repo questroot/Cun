@@ -22,12 +22,21 @@ func run() -> void:
 		check(game.states.grove.enemies[0].behavior == "charger" and game.states.grove.enemies[0].guard_phase == "idle" and game.guards.shots.is_empty(), "保存守卫角色，读档取消旧攻击与飞弹")
 		check(game.states.grove.rested, "修补后再次使用的休息次数被保存")
 		check(is_equal_approx(game.mana, 26.5) and game.inventory.wakeleaf_potion == 1, "新进程恢复法力和药水库存")
+		var buffs: Dictionary = game.supplies.buffs
+		check(buffs.moss_powder.left == 29 and buffs.moss_powder.points == 17 and buffs.focus_incense.left == 43 and buffs.edge_balm.left == 44, "跨进程只恢复剩余药效、护盾点数和时间")
+		check(game.inventory.spirit_talisman == 0 and game.health == 45, "替身符消耗和保命结果同时存档")
+		game.supplies.tick(29.0)
+		check(game.incoming_damage(10) == 10 and game.supplies.multiplier("attack") == 1.2, "药盾按时消失，其他秘药仍生效")
+		check(game.supplies.mana_bonus(15.0) == 56, "跨越到期时刻时只结算剩余14秒的凝神香")
+		game.supplies.tick(15.0)
+		check(game.supplies.buffs.is_empty() and game.supplies.multiplier("cooldown") == 1.0 and game.supplies.mana_bonus(1.0) == 0, "秘药到期恢复原数值")
 	else:
 		await check_guards()
 		await check_enemy_feedback()
 		await check_player_ailments()
 		await check_book_and_supplies()
 		await check_mana_supplies()
+		await check_combat_supplies()
 		await check_legacy_save()
 	check(FileAccess.get_file_as_string(spirit_path) == before, "改进系统不修改灵伴存档")
 	print("FUDI_REFINEMENTS_RESULT: %d checks, %d failures" % [checks, failures])
@@ -77,8 +86,14 @@ func check_guards() -> void:
 	var kinds := {}
 	for enemy: Dictionary in game.states.grove.enemies: kinds[enemy.behavior] = true
 	check(kinds.size() == 3, "同一地图实际混编三类守卫")
-	var enemy := guard_fixture("melee", 60)
+	check(game.EnemyFeedback.GUARD_SHEET.get_size() == Vector2(64 * 28, 52 * 4), "守卫图集含三类石灵和异变守卫各28帧")
+	var enemy := guard_fixture("melee", 240)
+	check(game.Guards.pose(enemy, 0) < 6, "尚未移动时守卫待机")
+	game.guards.tick(0.1)
+	check(game.Guards.pose(enemy, 0) == 7, "守卫按追击的实际步距换帧")
+	enemy = guard_fixture("melee", 60)
 	game.guards.tick(0.01)
+	check(game.Guards.pose(enemy, 0) == 14, "蓄力开始时抬拳")
 	check(enemy.guard_phase == "windup" and game.health == 100, "贴近不再直接扣血，近战先完整蓄力")
 	check(not game.guards.play_visible().is_empty(), "公开观察只返回实际绘制的攻击预警")
 	var camera: Vector2 = game.camera_origin
@@ -94,9 +109,12 @@ func check_guards() -> void:
 	game.guards.tick(0.01)
 	game.guards.tick(0.66)
 	check(game.health == 90 and enemy.guard_phase == "recover", "站在圈内只结算一次攻击并进入恢复")
+	check(game.Guards.pose(enemy, 0) == 18, "落拳与近战伤害同帧")
 	game.hurt_timer = 0
 	game.guards.tick(0.1)
 	check(game.health == 90, "攻击恢复期不会反复接触扣血")
+	game.guards.tick(0.26)
+	check(game.Guards.pose(enemy, 0) == 28, "落拳后收臂架拳")
 	enemy = guard_fixture("melee", 60)
 	game.guards.tick(0.01)
 	var move := InputEventKey.new()
@@ -116,6 +134,7 @@ func check_guards() -> void:
 	await capture("ranged-windup")
 	game.guards.tick(0.66)
 	check(game.guards.shots.size() == 1 and game.health == 100, "投石生成有飞行时间的实际弹体")
+	check(game.Guards.pose(enemy, 0) == 18, "石块出手时切换投掷姿势")
 	await capture("ranged-release")
 	game.guards.tick(0.3)
 	check(game.health == 90 and game.guards.shots.is_empty(), "飞石命中使用实际防御接口并销毁")
@@ -126,6 +145,8 @@ func check_guards() -> void:
 	game.guards.tick(0.3)
 	check(impact.life == game.PixelVFX.LIFETIME, "菜单暂停碎石余光")
 	game.menu.hide()
+	game.guards.tick(0.06)
+	check(game.Guards.pose(enemy, 0) == 28, "投石后弯身捡石")
 	enemy = guard_fixture("ranged", 300)
 	game.guards.release(enemy)
 	var short_shot: Dictionary = game.guards.shots[0]
@@ -144,12 +165,14 @@ func check_guards() -> void:
 	await capture("charge-windup")
 	game.guards.tick(0.91)
 	game.guards.tick(0.12)
+	check(game.Guards.pose(enemy, 0) == 20, "冲锋位移时四足守卫切换奔跑帧")
 	await capture("charge-wake")
 	game.guards.tick(0.24)
 	check(game.health == 90 and enemy.position.x > origin.x + 170, "冲锋实际位移，扫过玩家时结算一次伤害")
 	game.hurt_timer = 0
 	game.guards.tick(0.1)
 	check(game.health == 90, "一次冲锋不会重复命中")
+	check(game.Guards.pose(enemy, 0) == 28, "冲锋结束四足滑停")
 	await capture("charge-skid")
 	enemy = guard_fixture("charger", 180)
 	game.guards.tick(0.01)
@@ -195,36 +218,56 @@ func check_enemy_feedback() -> void:
 	game.enter_region("grove")
 	var enemy: Dictionary = game.Guards.create(game.player_foot + Vector2(80, 0), "melee")
 	game.guards.recover(enemy)
-	game.states.grove.enemies.append(enemy)
+	game.states.grove.enemies[-1] = enemy
 	var point: Vector2 = enemy.position
 	game._damage(enemy, 1)
 	var bursts: Array = game.enemy_feedback.bursts
+	var blood: Array = game.enemy_feedback.splatters
+	check(game.EnemyFeedback.BLOOD.get_size() == game.EnemyFeedback.BLOOD_CELL * Vector2(12, 10), "普通和重击溅血各有五组能左右镜像的十二帧动画")
+	check(blood.size() == 1 and blood[0].foot == point and blood[0].row == 2 and blood[0].scale.x > 0, "守卫实际受伤从命中位置向右溅血")
 	check(enemy.hp < 60 and enemy.flash > 0 and enemy.hit_direction == Vector2.RIGHT and enemy.position == point and not bursts[-1].fallen, "实际受伤触发方向性受击反馈，碰撞位置保持原位")
 	await capture("guard-hit")
 	game.journal.show()
 	game._process(0.3)
 	check(bursts.size() == 1 and bursts[0].age == 0.0, "行囊暂停受击火花")
+	check(blood[0].age == 0.0, "行囊暂停空中血滴")
 	game.journal.hide()
-	game._process(0.3)
+	game._process(0.09)
+	await capture("guard-spray")
+	game._process(0.22)
 	check(bursts.is_empty() and enemy.position == point, "火花正常结束，守卫无击退位移")
+	check(blood[0].age >= game.EnemyFeedback.BLOOD_FLIGHT and blood[0].foot == point, "火花消退后血点留在原地")
 	game.equipment.effects.secondary_damage(enemy, 999, "测试追加伤害", Color.WHITE)
 	game._remove_dead()
 	check(not game.combat_targets().has(enemy) and bursts.size() == 1 and bursts[0].fallen, "追加伤害击杀后目标立即移除，原地保留阵亡特效")
 	game._damage(enemy, 999)
 	check(bursts.size() == 1, "死亡目标不会重复产生阵亡特效")
+	check(blood.size() == 2 and blood[1].row == blood[0].row + 5, "致死追加伤害切换到重击溅血，死亡后重复攻击不再触发")
+	check(blood[1].scale == blood[0].scale and blood[1].scale.y * game.WORLD_ZOOM == 2.0 and blood[1].height == blood[0].height, "重击保持命中高度和每格两屏幕像素")
 	game.enemy_feedback.tick(0.15)
 	await capture("guard-fallen")
 	game._process(0.6)
 	check(bursts.is_empty(), "阵亡特效播完自动清除")
+	game._process(0.8)
+	check(blood.is_empty(), "阵亡结束后地面血点仍会按时消退")
 	var boss: Dictionary = game.get_node("Bosses").bosses.H02
 	game.player_foot = boss.position - Vector2(135, 0)
 	game._damage(boss, 9999)
+	check(blood.size() == 1 and blood[0].foot == boss.position, "首领受击也会溅血")
 	game._remove_dead()
 	check(not game.combat_targets().has(boss) and bursts.size() == 1 and bursts[0].fallen and bursts[0].boss, "地图首领阵亡特效与掉落同步触发")
 	game.enemy_feedback.tick(0.20)
 	await capture("boss-fallen")
 	game.enter_region("post")
 	check(bursts.is_empty(), "切图清除阵亡特效")
+	check(blood.is_empty(), "切图清除飞溅与地面血点")
+	for item: String in game.Loot.SETS.s3:
+		game.equipment.equipped[game.equipment.Catalog.slot(item)] = item
+	game.equipment.effects.shield_points = 18
+	game.hurt_timer = 0.0
+	check(game.take_enemy_hit(7) == 0 and blood.is_empty(), "镜潮完全吸收时主角不溅血")
+	game.equipment.equipped.clear()
+	game.equipment.effects.shield_points = 0
 	game.enter_region("grove")
 
 func check_player_ailments() -> void:
@@ -250,7 +293,11 @@ func check_player_ailments() -> void:
 	thrower.weather = "clear"
 	game.guards.tick(0.5)
 	check(game.health < 100 and ailments.has("status-stun"), "飞石命中沿用出手时的雷属性")
+	var blood: Array = game.enemy_feedback.splatters
+	check(blood[-1].foot == game.player_foot and blood[-1].scale.x > 0, "主角按飞石来向受击溅血")
+	var count := blood.size()
 	game.take_enemy_hit(10, "status-freeze")
+	check(blood.size() == count, "受伤保护期间不重复溅血")
 	check(not ailments.has("status-freeze"), "受伤保护阻止异常伤害特效")
 	game.enter_region("archive")
 	check(ailments.is_empty(), "切图清除玩家异常特效")
@@ -285,6 +332,12 @@ func check_wall_collision() -> void:
 	game.guards.tick(1.3)
 	check(game.health == 100 and game.guards.shots.is_empty(), "高速飞石逐段先撞墙，不能穿墙命中玩家")
 	check(not game.guards.shot_impacts[-1].hit_player, "飞石撞墙时显示碎石")
+	game.projectiles.append({"position": wall_start, "velocity": Vector2(920, 0), "life": game.PROJECTILE_LIFETIME, "fx": "attack-arrow", "pierced": []})
+	enemy.position = game.player_foot + Vector2(0, 30)
+	var hp: int = enemy.hp
+	game._tick_projectiles(0.4)
+	check(game.projectiles.is_empty() and enemy.hp == hp, "穿云箭以大步长扫过墙体时也不会命中墙后敌人")
+	enemy.position = wall_start
 	enemy.behavior = "charger"
 	game.Guards.reset(enemy)
 	enemy.guard_phase = "charge"
@@ -295,7 +348,7 @@ func check_wall_collision() -> void:
 
 func check_book_and_supplies() -> void:
 	await tap(KEY_B)
-	check(game.journal.visible and game.book.tabs.get_tab_count() == 4, "真实B打开物品、委托、见闻、帮助四页")
+	check(game.journal.visible and game.book.tabs.get_tab_count() == 5 and game.book.tabs.get_tab_title(4) == "武学", "真实B打开物品、委托、见闻、帮助和武学五页")
 	check(not game.book.texts[0].text.contains("首领 · 小地图"), "物品页不混入百科规则")
 	check(not game.book.texts[2].text.contains(str(Maps.MAPS.archive.sites[2][2])), "未调查的剧情不会在见闻页泄露")
 	game.inventory.bloodgrass = 4
@@ -411,11 +464,73 @@ func check_mana_supplies() -> void:
 	await capture("quick-potions")
 	game.mana = 26.5
 
+func check_combat_supplies() -> void:
+	game.inventory.merge({"warmflower": 4, "sand": 2, "restflower": 2, "rush": 1, "moss": 4, "bitterroot": 2, "spirit_stone": 1, "paper_ash": 2}, true)
+	game.open_journal()
+	game.book.select_page(0)
+	for id: String in ["edge_balm", "edge_balm", "focus_incense", "moss_powder", "moss_powder", "spirit_talisman"]:
+		await click(game.book.craft_buttons[id])
+	for material: String in ["warmflower", "sand", "restflower", "rush", "moss", "bitterroot", "spirit_stone", "paper_ash"]:
+		check(game.inventory[material] == 0, "战斗配方实际扣料 " + material)
+	check(not game.book.use_buttons.has("spirit_talisman") and not game.supplies.use("spirit_talisman") and game.inventory.spirit_talisman == 1, "替身符仅自动消耗")
+	check(game.journal.get_global_rect().encloses(game.book.craft_buttons.spirit_talisman.get_global_rect()) and game.journal.get_global_rect().end.x <= 1280, "战斗秘药栏完整可见")
+	await capture("combat-supplies")
+	for id: String in ["edge_balm", "focus_incense", "moss_powder"]:
+		await click(game.book.use_buttons[id])
+	game._process(10.0)
+	check(game.supplies.buffs.edge_balm.left == 45 and game.supplies.buffs.moss_powder.left == 30, "行囊暂停药效")
+	game.journal.hide()
+	game.enter_region("post")
+	var enemy: Dictionary = game.Guards.create(game.player_foot + Vector2(64, 0), "melee")
+	var hp: int = enemy.hp
+	game._damage(enemy, 20, "i")
+	check(enemy.hp == hp - 24, "切图保留锐锋膏，穿云箭直伤增加20%")
+	game.buildings.states.post.effect = "fatigue"
+	game.buildings.activate("post")
+	game.cooldowns.k = 0.0
+	check(game.attack("k") and is_equal_approx(game.cooldowns.k, 0.85 * 1.25 * 0.85), "契约与凝神香按倍率结算冷却")
+	game.mana = 0
+	game._process(1.0)
+	check(game.mana == 12 and game.supplies.status.text.contains("44s"), "灵滞与凝神香每秒回蓝12点，状态栏显示倒计时")
+	game.buildings.active.clear()
+	game.enter_region("grove")
+	game.open_journal()
+	await click(game.book.use_buttons.edge_balm)
+	check(game.supplies.buffs.edge_balm.left == 45 and game.supplies.multiplier("attack") == 1.2, "重复用药只刷新持续时间")
+	game.journal.hide()
+	for item: String in ["s3-top", "s3-legs", "s3-boots", "s3-necklace", "s3-ring"]:
+		game.equipment.equipped[game.equipment.Catalog.slot(item)] = item
+	game.equipment.effects.shield_points = 18
+	check(game.incoming_damage(10) == 0 and game.equipment.effects.shield_points < 18 and game.supplies.buffs.moss_powder.points == 24, "镜潮盾先吸收，药盾独立保留")
+	game.equipment.equipped.clear()
+	game.equipment.effects.shield_points = 0
+	game.hurt_timer = 0
+	game.health = 1
+	game.take_enemy_hit(24)
+	check(game.health == 1 and not game.supplies.buffs.has("moss_powder") and game.inventory.spirit_talisman == 1, "药盾吸收致命伤时不消耗符")
+	game.hurt_timer = 0
+	game.take_enemy_hit(10)
+	game.take_enemy_hit(100)
+	check(game.health == 45 and game.hurt_timer == 2 and not game.finished and game.inventory.spirit_talisman == 0, "打破护盾后的致命伤消耗一符并立即保护")
+	game.open_journal()
+	await click(game.book.use_buttons.moss_powder)
+	game.journal.hide()
+	game.supplies.tick(1.0)
+	game.incoming_damage(7)
+	game.mana = 26.5
+	await capture("combat-status")
+
 func check_legacy_save() -> void:
 	game.states.grove.enemies[0].behavior = "charger"
 	check(game.persistence.save_now(), "新补给、任务追踪、守卫角色通过存档校验")
 	var snapshot: Dictionary = game.persistence.capture()
 	var legacy := snapshot.duplicate(true)
+	legacy.erase("supply_buffs")
+	check(game.persistence.valid(legacy), "旧 v5 缺少药效字段仍可读取")
+	for invalid: Dictionary in [{"unknown": {"left": 1}}, {"moss_powder": {"left": 22, "points": 25}}, {"focus_incense": {"left": 46}}]:
+		var damaged := snapshot.duplicate(true)
+		damaged.supply_buffs = invalid
+		check(not game.persistence.valid(damaged), "损坏的秘药字段被拒绝")
 	legacy.erase("mana")
 	legacy.inventory.erase("wakeleaf_potion")
 	legacy.inventory.erase("dewleaf_potion")
@@ -436,7 +551,8 @@ func check_legacy_save() -> void:
 	file.store_string(JSON.stringify({"version": 1, "data": Save.encode(legacy)}, "", false, true))
 	file.close()
 	await open_game()
+	check(game.supplies.buffs.is_empty(), "旧档不凭空获得药效")
 	check(game.book.tracked == "" and game.states.grove.enemies[0].guard_phase == "idle" and game.mana == 100, "真实v1旧档补上守卫角色和法力，缺省不追踪任务")
-	check(Save.parse_text(FileAccess.get_file_as_string(Save.PATH)).version == Save.VERSION, "真实v1文件加载后升级到v3")
+	check(Save.parse_text(FileAccess.get_file_as_string(Save.PATH)).version == Save.VERSION, "真实v1文件加载后升级到当前版本")
 	game.persistence.apply(snapshot)
 	check(game.persistence.save_now(), "保留新功能跨进程复验存档")

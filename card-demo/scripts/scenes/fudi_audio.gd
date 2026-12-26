@@ -88,8 +88,14 @@ func cue(kind: String) -> void:
 	for p: AudioStreamPlayer in voices:
 		if not p.playing:
 			p.stream = stream("sfx/" + kind)
-			p.pitch_scale = randf_range(0.95, 1.05) if kind.begins_with("step_") or kind == "hit" else 1.0
-			p.volume_db = linear_to_db(maxf(effects_level * (0.18 if kind.begins_with("step_") else 0.48), 0.0001))
+			var step := kind.begins_with("step_")
+			p.pitch_scale = randf_range(0.95, 1.05) if step else 1.0
+			var gain := 0.18 if step else 0.48
+			if kind == "hit":
+				# Separate the low contact sound from the higher swing on the same frame.
+				p.pitch_scale = randf_range(0.60, 0.70)
+				gain = 0.62
+			p.volume_db = linear_to_db(maxf(effects_level * gain, 0.0001))
 			p.play()
 			last_sfx[kind] = clock
 			return

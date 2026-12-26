@@ -22,6 +22,8 @@ func grant(effect: String, clear: bool = true) -> void:
 	structures.states[game.region].inside = false
 	game.player_foot = BuildingCatalog.entrance(game.region)
 	structures.tick(0.001)
+	if not BuildingCatalog.EFFECTS[effect].positive:
+		structures.activate(game.region)
 
 func hold_key(code: Key, pressed: bool) -> void:
 	var event := InputEventKey.new()
@@ -49,11 +51,11 @@ func run_checks() -> void:
 		var config: Dictionary = BuildingCatalog.REGIONS[id]
 		var state: Dictionary = structures.states[id]
 		rolls[id] = state.effect
-		check(config.pool.has(state.effect), "建筑随机属性属于当地增益/减益池 " + id)
+		check(config.pool.has(state.effect), "建筑随机属性属于当地增益/契约池 " + id)
 		var positive := 0
 		for effect: String in config.pool:
 			positive += 1 if BuildingCatalog.EFFECTS[effect].positive else 0
-		check(positive == 2 and config.pool.size() == 4, "随机池包含两种增益与两种减益 " + id)
+		check(positive == 2 and config.pool.size() == 4, "随机池包含两种增益与两种契约 " + id)
 		var footprint := BuildingCatalog.footprint(id)
 		check(Maps.obstacles(id)[2].encloses(footprint) and footprint.size.x >= 300, "大型建筑复用现有碰撞占地 " + id)
 		var door := BuildingCatalog.entrance(id)
@@ -80,17 +82,46 @@ func run_checks() -> void:
 						if distance >= 180 and distance < nearest and Maps.walkable(id, point):
 							nearest = distance
 							approach = point
+		structures.active.clear()
+		state.effect = config.pool[0]
 		game.player_foot = approach
 		structures.tick(0.01)
 		var visits: int = state.visits
 		game.player_foot = game.move_world(game.player_foot, door - game.player_foot)
 		structures.tick(0.01)
-		var slot := "buff" if BuildingCatalog.EFFECTS[state.effect].positive else "debuff"
-		check(state.visits == visits + 1 and structures.active[slot].effect == state.effect, "实际走入建筑入口获得随机效果 " + id)
+		check(state.visits == visits + 1 and structures.active.buff.effect == state.effect, "走入入口自动获得增益 " + id)
 		structures.tick(0.1)
-		check(state.visits == visits + 1 and float(structures.active[slot].left) < 60, "站在圈内不无限刷新持续时间 " + id)
+		check(state.visits == visits + 1 and float(structures.active.buff.left) < 60, "站在圈内不无限刷新持续时间 " + id)
+		var altar := BuildingCatalog.altar_position(id)
+		check(Maps.walkable(id, altar, 32) and altar.distance_to(door) > 110, "契约石碑可站立并与正门分开 " + id)
+		game.player_foot = altar
+		structures.tick(0.01)
+		check(structures.target().is_empty(), "增益建筑不提供契约 " + id)
+		state.effect = config.pool[2]
+		game.player_foot = door
+		structures.tick(0.01)
+		game._update_camera()
+		check(structures.play_visible().has("altar") and game.ARENA.has_point(game.world_to_screen(altar + Vector2(0, 30))), "站在门口可看见石碑和提示 " + id)
+		check(state.visits == visits + 1 and not structures.active.has("debuff"), "经过入口不会自动缔约 " + id)
+		if game.interiors.state.has(id):
+			game.player_foot = door.move_toward(altar, 80)
+			check(game.interaction_target().get("kind") == "interior" and structures.target().is_empty(), "重合范围优先进屋 " + id)
+			key(KEY_E)
+			check(game.interiors.active and not structures.active.has("debuff"), "按 E 进屋不缔约 " + id)
+			key(KEY_ESCAPE)
+		game.player_foot = altar
+		structures.tick(0.01)
+		check(game.interaction_target().get("kind") == "contract" and state.visits == visits + 1, "靠近石碑只提示缔约 " + id)
+		key(KEY_E)
+		check(state.visits == visits + 2 and structures.active.debuff.effect == state.effect and structures.active.has("buff"), "按 E 缔约并保留增益 " + id)
+		structures.tick(1.0)
+		check(structures.active.debuff.left == 59.0, "停在石碑旁不自动续约 " + id)
+		key(KEY_E)
+		check(structures.active.debuff.left == 60.0 and structures.active.size() == 2, "再次按 E 续约不叠层 " + id)
 		check(structures.summary(id).contains(config.name) and structures.summary(id).contains(BuildingCatalog.EFFECTS[state.effect].description), "说明提前公开建筑效果与坐标 " + id)
+		game.player_foot = door
 		await capture(id)
+		state.effect = rolls[id]
 		game.player_foot = door + Vector2(0, 220)
 		structures.tick(0.01)
 	game.enter_region("grove")
@@ -103,20 +134,25 @@ func run_checks() -> void:
 	game.get_node("Weather").tick(76)
 	check(structures.states.grove.effect == rolls.grove, "天气切换不重抽建筑词条")
 	game.states.grove.enemies.clear()
-	# Verify actual combat results for all three attacks, including the projectile path.
-	for effect: String in ["vigor", "weaken"]:
+	# Exercise melee attacks, projectiles and delayed spells through the normal input path.
+	for effect: String in ["vigor", "weaken", "fragile"]:
 		grant(effect)
-		var expected: Array = [33, 25, 53] if effect == "vigor" else [21, 16, 34]
+		var expected: Array = [23, 17, 36, 28, 31, 48] if effect == "weaken" else [33, 25, 53, 40, 45, 70]
 		var index := 0
-		for kind: String in ["j", "k", "l"]:
+		for kind: String in ["j", "k", "l", "u", "i", "o"]:
 			var enemy: Dictionary = game.Guards.create(game.player_foot + Vector2(80, 0), "melee").merged({"hp": 500, "max_hp": 500, "flash": 0.0}, true)
 			game.states.grove.enemies = [enemy]
 			game.facing = Vector2.RIGHT
+			game.mana = 100
 			game.cooldowns[kind] = 0.0
-			key({"j": KEY_J, "k": KEY_K, "l": KEY_L}[kind])
-			if kind == "k":
+			key({"j": KEY_J, "k": KEY_K, "l": KEY_L, "u": KEY_U, "i": KEY_I, "o": KEY_O}[kind])
+			if effect == "weaken":
+				check(is_equal_approx(game.cooldowns[kind], game.ATTACKS[kind].cooldown * 0.75), "衰弱契约缩短冷却 " + kind)
+			if kind in ["i", "o"]:
+				game._process(0.35)
+			if kind in ["k", "i"]:
 				game._tick_projectiles(0.2)
-			check(enemy.hp == 500 - expected[index], "真实JKL伤害生效 " + effect + "/" + kind)
+			check(enemy.hp == 500 - expected[index], "六招直接伤害生效 " + effect + "/" + kind)
 			index += 1
 	game.states.grove.enemies.clear()
 	for effect: String in ["haste", "heavy"]:
@@ -127,12 +163,13 @@ func run_checks() -> void:
 		hold_key(KEY_D, false)
 		var expected := 31.2 if effect == "haste" else 20.8
 		check(is_equal_approx(game.player_foot.x - foot.x, expected), "真实WASD移动受建筑效果影响 " + effect)
+	check(game.incoming_damage(20) == 16, "滞重契约减少受击伤害")
 	grant("ward")
 	check(game.incoming_damage(20) == 15, "建筑庇佑实际减少受击伤害")
 	grant("fragile")
 	check(game.incoming_damage(20) == 25, "建筑易伤实际增加受击伤害")
 	grant("ward", false)
-	check(game.incoming_damage(20) == 19 and structures.active.size() == 2, "增益和减益可共存且分别结算")
+	check(game.incoming_damage(20) == 19 and structures.active.size() == 2, "增益和契约可共存且分别结算")
 	game.inventory["s2-top"] = 1
 	game.equipment.equip_item("s2-top")
 	var defense: int = game.equipment.bonuses().defense
@@ -142,6 +179,9 @@ func run_checks() -> void:
 	for slot: String in game.equipment.equipped.keys():
 		game.equipment.unequip_slot(slot)
 	grant("fatigue")
+	game.mana = 50
+	game._process(0.5)
+	check(is_equal_approx(game.mana, 54.0), "灵滞契约使基础回蓝翻倍")
 	for kind: String in ["j", "k", "l"]:
 		game.cooldowns[kind] = 0.0
 		game.attack(kind)
@@ -152,7 +192,7 @@ func run_checks() -> void:
 	check(structures.active.size() == 1 and structures.multiplier("attack") == 1, "同类增益替换不叠加攻击数值")
 	grant("heavy", false)
 	grant("fragile", false)
-	check(structures.active.size() == 2 and structures.multiplier("speed") == 1, "同类减益替换不残留减速")
+	check(structures.active.size() == 2 and structures.multiplier("speed") == 1, "同类契约替换不残留减速")
 	game.player_foot = BuildingCatalog.entrance("grove") + Vector2(0, 220)
 	structures.tick(61)
 	check(structures.active.is_empty() and structures.multiplier("incoming") == 1 and structures.multiplier("speed") == 1, "60秒结束后属性完全恢复")
@@ -177,7 +217,7 @@ func run_checks() -> void:
 	var ripple_before_pause: float = structures.ripple_time
 	structures.tick(5)
 	check(structures.active.buff.left == before_pause, "地图暂停建筑状态倒计时")
-	check(structures.ripple_time == ripple_before_pause, "地图暂停地面涟漪")
+	check(structures.ripple_time == ripple_before_pause, "地图暂停入口光点计时")
 	await capture("atlas")
 	game.tools.atlas.close()
 	game.finished = true
@@ -191,7 +231,7 @@ func run_checks() -> void:
 	await create_timer(0.25).timeout
 	game.set_process(false)
 	check(structures.active.buff.left < before_pause, "真实逐帧运行推进建筑效果")
-	check(structures.ripple_time != ripple_before_pause, "继续探索后地面涟漪推进")
+	check(structures.ripple_time != ripple_before_pause, "继续探索后入口光点计时推进")
 	var effect_before: String = structures.active.buff.effect
 	game.enter_region("post")
 	game.player_foot = Maps.MAPS.post.spawn * Maps.MAPS.post.size

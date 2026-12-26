@@ -2,18 +2,109 @@ extends RefCounted
 ## Visuals outlive defeated combat targets and use the scene's active time.
 const HIT_FLASH := 0.14
 const IMPACT_DURATION := 0.24
-const GUARD_SIZE := Vector2(76, 76)
-const CHEST_GUARD_SIZE := Vector2(66, 66)
+const KICK_DURATION := 0.14
+const BLOOD := preload("res://assets/fudi/blood.png")
+const BLOOD_CELL := Vector2(96, 96)
+const BLOOD_FLIGHT := 0.3
+const BLOOD_LIFETIME := 1.4
+const Guards := preload("res://scripts/scenes/fudi_guards.gd")
+const Fire := preload("res://scripts/scenes/fudi_fire.gd")
+const GUARD_SHEET := preload("res://assets/fudi/ecology/guards.png")
+const GUARD_MOVES := preload("res://assets/fudi/ecology/guard-moves.png")
+const GUARD_CELL := Vector2(64, 52)
+const PIXEL_SCALE := 2.5
 const BOSS_SCALE := 1.08
 const CHEST_BOSS_SCALE := 0.72
-const STONE := preload("res://assets/characters/pet_enemy_stone.png")
-const Bosses := preload("res://scripts/scenes/boss_catalog.gd")
+const Skills := preload("res://scripts/scenes/boss_skills.gd")
+const BOSS_CELL := Vector2(288, 280)
+# Highest opaque pixel above the foot across all poses, so the bar stays still.
+const BOSS_HEIGHT := {"H01": 245, "H02": 221, "H03": 174, "H04": 219, "H05": 232, "H06": 233}
+const BOSS_RELEASE := 0.49
+# Rear shoulder travel and return weights for the five bell strikes in metal.py.
+const BELL_SWING := [Vector2(15, 6), Vector2(31, 22), Vector2(12, 6), Vector2(-4, -19), Vector2(17, 6)]
+const BELL_RETURN := [1.0, 0.97, 0.90, 0.81, 0.63, 0.29, 0.0]
+static var boss_sheets: Dictionary[String, Texture2D] = {}
 const PixelVFX := preload("res://scripts/scenes/pixel_vfx.gd")
 var bursts: Array[Dictionary] = []
+var splatters: Array[Dictionary] = []
+var hitstop := 0.0
+var kick_left := 0.0
+var impulse := Vector2.ZERO
+var contact := Vector2.ZERO
+var cool_light := false
+var finishing := false
 
-func record(enemy: Dictionary, direction: Vector2, ailment: String, impact: String) -> void:
+func clear() -> void:
+	bursts.clear()
+	splatters.clear()
+	hitstop = 0.0
+	kick_left = 0.0
+	impulse = Vector2.ZERO
+	finishing = false
+
+func strike(point: Vector2, direction: Vector2, strength: float, bolt: bool = false, finisher: bool = false) -> void:
+	# A sweep or a volley makes one impact, even when several targets connect.
+	var hold := strength * 0.012
+	if hold > hitstop:
+		hitstop = hold
+		kick_left = KICK_DURATION
+		impulse = direction * strength
+		contact = point
+		cool_light = bolt
+		finishing = finisher
+
+func draw_finisher(canvas: Node2D) -> void:
+	if not finishing or kick_left == 0.0: return
+	var t := 1.0 - kick_left / KICK_DURATION
+	var alpha := 1.0 - t * t
+	for turn: float in [-0.78, 0.78]:
+		var axis := impulse.normalized().rotated(turn)
+		var tip := axis * (56 + 54 * t)
+		var side := axis.orthogonal() * (8.0 - 6.0 * t)
+		var ink := Color("#ff527b" if turn < 0 else "#ffad52", alpha)
+		for color: Color in [ink, Color("#fffad7", alpha)]:
+			canvas.draw_colored_polygon(PackedVector2Array([contact - tip, contact + side, contact + tip, contact - side]), color)
+			tip *= 0.8
+			side *= 0.45
+
+func camera_kick() -> Vector2:
+	var weight := kick_left / KICK_DURATION
+	return impulse * weight * cos((1.0 - weight) * TAU * 1.8)
+
+static func rebound(weight: float) -> float:
+	return weight * cos((1.0 - weight) * PI * 1.45)
+
+func splatter(foot: Vector2, direction: Vector2, height: float, heavy: bool) -> void:
+	# Five painted directions from up to down. Mirror horizontally to keep gravity vertical.
+	var row := 2 + roundi(atan2(direction.y, absf(direction.x)) / (PI / 4.0))
+	if heavy: row += 5
+	splatters.append({"foot": foot, "row": row, "scale": Vector2(-1 if direction.x < 0 else 1, 1) * PIXEL_SCALE,
+		"height": height - 16.0 * PIXEL_SCALE, "age": 0.0})
+
+func draw_stains(canvas: Control) -> void:
+	for hit: Dictionary in splatters:
+		if hit.age >= BLOOD_FLIGHT: _draw_blood(canvas, hit)
+
+func draw_spray(canvas: Node2D) -> void:
+	for hit: Dictionary in splatters:
+		if hit.age < BLOOD_FLIGHT: _draw_blood(canvas, hit)
+
+static func _draw_blood(canvas: CanvasItem, hit: Dictionary) -> void:
+	var frame := mini(11, floori(hit.age * 30.0))
+	var point: Vector2 = hit.foot
+	# Adjust the initial hit height only. The first droplets land on frame 6.
+	point.y -= hit.height * maxf(0.0, 1.0 - frame / 6.0)
+	var tint := Color(1, 1, 1, 1.0 - smoothstep(0.7, BLOOD_LIFETIME, hit.age))
+	canvas.draw_set_transform(point.round(), 0, hit.scale)
+	canvas.draw_texture_rect_region(BLOOD, Rect2(Vector2(-48, -58), BLOOD_CELL),
+		Rect2(Vector2(frame, hit.row) * BLOOD_CELL, BLOOD_CELL), tint)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+func record(enemy: Dictionary, direction: Vector2, ailment: String, impact: String, amount: int) -> void:
 	var fallen: bool = enemy.hp == 0
 	var boss := enemy.has("skill_index")
+	if amount > 0:
+		splatter(enemy.position, direction, 68.0 if boss else 34.0, fallen or amount >= 40)
 	var chest_guard := enemy.has("art") if boss else enemy.has("paid")
 	var effect := {
 		"point": enemy.position,
@@ -26,39 +117,147 @@ func record(enemy: Dictionary, direction: Vector2, ailment: String, impact: Stri
 		"color": Color("#efd3ff") if chest_guard else Color.WHITE,
 	}
 	if fallen:
-		var art: Texture2D = STONE
-		var extent := GUARD_SIZE
-		var tint := Color("#dfb8ef") if chest_guard else Color(enemy.get("tint", Color.WHITE))
 		if boss:
-			art = Bosses.ART[enemy.id]
-			extent = art.get_size() * (CHEST_BOSS_SCALE if chest_guard else BOSS_SCALE)
-		elif chest_guard:
-			extent = CHEST_GUARD_SIZE
-		effect.merge({"art": art, "extent": extent, "tint": tint})
+			var scale := CHEST_BOSS_SCALE if chest_guard else BOSS_SCALE
+			var left := _boss_left(enemy, direction.x > 0)
+			effect.merge({"id": enemy.id, "scale": Vector2(-1 if left else 1, 1) * scale,
+				"tint": Color("#dfb8ef") if chest_guard else Color.WHITE})
+		else:
+			effect.merge({"row": _guard_row(enemy), "tint": _guard_tint(enemy)})
 	if ailment != "":
 		effect.merge({"ailment": ailment, "target": enemy})
 	bursts.append(effect)
 
-func tick(delta: float) -> void:
+func tick(delta: float) -> float:
+	# Hold the contact pose and particles, never the game's simulation clock.
+	kick_left = maxf(0.0, kick_left - delta)
+	var held := minf(hitstop, delta)
+	hitstop -= held
+	delta -= held
 	for i in range(bursts.size() - 1, -1, -1):
 		bursts[i].age += delta
 		if bursts[i].age >= bursts[i].duration:
 			bursts.remove_at(i)
+	for i in range(splatters.size() - 1, -1, -1):
+		splatters[i].age += delta
+		if splatters[i].age >= BLOOD_LIFETIME:
+			splatters.remove_at(i)
+	return delta
 
-static func draw_actor(canvas: Control, enemy: Dictionary, art: Texture2D, extent: Vector2, tint: Color, lean: float = 0.0, scale: Vector2 = Vector2.ONE) -> void:
+static func _guard_row(enemy: Dictionary) -> int:
+	return 3 if enemy.has("paid") else Guards.KINDS.find(enemy.behavior)
+
+static func _guard_tint(enemy: Dictionary) -> Color:
+	return Color.WHITE.lerp(enemy.get("tint", Color.WHITE), 0.42)
+
+static func draw_guard(canvas: CanvasItem, enemy: Dictionary, player: Vector2, clock: float) -> void:
 	var point: Vector2 = enemy.position
-	var recoil := float(enemy.flash) / HIT_FLASH
-	if recoil > 0.0:
-		var direction: Vector2 = enemy.hit_direction
-		point += direction * minf(extent.x * 0.10, 13.0) * recoil
-		lean += direction.x * 0.19 * recoil
-		scale *= Vector2(1.0 + 0.10 * recoil, 1.0 - 0.14 * recoil)
-		tint = tint.lerp(Color(1.5, 0.86, 0.68), recoil)
-	_draw_sprite(canvas, art, extent, point, lean, scale, tint)
+	var left := point.x > player.x
+	if enemy.has("behavior") and enemy.guard_phase != "idle":
+		left = enemy.guard_direction.x < 0
+	elif enemy.has("paid") and enemy.attack_fx > PixelVFX.LIFETIME - Guards.MUTANT_RELEASE:
+		left = cos(enemy.attack_angle) < 0
+	var frame := Guards.pose(enemy, clock)
+	var tint := _guard_tint(enemy)
+	if enemy.flash > 0.0:
+		var flash := minf(1.0, enemy.flash / HIT_FLASH)
+		point += enemy.hit_direction * 14.0 * rebound(flash)
+		frame = 22 if flash > 0.5 else 23
+		tint = tint.lerp(Color(1.8, 1.32, 0.98), flash * flash)
+	var row := _guard_row(enemy)
+	var burning: bool = enemy.has("behavior") and enemy.weather == "heat" and enemy.hp > 0
+	var power := 0.0
+	var back := point
+	if burning:
+		if enemy.guard_phase == "windup":
+			power = 1.0 - float(enemy.guard_left) / Guards.WINDUP[enemy.behavior]
+		# Leave room behind the lifted fist and the throwing guard's wide hat.
+		var offset := 10 if row == 2 else 13
+		offset += roundi(power * (7 if row == 0 else 4))
+		back += Vector2(offset if left else -offset, -21 if row == 2 else -18) * PIXEL_SCALE
+		clock += fposmod(enemy.home.x, 1.25)
+		Fire.draw(canvas, back, clock, power, Fire.SMALL, false)
+	_guard_frame(canvas, point, row, frame, left, tint)
+	if burning: Fire.draw(canvas, back, clock, power, Fire.SMALL, true)
 
-static func _draw_sprite(canvas: Control, art: Texture2D, extent: Vector2, point: Vector2, lean: float, scale: Vector2, tint: Color) -> void:
+static func _guard_frame(canvas: CanvasItem, point: Vector2, row: int, frame: int, left: bool, tint: Color) -> void:
+	var radius := 38.0 if row == 2 else 31.0
+	canvas.draw_ellipse(point, radius, radius * 0.28, Color(0.03, 0.05, 0.09, 0.46 * tint.a))
+	canvas.draw_set_transform(point, 0, Vector2(-1 if left else 1, 1) * PIXEL_SCALE)
+	var sheet := GUARD_SHEET
+	if frame >= 28:
+		sheet = GUARD_MOVES
+		frame -= 28
+		row += floori(frame / 10.0)
+		frame %= 10
+	canvas.draw_texture_rect_region(sheet, Rect2(Vector2(-32, -44), GUARD_CELL),
+		Rect2(Vector2(frame, row) * GUARD_CELL, GUARD_CELL), tint)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+static func reset_boss(boss: Dictionary) -> void:
+	boss["attack_pose"] = 0.0
+	boss["stride"] = 0.0
+	boss["walking"] = false
+
+static func step_boss(boss: Dictionary, next: Vector2) -> void:
+	var offset: Vector2 = next - boss.position
+	boss.walking = offset != Vector2.ZERO
+	boss.stride = fmod(boss.stride + offset.length(), 80.0)
+	if boss.attack_pose <= 0: boss["direction"] = offset
+	boss.position = next
+
+# Each skill has five anticipation frames, four impact frames and three recovery frames.
+static func boss_frame(boss: Dictionary, clock: float) -> int:
+	if boss.flash > 0: return 14 if boss.flash > HIT_FLASH * 0.5 else 15
+	if boss.windup > 0:
+		var progress := 1.0 - float(boss.windup) / float(Skills.current(boss).windup)
+		return 16 + boss.skill_index * 12 + clampi(floori(progress * 5), 0, 4)
+	if boss.attack_pose > 0:
+		# Combat has already advanced to the next skill at the instant of impact.
+		var released: int = (boss.skill_index + 4) % 5
+		return 16 + released * 12 + 5 + mini(6, floori((BOSS_RELEASE - boss.attack_pose) / 0.07))
+	if boss.walking: return 6 + floori(boss.stride / 10)
+	return floori(clock * 4.8) % 6
+
+static func _boss_left(boss: Dictionary, facing_player: bool) -> bool:
+	if boss.windup > 0 or boss.attack_pose > 0 or boss.walking:
+		return boss.direction.x < 0
+	return facing_player
+
+static func draw_boss(canvas: Control, boss: Dictionary, player: Vector2, clock: float) -> void:
+	var guard := boss.has("art")
+	var scale := CHEST_BOSS_SCALE if guard else BOSS_SCALE
+	var tint := Color("#dfb8ef") if guard else Color.WHITE
+	var point: Vector2 = boss.position
+	var left := _boss_left(boss, player.x < point.x)
+	canvas.draw_ellipse(point, 45 * scale, 12 * scale, Color(0.01, 0.02, 0.03, 0.55))
+	var flash := minf(1.0, float(boss.flash) / HIT_FLASH)
+	if flash > 0.0:
+		point += boss.hit_direction * 7.0 * rebound(flash)
+		tint = tint.lerp(Color(1.8, 1.32, 0.98), flash * flash)
+	var burning: bool = boss.id == "H06" and boss.hp > 0
+	var power := 0.0
+	var frame := boss_frame(boss, clock)
+	var facing_scale := Vector2(-1 if left else 1, 1) * scale
+	var back := point
+	var size := Fire.MEDIUM if guard else Fire.LARGE
+	if burning:
+		var shoulder := Vector2(-50, -114)
+		if boss.windup > 0:
+			power = 1.0 - float(boss.windup) / float(Skills.current(boss).windup)
+		elif frame >= 16:
+			shoulder += BELL_SWING[floori((frame - 16) / 12.0)] * BELL_RETURN[(frame - 16) % 12 - 5]
+		back += shoulder * facing_scale
+		Fire.draw(canvas, back, clock, power, size, false)
+	_draw_boss_frame(canvas, boss.id, frame, point, 0, facing_scale, tint)
+	if burning: Fire.draw(canvas, back, clock, power, size, true)
+
+static func _draw_boss_frame(canvas: Control, id: String, frame: int, point: Vector2, lean: float, scale: Vector2, tint: Color) -> void:
+	if not boss_sheets.has(id):
+		boss_sheets[id] = load("res://assets/fudi/boss-motion/%s.png" % id)
 	canvas.draw_set_transform(point, lean, scale)
-	canvas.draw_texture_rect(art, Rect2(Vector2(-extent.x * 0.5, -extent.y), extent), false, tint)
+	canvas.draw_texture_rect_region(boss_sheets[id], Rect2(Vector2(-144, -250), BOSS_CELL),
+		Rect2(Vector2(frame % 8, floori(frame / 8.0)) * BOSS_CELL, BOSS_CELL), tint)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 func draw(canvas: Control) -> void:
@@ -74,15 +273,29 @@ func draw(canvas: Control) -> void:
 			var recoil_distance := 33.0 if effect.boss else 20.0
 			var tint: Color = effect.tint.lerp(Color(1.55, 1.30, 1.02), maxf(0, 1.0 - progress * 5.0))
 			tint.a = 1.0 - smoothstep(0.12, 0.92, progress)
-			_draw_sprite(canvas, effect.art, effect.extent, point + direction * recoil_distance * collapse,
-				direction.x * 0.58 * collapse, Vector2(1.0 + 0.14 * collapse, 1.0 - 0.60 * collapse), tint)
+			var foot := point + direction * recoil_distance * collapse
+			if effect.boss:
+				_draw_boss_frame(canvas, effect.id, 14 if progress < 0.12 else 15, foot, direction.x * 0.58 * collapse,
+					effect.scale * Vector2(1.0 + 0.14 * collapse, 1.0 - 0.60 * collapse), tint)
+			else:
+				_guard_frame(canvas, foot, effect.row, 24 + floori(progress * 4.0), direction.x > 0, tint)
 			PixelVFX.draw(canvas, "impact-fallen", center, progress * PixelVFX.LIFETIME, Vector2.ONE * size, 0.0, color)
 		if float(effect.age) < IMPACT_DURATION:
 			var ground_hit: bool = effect.impact == "impact-quake"
 			var impact_point := point - Vector2(0, 12 * size) if ground_hit else center
 			var angle := 0.0 if ground_hit else direction.angle()
+			if not ground_hit:
+				impact_point -= direction * 14.0 * size
 			PixelVFX.draw(canvas, effect.impact, impact_point, float(effect.age) / IMPACT_DURATION * PixelVFX.LIFETIME,
 				Vector2.ONE * size, angle, color)
+			if effect.impact == "impact-enemy" and effect.age < 0.1:
+				var t: float = effect.age / 0.1
+				for spread: float in [-1.18, -0.46, 0.32, 1.02]:
+					var ray := direction.rotated(spread)
+					var base := impact_point + ray * (6.0 + 36.0 * t) * size
+					var width := ray.orthogonal() * (2.5 - 2.0 * t) * size
+					var tip := base + ray * (46.0 - 16.0 * absf(spread)) * (1.0 - 0.8 * t) * size
+					canvas.draw_colored_polygon(PackedVector2Array([base - width, base + width, tip]), Color("#fff4be", 1.0 - t))
 		if effect.has("ailment"):
 			var attached: Vector2 = effect.target.position - Vector2(0, 35 * size)
 			PixelVFX.draw(canvas, effect.ailment, attached, effect.age, Vector2.ONE * size, 0.0, Color(1, 1, 1, 1.0 - progress))

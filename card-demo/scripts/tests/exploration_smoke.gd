@@ -217,14 +217,28 @@ func run_checks() -> void:
 	game.tools.confirm.hide()
 	game.enter_region("grove")
 	await capture("fudi")
+	var quarry_wood: int = game.remaining_resources("quarry").wood
+	game.inventory.crystal = 3
+	game.states.grove.rested = true
+	game.player_foot = Maps.site_position("grove", 0)
 	game.health = 10
 	game.hurt_timer = 0
 	game.states.grove.enemies = [game.Guards.create(game.player_foot, "melee").merged({"hp": 60, "flash": 0.0}, true)]
 	game.states.grove.enemies[0].merge({"guard_phase": "windup", "guard_left": 0.001, "guard_target": game.player_foot}, true)
 	game._process(0.1)
 	check(game.finished and game.outcome.visible and game.health == 0, "生命归零显示失败与重开入口")
+	check(game.recover_button.visible and not game.continue_button.visible and game.inventory.crystal == 3, "重伤时显示重整入口，确认前不扣灵晶")
 	check(not game.attack("j"), "结算后禁止攻击")
 	await capture("defeat")
+	await click(game.recover_button)
+	check(not game.finished and not game.outcome.visible and game.health == 60 and game.mana == game.MAX_MANA and game.hurt_timer == 2.0, "点击重整恢复生命法力，获得两秒保护")
+	check(game.player_foot == Maps.MAPS.grove.spawn * Maps.MAPS.grove.size and game.states.grove.rested, "重整回本区休息点，已用物资不刷新")
+	game.recover_from_defeat()
+	check(game.inventory.crystal == 1 and game.remaining_resources("quarry").wood == quarry_wood and game._visited_total() == 30, "重整只扣一次两灵晶，保留采集和见闻进度")
+	key(KEY_D)
+	game._process(0.1)
+	key(KEY_D, false)
+	check(game.player_foot.x > movement_origin.x, "重整后能从出生点继续移动")
 	game.restart()
 	await frames()
 	game = current_scene
@@ -236,6 +250,7 @@ func run_checks() -> void:
 		boss.hp = 0
 	game._remove_dead()
 	check(game.finished and game.outcome.visible and game.result.text.contains("十域已肃清"), "清理全部十域显示胜利结算")
+	check(game.continue_button.visible and not game.recover_button.visible, "胜利面板只显示自由探索入口")
 	await capture("victory")
 	await click(game.continue_button)
 	if not is_instance_valid(game):
@@ -365,7 +380,9 @@ func verify_large_maps() -> void:
 			var painting := Maps.Art.texture(id)
 			check(painting != null and painting.get_size() == Vector2(1536, 1024) and Maps.Art.texture(id) == painting, "地图按区域载入原版成图并复用: " + id)
 		else:
-			check(id == "snowridge", "第十图保留原场景绘制")
+			check(id == "snowridge" and game.ground.texture.get_size() == extent / 20, "霜脊瞭望岭按世界尺寸铺设雪地")
+		var chart = game.minimap
+		check(chart.terrain.texture == game.ground.texture and chart.terrain.material == game.ground.material and chart.project(extent).is_equal_approx(chart.CHART.end), "小地图与场景共用地形，坐标覆盖整个区域: " + id)
 		check(extent.x >= 3600 and extent.y >= 2400, "实际世界尺寸扩大且超过单屏: " + id)
 		var reachable := reachable_cells(id)
 		var targets: Array[Vector2] = []
@@ -428,6 +445,8 @@ func verify_large_maps() -> void:
 			key(KEY_E)
 			key(KEY_E, false)
 		await capture("map_" + id)
+		if DisplayServer.get_name() != "headless":
+			check(chart.player.position.is_equal_approx(chart.project(game.player_foot)) and is_equal_approx(chart.player.rotation, game.facing.angle()), "小地图箭头跟随角色位置和朝向: " + id)
 		game.tools.open_map()
 		await frames()
 		check(game.tools.atlas.travel_button.get_global_rect().end.y < 680, "资源长列表不遮挡固定旅行按钮: " + id)
@@ -510,7 +529,7 @@ func verify_gate_effect() -> void:
 	game.player_foot = Maps.arrival_point("post", "grove")
 	game._process(0.20)
 	game._update_camera()
-	check(game.gate_vfx.ripple_time > 0.0 and game.gate_vfx.openings["grove"] == 0.0, "距离门口100像素时只播放待机涟漪")
+	check(game.gate_vfx.ripple_time > 0.0 and game.gate_vfx.openings["grove"] == 0.0, "距离门口100像素时特效时钟运行，传送门保持关闭")
 	await capture("gate_idle")
 	key(KEY_A)
 	for i in range(5):
@@ -523,7 +542,7 @@ func verify_gate_effect() -> void:
 	var ripple: float = game.gate_vfx.ripple_time
 	game.menu.show()
 	game._process(1.0)
-	check(game.gate_vfx.openings["grove"] == opening and game.gate_vfx.ripple_time == ripple, "菜单暂停传送门与涟漪")
+	check(game.gate_vfx.openings["grove"] == opening and game.gate_vfx.ripple_time == ripple, "菜单暂停传送门与光点")
 	game.menu.hide()
 	game._process(0.35)
 	check(game.gate_vfx.openings["grove"] > 0.33 and game.gate_vfx.openings["grove"] < 1.0, "原地站立时光柱向两侧展开")
@@ -541,7 +560,7 @@ func verify_gate_effect() -> void:
 	key(KEY_D, false)
 	check(game.gate_vfx.openings["grove"] < 1.0 and game.gate_vfx.openings["grove"] > 0.0, "实际走离传送口时门逐渐收拢")
 	game._process(0.45)
-	check(game.gate_vfx.openings["grove"] == 0.0 and game.region == "post", "离开后复归待机涟漪")
+	check(game.gate_vfx.openings["grove"] == 0.0 and game.region == "post", "离开后传送门收回，回到路牌待机状态")
 	key(KEY_E)
 	key(KEY_E, false)
 	check(game.region == "grove" and Maps.walkable("grove", game.player_foot) and game.gate_vfx.openings.is_empty() and game.gate_vfx.flow_times.is_empty(), "真实E可从原范围通行，切图清除开门与光流进度")
@@ -606,6 +625,20 @@ func verify_mailbox() -> void:
 	game._update_camera()
 	check(game.health == 70 and game.mailbox.burn_left == 0.0 and game.mailbox.exposure == 0.0, "已完成时靠近邮箱只结算之前附着的灼烧")
 	await capture("mailbox_complete")
+	post.visited = [true, false, false]
+	game.inventory["spirit_talisman"] = 1
+	game.health = 3
+	game._process(3.0)
+	check(not game.finished and game.health == 45 and game.hurt_timer == 2.0 and game.inventory.spirit_talisman == 0, "邮箱致命灼烧消耗一张替身符并保护两秒")
+	check(game.mailbox.burn_left == 0.0 and not game.player_ailments.has("status-burn"), "替身符清除持续灼烧")
+	game.player_foot = point + Vector2(97, 0)
+	game._process(2.0)
+	game.player_foot = nearby
+	game.health = 3
+	game._process(3.0)
+	check(game.finished and game.mailbox.burn_left > 0, "无符时致命灼烧进入重伤结算")
+	game.recover_from_defeat()
+	check(game.health == 60 and game.mailbox.burn_left == 0.0 and not game.player_ailments.has("status-burn"), "重整后清除残余灼烧")
 	post.visited = [false, false, false]
 	post.enemies = saved_enemies
 	game.health = 100

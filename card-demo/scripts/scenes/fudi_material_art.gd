@@ -23,6 +23,8 @@ const SCENERY := {
 	"lotus": preload("res://assets/fudi/fine/scenery/lotus.png"),
 	"shrub": preload("res://assets/fudi/fine/scenery/shrub.png"),
 }
+const SEASONS := preload("res://assets/fudi/fine/scenery/seasons.png")
+static var scenery_columns := SCENERY.keys()
 
 static func building_rect(id: String, door: Vector2) -> Rect2:
 	# Keep the full sprite outside the existing painted travel lanes.
@@ -60,18 +62,12 @@ const HERBS := {
 	"bitterroot": preload("res://assets/fudi/fine/herbs/bitterroot.png"),
 }
 
-const PLANTS := {
-	"bloodgrass": preload("res://assets/fudi/fine/plants/bloodgrass.png"),
-	"dewleaf": preload("res://assets/fudi/fine/plants/dewleaf.png"),
-	"berry": preload("res://assets/fudi/fine/plants/berry.png"),
-	"wakeleaf": preload("res://assets/fudi/fine/plants/wakeleaf.png"),
-	"restflower": preload("res://assets/fudi/fine/plants/restflower.png"),
-	"herb": preload("res://assets/fudi/fine/plants/herb.png"),
-	"warmflower": preload("res://assets/fudi/fine/plants/warmflower.png"),
-	"moss": preload("res://assets/fudi/fine/plants/moss.png"),
-	"mint": preload("res://assets/fudi/fine/plants/mint.png"),
-	"rush": preload("res://assets/fudi/fine/plants/rush.png"),
-}
+const PLANTS := preload("res://assets/fudi/ecology/plants.png")
+const PROPS := preload("res://assets/fudi/ecology/props.png")
+const RESOURCES := ["wood", "fiber", "ore", "crystal", "iron", "copper", "resin", "sand", "paper_ash", "memory_sand", "spirit_stone"]
+enum Prop { STOVE = 11, CAMP, ASHES, NOTICE, SIGN }
+const PIXEL_SCALE := 2.5
+static var plant_rows := HERBS.keys()
 
 static func chest_texture(mutated: bool, state: String) -> Texture2D:
 	if not mutated:
@@ -86,26 +82,48 @@ static func chest_texture(mutated: bool, state: String) -> Texture2D:
 		_:
 			return CHESTS.mutated_closed
 
-static func herb_icon(item: String) -> Texture2D:
-	return HERBS.get(item) as Texture2D
-
-static func has_plant(item: String) -> bool:
-	return PLANTS.has(item)
-
 static func draw_chest(canvas: CanvasItem, art: Texture2D, point: Vector2, extent: float, tint: Color = Color.WHITE) -> void:
 	canvas.draw_texture_rect(art, Rect2(point - Vector2(extent * 0.5, extent), Vector2.ONE * extent), false, tint)
 
-static func draw_plant(canvas: CanvasItem, item: String, point: Vector2, progress: float, ripe: bool, extent: Vector2 = Vector2(78, 78)) -> bool:
-	var atlas: Texture2D = PLANTS.get(item) as Texture2D
-	if atlas == null:
-		var icon := herb_icon(item)
-		if icon == null:
-			return false
-		var grow := 0.45 + clampf(progress, 0.0, 1.0) * 0.55
-		var size := extent * grow
-		canvas.draw_texture_rect(icon, Rect2(point - Vector2(size.x * 0.5, size.y), size), false)
-		return true
-	var stage := 2 if ripe else clampi(int(floor(clampf(progress, 0.0, 0.999) * 3.0)), 0, 2)
-	var cell := atlas.get_width() / 3.0
-	canvas.draw_texture_rect_region(atlas, Rect2(point - Vector2(extent.x * 0.5, extent.y), extent), Rect2(stage * cell, 0, cell, atlas.get_height()))
-	return true
+static func season(elapsed: float) -> int:
+	return floori(elapsed / 300.0) % 4
+
+static func scenery_frame(kind: String, season_id: int) -> Array:
+	if season_id == 1:
+		return [SCENERY[kind], Rect2(Vector2.ZERO, SCENERY[kind].get_size())]
+	return [SEASONS, Rect2(scenery_columns.find(kind) * 224, maxi(0, season_id - 1) * 224, 224, 224)]
+
+static func wind_strength(climate: String) -> float:
+	const STRENGTH := {"wind": 1.0, "storm": 0.85, "rain": 0.60, "snow": 0.50, "clear": 0.42, "fog": 0.30, "heat": 0.25}
+	return STRENGTH[climate]
+
+static func sway(point: Vector2, clock: float, wind: float) -> float:
+	var phase := clock * 2.5 - point.x * 0.006 - point.y * 0.002
+	var ripple := clock * 4.3 - point.x * 0.012 + point.y * 0.018
+	return wind * (0.22 + 0.78 * sin(phase) + 0.20 * sin(ripple))
+
+# Fixed cuts keep nearest sampling identical between frames, even for
+# downscaled trees. The final strip anchors the roots, soil and shadow.
+static func draw_foliage(canvas: CanvasItem, art: Texture2D, target: Rect2, source: Rect2, bend: float, tip: float, root: float) -> void:
+	var sections := 3 if art == PLANTS else 7
+	var scale_y := target.size.y / source.size.y
+	var top := 0.0
+	for step in range(sections, -1, -1):
+		var bottom := source.size.y if step == 0 else roundf(lerpf(root, tip, sqrt((step - 0.5) / sections)))
+		var strip := Rect2(source.position + Vector2(0, top), Vector2(source.size.x, bottom - top))
+		var offset := Vector2(roundf(bend * step / sections) * PIXEL_SCALE, top * scale_y)
+		canvas.draw_texture_rect_region(art, Rect2(target.position + offset, Vector2(target.size.x, strip.size.y * scale_y)), strip)
+		top = bottom
+
+static func draw_plant(canvas: CanvasItem, item: String, point: Vector2, stage: int, clock: float, wind: float) -> void:
+	var row := plant_rows.find(item)
+	assert(row >= 0)
+	var source := Rect2(stage * 32, row * 32, 32, 32)
+	var target := Rect2(point - Vector2(16, 28) * PIXEL_SCALE, source.size * PIXEL_SCALE)
+	var bend := sway(point, clock, wind) * (1.4 + 0.55 * stage)
+	draw_foliage(canvas, PLANTS, target, source, bend, 13 - 3 * stage, 21)
+
+static func draw_prop(canvas: CanvasItem, index: int, point: Vector2) -> void:
+	var source := Rect2(index * 48, 0, 48, 48)
+	var target := Rect2(point - Vector2(24, 40) * PIXEL_SCALE, source.size * PIXEL_SCALE)
+	canvas.draw_texture_rect_region(PROPS, target, source)

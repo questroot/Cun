@@ -123,7 +123,13 @@ const ORIGINAL_MAPS := {
 			["霜脊信标", Vector2(0.50, 0.22), "失联信标保存着集合位置，未保存最终返程结果。拾一将它标成待查，没有再次写下‘唯一幸存者’。", "beacon"],
 			["归队望远台", Vector2(0.78, 0.68), "‘返程路线已更新。名单按姓名排列。’拾一在报告末尾留出了下一次共同归来的记录栏。", "tower"],
 		],
-		"roads": [[Vector2(0.08, 0.50), Vector2(0.24, 0.50), Vector2(0.50, 0.22), Vector2(0.78, 0.68), Vector2(0.92, 0.50)], [Vector2(0.78, 0.68), Vector2(0.50, 0.92)]],
+		"roads": [
+			[Vector2(0.08, 0.50), Vector2(0.24, 0.50), Vector2(0.50, 0.22), Vector2(0.78, 0.68), Vector2(0.92, 0.50)],
+			[Vector2(0.78, 0.68), Vector2(0.50, 0.92)],
+			[Vector2(0.24, 0.50), Vector2(0.26, 0.42), Vector2(0.35, 0.22), Vector2(0.50, 0.22), Vector2(0.51, 0.28), Vector2(0.52, 0.75), Vector2(0.50, 0.92)],
+			[Vector2(0.24, 0.50), Vector2(0.31, 0.69), Vector2(0.52, 0.75), Vector2(0.76, 0.54), Vector2(0.92, 0.50)],
+			[Vector2(0.50, 0.22), Vector2(0.56, 0.09), Vector2(0.74, 0.09), Vector2(0.76, 0.54), Vector2(0.78, 0.68)],
+		],
 		"obstacles": [Rect2(0.34, 0.46, 0.11, 0.15), Rect2(0.59, 0.15, 0.09, 0.18), Rect2(0.12, 0.73, 0.18, 0.11), Rect2(0.77, 0.80, 0.10, 0.10)],
 		"exits": [["archive", Vector2(0.08, 0.50)], ["wetland", Vector2(0.92, 0.50)], ["refuge", Vector2(0.50, 0.92)]],
 	},
@@ -145,7 +151,7 @@ static func walkable(id: String, point: Vector2, margin: float = 22.0) -> bool:
 	if not bounds(id).grow(-margin).has_point(point):
 		return false
 	if Art.has_art(id):
-		return Art.on_ground(MAPS[id], point, margin)
+		return Art.on_ground(id, MAPS[id], point, margin)
 	for rect: Rect2 in obstacles(id):
 		if rect.grow(margin).has_point(point):
 			return false

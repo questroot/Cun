@@ -59,7 +59,8 @@ func _tick_burn(game: Control, delta: float) -> void:
 	var previous := burn_left
 	burn_left = maxf(0.0, burn_left - delta)
 	var ticks := ceili(previous) - ceili(burn_left)
-	game.health = maxi(0, game.health - ticks * DAMAGE_PER_SECOND)
+	if ticks > 0:
+		game.lose_health(ticks * DAMAGE_PER_SECOND)
 
 func draw(canvas: CanvasItem, point: Vector2, current: Stage, idle_cycle: float) -> void:
 	var wave_frame := IDLE_FRAMES + floori(wave_time * WAVE_FRAMES / WAVE_PERIOD)
