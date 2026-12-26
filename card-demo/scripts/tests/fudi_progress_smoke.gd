@@ -106,8 +106,8 @@ func run() -> void:
 		game = current_scene
 		game.set_process(false)
 		var boss: Dictionary = game.get_node("Bosses").bosses.H02
-		check(game.hard_mode and boss.max_hp == 275 and boss.hp == 275, "确认试炼后新一轮首领按1.25倍生命生成")
-		game._damage(boss, 140)
+		check(game.hard_mode and boss.max_hp == 2375 and boss.hp == 2375, "确认试炼后新一轮首领按1.25倍生命生成")
+		game._damage(boss, ceili(boss.max_hp * 0.5))
 		game.npcs.tasks["ye-ting"] = "complete"
 		game.supplies.craft_bonus_counter = 1
 		game.consumed_gear = 2
@@ -136,7 +136,7 @@ func run() -> void:
 		game.persistence.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	elif "--verify-defeat" in OS.get_cmdline_user_args():
 		var boss: Dictionary = game.get_node("Bosses").bosses.H02
-		check(game.hard_mode and boss.max_hp == 275 and boss.enraged and boss.phase_left == 0, "试炼与半血阶段跨进程保留，不重播阶段特效")
+		check(game.hard_mode and boss.max_hp == 2375 and boss.enraged and boss.phase_left == 0, "试炼与半血阶段跨进程保留，不重播阶段特效")
 		check(game.can_fast_travel("wetland") and not game.can_fast_travel("archive") and game.gate_boost_left == 0, "外环解锁随探索保存，轻身不入档")
 		check(game.injuries == 1 and game.consumed_gear == 2 and game.supplies.craft_bonus_counter == 1, "重伤读档不重复计数，保留装备消耗与叶汀制作进度")
 		await tap(KEY_1)
@@ -218,7 +218,8 @@ func check_story() -> void:
 	# Fixture clears enemies through normal damage/death settlement; this is not a player playthrough.
 	game.dialogue.hide()
 	for enemy: Dictionary in game.states.grove.enemies: game._damage(enemy, 1000)
-	game._damage(game.get_node("Bosses").bosses.H02, 1000)
+	var deer: Dictionary = game.get_node("Bosses").bosses.H02
+	game._damage(deer, deer.hp)
 	game._remove_dead()
 	game.player_foot = Maps.site_position("grove", 2)
 	await tap(KEY_E)
@@ -286,7 +287,7 @@ func check_storage() -> void:
 	check(storage.decode_snapshot({"version": 6, "data": early_v6}).is_empty(), "拒绝只缺一位首领的残缺 v6 档")
 	early_v6.bosses.erase("H07")
 	var restored: Dictionary = storage.decode_snapshot({"version": 6, "data": early_v6})
-	check(restored.bosses.H07.hp == 420 and restored.bosses.H08.hp == 380 and restored.bosses.H02 == saved.bosses.H02 and restored.regions == saved.regions and restored.main_step == saved.main_step, "早期六首领 v6 档补齐新首领，保留原战果、区域和任务")
+	check(restored.bosses.H07.hp == 4350 and restored.bosses.H08.hp == 4000 and restored.bosses.H02 == saved.bosses.H02 and restored.regions == saved.regions and restored.main_step == saved.main_step, "早期六首领 v6 档补齐新首领，保留原战果、区域和任务")
 	check(not saved.is_empty() and saved.region == "post" and saved.health == 63, "完整快照可读且保留位置与生命")
 	if saved.is_empty(): return
 	for mutation: String in ["health", "inventory", "equipment", "point", "quest", "shop", "boss", "plot", "rng", "actor-field", "section", "trial", "stats", "craft", "phase"]:

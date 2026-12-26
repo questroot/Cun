@@ -30,7 +30,7 @@ func run() -> void:
 	old.hard_mode = true
 	old.cleared = true
 	var legacy: Dictionary = game.persistence.decode_snapshot({"version":5, "data":Save.encode(old)})
-	check(legacy.cleared and legacy.bosses.H07.hp == 525 and legacy.bosses.H08.hp == 475, "旧试炼档保留通关状态，按难度补两位首领")
+	check(legacy.cleared and legacy.bosses.H07.hp == 5438 and legacy.bosses.H08.hp == 5000, "旧试炼档保留通关状态，按难度补两位首领")
 	game.persistence.apply(legacy)
 	check(game.inventory["s4-top"] == 0 and game.inventory["s5-ring@mutated"] == 0, "旧背包新部位从 0 开始")
 	var hero: Hero = game.model

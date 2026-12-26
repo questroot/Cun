@@ -135,6 +135,9 @@ func run_checks() -> void:
 		game._remove_dead()
 		var after := equipment(config.region)
 		check(after.size() == before + 1 and Loot.pool(Loot.BOSSES[id]).has(after[-1].item) and after[-1].boss_drop, "首领实际死亡必掉对应装备一次 " + id)
+		if id in ["H07", "H08"]:
+			var top := "s4-top" if id == "H07" else "s5-top"
+			check(after[-1].item == top and Loot.summary(config.region).contains(Loot.ITEMS[top].name), "地图说明与首杀上衣一致 " + id)
 		game._remove_dead()
 		check(equipment(config.region).size() == before + 1, "重复结算不重复首领装备 " + id)
 		game.enter_region(config.region)

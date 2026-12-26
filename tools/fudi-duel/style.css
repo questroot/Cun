@@ -97,6 +97,17 @@ nav{margin-left:auto;gap:10px}
 .target select{display:block;height:30px}
 .target div select{color:#f7dcaa;font-size:15px;background:transparent;border:0;padding:0}
 .target label select{color:var(--ink);margin-top:3px}
+#bench{margin-top:16px;padding:15px 20px}
+#bench summary{cursor:pointer;color:var(--gold);font-size:16px}
+#bench .line{margin-top:16px;gap:8px;flex-wrap:wrap}
+#bench p{margin-top:10px;color:#acc0c5;font-size:13px}
+#bench .scroll{overflow-x:auto}
+#bench table{border-collapse:collapse;width:100%;margin-top:12px;white-space:nowrap}
+#bench th,#bench td{text-align:right;padding:7px 12px;border-bottom:1px solid var(--line)}
+#bench th:first-child{text-align:left}
+#bench th{font-weight:500}
+#bench small{display:block;color:var(--muted)}
+#bench tfoot{color:var(--gold)}
 footer{padding:15px 0 20px;color:#8ba3ad;font-size:12px}
 dialog{padding:24px;width:min(650px,95vw);background:#14232c;border:1px solid #526770;border-radius:10px;color:var(--ink)}
 dialog::backdrop{background:#030b11cb;backdrop-filter:blur(4px)}
@@ -122,6 +133,9 @@ dialog p{font-size:14px;line-height:1.8;color:#bbcbd0;margin:8px 0 14px}
   #scores div{font-size:28px}.subtitle{display:none}#plot{align-self:start}
 }
 @media(max-width:740px){
+  #bench{padding:12px 10px}
+  #bench th,#bench td{font-size:12px;padding:7px 3px}
+  #bench th:first-child{position:sticky;left:0;background:#101d25}
   .shell{width:min(520px,94%)}.toolbar{gap:7px;flex-wrap:wrap;padding:10px 0}.seal{width:31px}
   h1{font-size:21px;letter-spacing:1px}.bar{margin:12px 0}.skill{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
   button{padding:0 10px;font-size:13px}.grid{display:flex;flex-direction:column}.report{display:block;order:-1}

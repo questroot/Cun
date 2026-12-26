@@ -86,6 +86,11 @@ static func pool(config: Dictionary) -> Array:
 	result.append(config.weapon)
 	return result
 
+static func chest_boss_pool(region: String) -> Array:
+	var config: Dictionary = REGIONS[region]
+	if region in ["wetland", "kilnwood"]: return SETS[config.set]
+	return pool(config)
+
 static func roll_monster(region: String, rng: RandomNumberGenerator) -> String:
 	if not REGIONS.has(region) or rng.randf() >= MONSTER_CHANCE:
 		return ""
@@ -101,4 +106,8 @@ static func roll_boss(id: String, rng: RandomNumberGenerator) -> String:
 static func summary(region: String) -> String:
 	if not REGIONS.has(region):
 		return ""
-	return "小怪35%%掉落1件装备：%s（池内等概率）；触发时附带当前天气药材。首领100%%掉落1件对应装备，另保留原材料奖励。靠近拾取，B查看图片，C穿戴装备；本轮有效。" % REGIONS[region].name
+	var boss_drop := "首领100%掉落1件对应装备，另保留原材料奖励。"
+	if region in ["wetland", "kilnwood"]:
+		var top: String = REGIONS[region].set + "-top"
+		boss_drop = "常驻首领必掉%s，穿上可见披风。守箱首领有60%%概率掉落同套五件中的一件异变装备。" % ITEMS[top].name
+	return "小怪35%%掉落1件装备：%s（池内等概率）；触发时附带当前天气药材。%s靠近拾取，B查看图片，C穿戴装备；本轮有效。" % [REGIONS[region].name, boss_drop]

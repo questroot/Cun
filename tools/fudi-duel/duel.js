@@ -3,33 +3,43 @@ const slots = ['weapon', 'top', 'legs', 'boots', 'necklace', 'ring']
 const slotNames = ['武器', '上衣', '护腿', '战靴', '项链', '戒指']
 const series = {
   s1: ['追归', '移速 +20', '六招冷却缩短 15%', '命中回复 4 生命，间隔 1 秒'],
-  s2: ['烽炉', '伤害 +6', '灼烧每秒 6 点，持续 3 秒', '震荡伤害 +12，半径 +50'],
-  s3: ['镜潮', '防御 +3', '防御结算后再减伤 20%', '每 8 秒补充 18 护盾']
+  s2: ['烽炉', '伤害 +6', '灼烧每秒 6 点，持续 3 秒', '震荡伤害 +12、半径 +50，回旋斩伤害 +8'],
+  s3: ['镜潮', '防御 +3', '防御结算后再减伤 20%', '每 8 秒补充 18 护盾'],
+  s4: ['覆潮', '防御 +4', '六招冷却缩短 12%', '灵弹、穿云箭与引雷诀伤害 +10'],
+  s5: ['蚀月', '移速 +18', '伤害 +6', '斩击、震荡与回旋斩伤害 +10']
 }
 const weapons = {
-  'w01-ashen-echo': ['灰烬回响', 12, 2, 0, '斩击命中 0.35 秒后追加 10 点伤害，间隔 2 秒。'],
-  'w02-ruinsplitter': ['裂墟重刃', 18, 0, 0, '命中前生命不高于 35% 时，直接伤害提高 60%。'],
-  'w03-prism-saber': ['棱光长刀', 14, 0, 10, '灵弹分三路，近距离可同时命中一个目标。'],
-  'w05-bone-halberd': ['骨枝长戟', 15, 1, 0, '斩击范围 +70，命中后敌人减速 35%，持续 2 秒。'],
-  'w06-falling-crag': ['坠岩重锤', 20, 0, 0, '震荡 0.45 秒后在原地追加 18 点范围伤害。']
+  'w01-ashen-echo': ['灰烬回响', 12, 2, 0, '斩击或回旋斩命中 0.35 秒后追加 10 点伤害，共享 2 秒冷却。'],
+  'w02-ruinsplitter': ['裂墟重刃', 18, 0, 0, '命中前生命不高于 35% 时，直伤提高 60%，击杀回复 8 法力。'],
+  'w03-prism-saber': ['棱光长刀', 14, 0, 10, '灵弹和穿云箭分三路，穿云箭两侧箭的基础伤害减半。'],
+  'w05-bone-halberd': ['骨枝长戟', 15, 1, 0, '斩击范围 +70，回旋斩半径 +36，命中后减速 35%，持续 2 秒。'],
+  'w06-falling-crag': ['坠岩重锤', 20, 0, 0, '震荡追加 18 点伤害，引雷诀落点追加 14 点伤害，均延迟 0.45 秒。']
 }
 const items = {...weapons}
 const armor = [[0,3,0], [0,2,0], [0,0,15], [3,0,0], [2,0,0]]
+const armorNames = {
+  s1: ['上衣','长裤','战靴','项链','戒指'],
+  s2: ['胸甲','护腿','战靴','项链','戒指'],
+  s3: ['长衣','长裤','战靴','项链','戒指'],
+  s4: ['鳞甲','裙甲','履','珠链','玉戒'],
+  s5: ['狼裘','腿铠','靴','牙链','银戒']
+}
 for (const [id, [name]] of Object.entries(series)) {
   armor.forEach(([atk, def, spd], i) => {
     const slot = slots[i + 1]
-    const label = {'s1-legs':'长裤','s3-legs':'长裤','s2-top':'胸甲','s3-top':'长衣'}[id+'-'+slot] ?? slotNames[i+1]
-    items[id+'-'+slot] = [name + label, atk + (id === 's2'), def + (id === 's3'), spd + (id === 's1' ? 3 : 0)]
+    items[id+'-'+slot] = [name + armorNames[id][i], atk + (id === 's2' || id === 's5'),
+      def + (id === 's3' || id === 's4'), spd + (id === 's1' ? 3 : 0)]
   })
 }
 // Cooldown and windup are in milliseconds.
 const skills = {
   j: ['斩击',26,320,0,0], k: ['灵弹',20,850,8,0], l: ['震荡',42,3500,16,0],
-  u: ['回旋斩',32,1800,10,0], i: ['穿云箭',36,2400,12,120], o: ['引雷诀',56,5000,24,220]
+  u: ['回旋斩',32,1800,10,0], i: ['穿云箭',36,2400,12,120], o: ['引雷诀',56,5000,24,240]
 }
 const bosses = {
-  H01: ['残旗剑士',240,18], H02: ['荆冠鹿骑',220,16], H03: ['沉潜重装',300,20],
-  H04: ['灰翼审判者',340,22], H05: ['霜典记录者',260,18], H06: ['锈钟守望者',280,20]
+  H01: ['残旗剑士',2900,18], H02: ['荆冠鹿骑',1900,16], H03: ['沉潜重装',2200,20],
+  H04: ['灰翼审判者',3400,22], H05: ['霜典记录者',3150,18], H06: ['锈钟守望者',2050,20],
+  H07: ['覆潮渊君',4350,20], H08: ['蚀月狩主',4000,19]
 }
 function outfit(set, weapon) {
   return slots.map((slot,i) => ({id: i === 0 ? weapon : set ? set+'-'+slot : '', mutated:false, level:0}))
@@ -42,7 +52,7 @@ function stats(item) {
   })
 }
 function equip(gear) {
-  const counts = {s1:0,s2:0,s3:0}
+  const counts = {s1:0,s2:0,s3:0,s4:0,s5:0}
   let attack = 0, defense = 0, speed = 0
   for (const item of gear) {
     const [a,d,s] = stats(item)
@@ -55,6 +65,9 @@ function equip(gear) {
   if (counts.s1 >= 2) speed += 20
   if (counts.s2 >= 2) attack += 6
   if (counts.s3 >= 2) defense += 3
+  if (counts.s4 >= 2) defense += 4
+  if (counts.s5 >= 2) speed += 18
+  if (counts.s5 >= 4) attack += 6
   return {counts, attack, defense, speed, weapon: gear[0].id.slice(0,3)}
 }
 function incoming(build, raw) {
@@ -62,12 +75,16 @@ function incoming(build, raw) {
   if (build.counts.s3 >= 4) hit = Math.ceil(hit * 0.8)
   return hit
 }
-function direct(build, key, low) {
-  let hit = skills[key][1] + build.attack
+function direct(build, key, low, base = skills[key][1]) {
+  let hit = base + build.attack
   if (key === 'l' && build.counts.s2 === 5) hit += 12
+  if (key === 'u' && build.counts.s2 === 5) hit += 8
+  if (build.counts.s4 === 5 && ['k','i','o'].includes(key)) hit += 10
+  if (build.counts.s5 === 5 && ['j','l','u'].includes(key)) hit += 10
   return low && build.weapon === 'w02' ? Math.ceil(hit*1.6) : hit
 }
 function cooldown(build, key) {
+  if (build.counts.s4 >= 4) return skills[key][2] * 0.88
   return skills[key][2] * (build.counts.s1 >= 4 ? 0.85 : 1)
 }
 
@@ -80,6 +97,7 @@ function forecast(build, key, trial, armorValue) {
   return {
     normal:direct(virtual,key,false)*scale,
     execute:direct(virtual,key,true)*scale,
+    sideArrow:direct(virtual,'i',false,Math.ceil(skills.i[1]/2))*scale,
     delay:cooldown(build,key) / (1 + haste * 0.02)
   }
 }
@@ -88,10 +106,12 @@ function forecast(build, key, trial, armorValue) {
 // the execution threshold before each hit and stop at the first lethal event.
 function simulate(build, settings, trial, bossFight) {
   const {key, boss, percent, seconds, bolts, armorValue} = settings
-  const [ ,maxHP,raw] = bosses[boss]
+  const [ ,baseHP,raw] = bosses[boss]
+  const maxHP = settings.hardMode ? Math.ceil(baseHP * 1.25) : baseHP
   const [, , ,cost,windup] = skills[key]
-  const {normal,execute,delay} = forecast(build,key,trial,armorValue)
-  const shots = key === 'k' && build.weapon === 'w03' ? bolts : 1
+  const {normal,execute,sideArrow,delay} = forecast(build,key,trial,armorValue)
+  const shots = (key === 'k' || key === 'i') && build.weapon === 'w03' ? bolts : 1
+  const sideHit = key === 'i' ? sideArrow : normal
   const threshold = maxHP * 35 / 100
   const hp = Math.ceil(maxHP * percent / 100)
   const stop = bossFight ? Infinity : seconds * 1000
@@ -110,7 +130,7 @@ function simulate(build, settings, trial, bossFight) {
     const time = Math.min(nextCast + windup, extra, tick)
     if (time >= stop) break
     if (time === extra) {
-      land(time, 'extra', build.weapon === 'w01' ? 10 : 18)
+      land(time, 'extra', build.weapon === 'w01' ? 10 : key === 'o' ? 14 : 18)
       extra = Infinity
     } else if (time === tick) {
       land(time,'burn',6)
@@ -121,20 +141,35 @@ function simulate(build, settings, trial, bossFight) {
       const manaReady = ((casts + 1) * cost - 100) * 250
       // Round the absolute time to microseconds so an exact boundary stays exact.
       nextCast = Math.max(Math.round(casts * delay * 1000) / 1000, manaReady)
-      for (let j=0; j<shots && health()>0; j++) {
-        land(time,'direct',health() <= threshold ? execute : normal)
-      }
+      land(time,'direct',health() <= threshold ? execute : normal)
+      for (let j=1; j<shots && health()>0; j++) land(time,'direct',sideHit)
       if (build.counts.s2 >= 4) {
         if (time > burnUntil) burn = time+1000
         burnUntil = time+3000
       }
-      if (build.weapon === 'w01' && key === 'j' && time >= echoReady) {
+      if (build.weapon === 'w01' && (key === 'j' || key === 'u') && time >= echoReady) {
         extra = time + 350
         echoReady = time + 2000
       }
-      if (build.weapon === 'w06' && key === 'l') extra = time + 450
+      if (build.weapon === 'w06' && (key === 'l' || key === 'o')) extra = time + 450
     }
   }
-  return {total, parts, hits, casts, delay, first:(hp <= threshold ? execute : normal)*shots,
+  return {total, parts, hits, casts, delay, first:(hp <= threshold ? execute : normal)+(shots-1)*sideHit,
     taken:incoming(build,raw), last:hits.at(-1).time/1000}
+}
+
+// Fixed gear isolates progression from the two custom outfits and trial affixes.
+function benchmark(key, hardMode) {
+  const tiers = [outfit('', ''), ...[0,5,10].map(level =>
+    outfit('s1','w01-ashen-echo').map(item=>({...item, level, mutated:level===10})))].map(equip)
+  const rows = Object.keys(bosses).map(boss => {
+    const settings = {key, boss, hardMode, percent:100, bolts:1, armorValue:0}
+    return tiers.map(build=>simulate(build, settings, [0,0,0,0,0], true).last)
+  })
+  // The counter resets J immediately. Echo is delayed and never takes direct-hit multipliers.
+  const burst = tiers.map(build => {
+    const strike = Math.ceil(direct(build,'j',false) * 1.25 * 1.2)
+    return Math.ceil(strike * 1.4) + Math.ceil(1000 / cooldown(build,'j')) * strike + (build.weapon==='w01' ? 10 : 0)
+  })
+  return {rows, burst}
 }

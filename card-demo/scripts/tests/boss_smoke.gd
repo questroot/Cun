@@ -286,7 +286,7 @@ func run_checks() -> void:
 	game.resume_exploration()
 	check(not game.finished and bosses.remaining() == 0, "胜后继续自由探索，首领保持死亡")
 	await open_fudi()
-	check(bosses.remaining() == 8 and bosses.bosses.H02.hp == 220, "重开重置八首领与血量")
+	check(bosses.remaining() == 8 and bosses.bosses.H02.hp == 1900, "重开重置八首领与血量")
 	game.enter_region("grove")
 	target = bosses.bosses.H02
 	game.player_foot = target.home + Vector2(65, 0)

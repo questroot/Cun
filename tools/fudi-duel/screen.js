@@ -104,6 +104,15 @@ function results() {
   const compute = bossFight => builds.map((build,i)=>simulate(build,settings,trial[i],bossFight))
   return {builds, runs:compute(false), fights:compute(true)}
 }
+function drawBenchmark() {
+  const {rows, burst} = benchmark($('benchSkill').value, $('benchTrial').checked)
+  $('benchRows').innerHTML = Object.values(bosses).map(([name], i) =>
+    `<tr><th scope="row">${name}</th>${rows[i].map(t =>
+      `<td>${fmt(t)}<small>${fmt(t*1.6)}–${fmt(t*2)}</small></td>`).join('')}</tr>`).join('')
+  $('benchBurst').innerHTML = `<tr><th scope="row">J 首秒伤害</th>${burst.map(n=>`<td>${n}</td>`).join('')}</tr>`
+}
+$('benchSkill').innerHTML = options(Object.entries(skills).map(([key,[name]])=>[key,key.toUpperCase()+' '+name]),'j')
+$('bench').onchange = drawBenchmark
 function draw() {
   const {builds,runs,fights} = results()
   const focused = document.activeElement
@@ -112,7 +121,7 @@ function draw() {
   $('keys').innerHTML = Object.entries(skills).map(([key,[label]])=>
     `<button data-key="${key}" aria-pressed="${key===settings.key}"><kbd>${key.toUpperCase()}</kbd>${label}</button>`).join('')
   $('span').innerHTML = [5,10,20].map(n=>`<button data-seconds="${n}" aria-pressed="${n===settings.seconds}">${n} 秒</button>`).join('')
-  $('bolts').hidden = settings.key !== 'k' || !builds.some(b=>b.weapon==='w03')
+  $('bolts').hidden = !['k','i'].includes(settings.key) || !builds.some(b=>b.weapon==='w03')
   $('bolts').querySelector('select').value = settings.bolts
   $('flag').hidden = !hasTrial()
   $('flag').innerHTML = `<b>假设词条 · 护甲 ${settings.armorValue}</b>${trial.map((p,i)=>`<span>${letters[i]}　${allocation(p)}</span>`).join('')}<button id="remove">清除试算</button>`
@@ -135,6 +144,9 @@ function draw() {
 
 function reset() {
   gear = [outfit('s1','w01-ashen-echo'),outfit('s2','w06-falling-crag')]
+  $('benchSkill').value = 'j'
+  $('benchTrial').checked = false
+  drawBenchmark()
   settings = {...defaults}
   trial = emptyTrial()
   draw()
@@ -230,7 +242,7 @@ $('export').onclick = () => {
   })]))
   rows.push(['攻击加成',...builds.map(b=>b.attack)],['防御',...builds.map(b=>b.defense)],['移速',...builds.map(b=>260+b.speed)],
     ['假设词条',...trial.map(allocation)],['假设护甲',settings.armorValue,settings.armorValue],
-    ['招式',...builds.map(b=>skills[settings.key][0]+(settings.key==='k'&&b.weapon==='w03'?` ×${settings.bolts}`:''))],
+    ['招式',...builds.map(b=>skills[settings.key][0]+(['k','i'].includes(settings.key)&&b.weapon==='w03'?` ×${settings.bolts}`:''))],
     ['计时（秒）',settings.seconds,settings.seconds],['目标',...builds.map(()=>`${bosses[settings.boss][0]} ${settings.percent}%`)],
     [$('heading').textContent,...runs.map(r=>fmt(r.total))],...metrics.map(([label,read])=>[label,...runs.map(read)]),
     ['预计击破（秒）',...fights.map(f=>fmt(f.last))],['单次承伤',...fights.map(f=>f.taken)])

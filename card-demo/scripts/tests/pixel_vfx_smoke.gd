@@ -236,7 +236,7 @@ func run() -> void:
 	check(names.size()==40,"40 distinct opening-form move names")
 	var tide: Dictionary = bosses.bosses.H07
 	game.enter_region("wetland")
-	game._apply_enemy_damage(tide, 210)
+	game._apply_enemy_damage(tide, tide.max_hp / 2)
 	for index in [0, 2, 4]:
 		tide.position = tide.home
 		tide.skill_index = index

@@ -51,6 +51,8 @@ func force_boss_roll(wanted: bool) -> void:
 	for i in range(1000):
 		var before := probe.state
 		if (probe.randf() < Rules.BOSS_DROP_CHANCE) == wanted:
+			# A six-item pool would yield a weapon here, catching an accidental region roll.
+			if wanted and game.region in ["wetland", "kilnwood"] and probe.randi_range(0, 5) != 5: continue
 			chests.rng.state = before
 			return
 	check(false, "找不到守箱首领掉落分支种子")
@@ -246,17 +248,23 @@ func run_checks() -> void:
 			check(bars.impacts.is_empty() and not boss.has("hp_trail") and not local_boss.has("bar_hit"), "切图清空两位首领的血条反馈")
 			game.enter_region(id)
 		# Kill the boss via real J input and prove the two loot branches.
-		var wanted := index % 2 == 0
+		var wanted := index % 2 == 0 or id in ["wetland", "kilnwood"]
 		force_boss_roll(wanted)
 		var loot_before := enhanced_drops(id).size()
 		boss.hp = 1
-		game.player_foot = boss.position + Vector2(-75, 0)
-		game.facing = Vector2.RIGHT
+		game.player_foot = boss.position.move_toward(chest.position, 75)
+		game.facing = game.player_foot.direction_to(boss.position)
 		game.cooldowns.j = 0.0
 		key(KEY_J)
 		check(int(boss.hp) == 0 and boss.paid and enhanced_drops(id).size() == loot_before + int(wanted), "实际J击杀，守箱首领概率分支 " + str(wanted) + " " + id)
 		if wanted:
 			check(chests.opening_shakes[chest.position].strength == 1.0, "实际掉出异变装备时触发最强晃动 " + id)
+		if id in ["wetland", "kilnwood"]:
+			var pool: Array = Loot.SETS.s4 if id == "wetland" else Loot.SETS.s5
+			var drop: String = enhanced_drops(id)[-1].item
+			check(Loot.chest_boss_pool(id) == pool and drop.ends_with("@mutated") and Loot.base_item(drop) in pool, "守箱首领只从当地异变套装五件中抽取 " + id)
+		else:
+			check(Loot.chest_boss_pool(id) == Loot.pool(Loot.REGIONS[id]), "其他守箱首领保留含武器的区域池 " + id)
 		game._remove_dead()
 		check(enhanced_drops(id).size() == loot_before + int(wanted) and chest.state == "guarding", "首领不重复掉落且小怪存活仍锁箱 " + id)
 		if wanted and upgraded_item.is_empty():

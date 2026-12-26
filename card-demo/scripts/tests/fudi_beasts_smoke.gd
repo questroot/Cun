@@ -57,7 +57,7 @@ func check_saves() -> void:
 	var tide: Dictionary = game.get_node("Bosses").bosses.H07
 	check(tide.hp == tide.max_hp and tide.hp > 0 and not tide.paid and tide.position == tide.home, "v5 湿地补齐未击败的满血覆潮渊君")
 	var wolf: Dictionary = game.get_node("Bosses").bosses.H08
-	check(wolf.hp == 380 and not wolf.paid and wolf.position == wolf.home, "v5 炭林补齐满血蚀月狩主")
+	check(wolf.hp == 4000 and not wolf.paid and wolf.position == wolf.home, "v5 炭林补齐满血蚀月狩主")
 	tide.hp -= 27
 	var remaining: int = tide.hp
 	beast.behavior = "moth"
