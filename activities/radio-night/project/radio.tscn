@@ -1,0 +1,25 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://radio.gd" id="1"]
+
+
+[ext_resource type="Texture2D" path="res://art/terrace-albedo.png" id="2_albedo"]
+[ext_resource type="Texture2D" path="res://art/terrace-relief.png" id="3_relief"]
+
+[ext_resource type="Texture2D" path="res://art/station/back.png" id="plate_0"]
+[ext_resource type="Texture2D" path="res://art/station/near.png" id="plate_1"]
+[ext_resource type="Texture2D" path="res://art/station/back-lamp.png" id="plate_2"]
+[ext_resource type="Texture2D" path="res://art/station/near-lamp.png" id="plate_3"]
+
+[ext_resource type="Resource" path="res://station-rain-night.tres" id="station_response"]
+
+[node name="RainStation" type="Node2D"]
+script = ExtResource("1")
+terrace_albedo = ExtResource("2_albedo")
+terrace_relief = ExtResource("3_relief")
+actor_atlas_path = "res://art/actor/actor-atlas.json"
+station_back_plate = ExtResource("plate_0")
+station_near_plate = ExtResource("plate_1")
+station_back_lamp_mask = ExtResource("plate_2")
+station_near_lamp_mask = ExtResource("plate_3")
+response = ExtResource("station_response")

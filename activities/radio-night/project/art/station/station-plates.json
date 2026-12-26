@@ -1,0 +1,13 @@
+{
+  "schema": "cun.radio-station-plates/1",
+  "canvas": [
+    1152,
+    648
+  ],
+  "sha256": {
+    "back.png": "6ab10dc26d5bdec304f20bdb631d541b6dfce9f21260c368e55d6c7a5dd53dd3",
+    "near.png": "fa02cd0ee3a1d373c2a31992104f877de05d1dd7ba86eeac8aeb36e506d1a488",
+    "back-lamp.png": "e11a3be52533fae38f2c522a1da02a88bc326e675ad9c8e44ec7cc0b1a18f629",
+    "near-lamp.png": "27c46fe90c46865b66d28f83f1732094b732b34c803578f4ad0f18baddbed581"
+  }
+}

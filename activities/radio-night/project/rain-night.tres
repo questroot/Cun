@@ -1,0 +1,15 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://rain_response.gd" id="1_response"]
+
+[resource]
+script = ExtResource("1_response")
+rain_change_rate = 1.8
+shelter_response = 6.0
+outside_gain = 0.64
+covered_gain = 0.65
+wet_rate = 0.24
+collect_rate = 0.11
+seep_rate = 0.021
+pool_drain = 0.088
+film_drain = 0.055
