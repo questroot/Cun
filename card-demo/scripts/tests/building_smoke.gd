@@ -250,4 +250,4 @@ func run_checks() -> void:
 	check(reset and game.health == 100, "重开清空限时效果和触发次数，重新抽取词条")
 	check(FileAccess.get_file_as_string(data.SAVE_PATH) == saved, "建筑探索不修改灵伴存档")
 	print("BUILDING_RESULT: %d checks, %d failures" % [checks, failures])
-	quit(0 if failures == 0 else 1)
+	await finish_checks()

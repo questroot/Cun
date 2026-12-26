@@ -118,6 +118,9 @@ static func draw_plant(canvas: CanvasItem, item: String, point: Vector2, stage: 
 	assert(row >= 0)
 	var source := Rect2(stage * 32, row * 32, 32, 32)
 	var target := Rect2(point - Vector2(16, 28) * PIXEL_SCALE, source.size * PIXEL_SCALE)
+	if wind == 0.0:
+		canvas.draw_texture_rect_region(PLANTS, target, source)
+		return
 	var bend := sway(point, clock, wind) * (1.4 + 0.55 * stage)
 	draw_foliage(canvas, PLANTS, target, source, bend, 13 - 3 * stage, 21)
 

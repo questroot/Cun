@@ -40,11 +40,11 @@ function Invoke-WeatherCheck([string]$Name, [string[]]$EngineArgs) {
     } finally { $process.Dispose() }
     $log = Join-Path $testRoot ($Name + '.log')
     [IO.File]::WriteAllText($log, $output, [Text.Encoding]::UTF8)
-    if ($code -ne 0 -or $output -match '(?m)(SCRIPT ERROR:|ERROR:|Parse Error|^FAIL:)') { throw "$Name failed (exit $code). See $log" }
+    if ($code -ne 0 -or $output -match '(?m)(SCRIPT ERROR:|ERROR:|Parse Error|^FAIL:|Leaked instance:|ObjectDB instances?.*leaked|resources? still in use|RID.*leaked)') { throw "$Name failed (exit $code). See $log" }
     $output -split '\r?\n' | Where-Object { $_ -match 'WEATHER_RESULT:|WEATHER_CAPTURE:' } | Write-Output
 }
 Invoke-WeatherCheck 'import' @('--headless', '--path', $testRoot, '--editor', '--import', '--quit')
-$checkArgs = @('--path', $testRoot, '--script', 'res://scripts/tests/weather_smoke.gd')
+$checkArgs = @('--path', $testRoot, '--verbose', '--script', 'res://scripts/tests/weather_smoke.gd')
 if (-not $Render) { $checkArgs = @('--headless') + $checkArgs }
 Invoke-WeatherCheck 'weather' $checkArgs
 Write-Output "Evidence: $testRoot"

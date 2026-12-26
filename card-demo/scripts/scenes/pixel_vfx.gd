@@ -100,12 +100,12 @@ static func draw_lightning(canvas: CanvasItem, kind: Bolt, point: Vector2, age: 
 	var pivot := Vector2(src.size.x * 0.5, strip[1])
 	canvas.draw_texture_rect_region(LIGHTNING, Rect2(point.round() - pivot * scale, src.size * scale), src)
 
-static func draw_weather(canvas: Control, weather: String, area: Vector2, elapsed: float, boost: float) -> void:
+static func draw_weather(canvas: Control, weather: String, area: Vector2, elapsed: float, boost: float, smooth_graphics: bool) -> void:
 	var count := 36 if weather in ["rain","snow","storm"] else (9 if weather == "fog" else 18)
 	count += roundi(count * boost * 0.65)
 	if weather == "storm":
 		draw_lightning(canvas, Bolt.CLOUD, Vector2(area.x * 0.72, 14), fmod(elapsed, 8.0))
-	for i in range(count):
+	for i in range(0, count, 2 if smooth_graphics else 1):
 		var speed := 145.0 if weather in ["rain","storm"] else (20.0 if weather == "snow" else -12.0)
 		var point := Vector2(fposmod(i*137.0+elapsed*(16 if weather=="snow" else 35),area.x+160)-80,fposmod(i*79.0+elapsed*speed,area.y+110)-55)
 		var scale := Vector2.ONE

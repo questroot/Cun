@@ -33,7 +33,7 @@ def main():
     records = {r['id']: r for r in manifest['assets']}
     backup = ROOT / '.local/fudi-hybrid-v3/previous-score/manifest.json'
     previous = json.loads(backup.read_text(encoding='utf8')) if backup.exists() else None
-    assert len(records) == 38 and manifest['music_revision'] == 'hybrid-v3'
+    assert len(records) == len(manifest['assets']) == 44 and manifest['music_revision'] == 'hybrid-v3'
     assert len({s['opener'] for s in SCORES}) == 16
     programs = set()
     rows = []
@@ -91,19 +91,26 @@ def main():
         assert maximum < 6, (left['id'], right['id'], maximum)
         comparisons.append(dict(left=left['id'],right=right['id'],max_shared_interval_rhythm_events=maximum))
     effects = [r for r in manifest['assets'] if not r['path'].startswith('music/')]
-    assert len(effects) == 22
+    cues = {'evade_counter', 'boss_phase', 'talisman_break', 'mechanism', 'pot_break', 'camp_deal'}
+    assert len(effects) == 28 and cues <= {r['id'] for r in effects}
     for record in effects:
-        assert hashlib.sha256((assets/record['path']).read_bytes()).hexdigest() == record['sha256']
-        if previous:
+        path = assets / record['path']
+        entry = next(r for r in registry['assets'] if r['path'] == 'card-demo/assets/audio/' + record['path'])
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == record['sha256'] == entry['sha256']
+        if record['id'] in cues:
+            info = sf.info(str(path))
+            assert info.samplerate == 22050 and info.subtype == 'PCM_16' and info.channels == 2
+            assert not record['loop'] and 0 < info.duration < 1
+        elif previous:
             old = next(r for r in previous['assets'] if r['id'] == record['id'])
             assert old == record, 'environment/SFX metadata or content changed'
     report = dict(revision='hybrid-v3',tracks=rows,boss_comparisons=comparisons,
-                  unchanged_effects=22, previous_manifest_checked=previous is not None,
+                  unchanged_effects=22, new_cues=sorted(cues), previous_manifest_checked=previous is not None,
                   limits='Score and signal checks do not replace human listening.')
     evidence = ROOT / '.local/fudi-hybrid-v3/verification.json'
     evidence.parent.mkdir(parents=True,exist_ok=True)
     evidence.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
-    print(f'PASS: 16 distinct audible solo patches, 15 Boss pairs, 16 decoded OGG/MIDI/hash checks, 22 unchanged effects. {evidence}')
+    print(f'PASS: 16 distinct audible solo patches, 15 Boss pairs, 16 decoded OGG/MIDI/hash checks, 22 unchanged effects and 6 new cues. {evidence}')
 
 
 if __name__ == '__main__':

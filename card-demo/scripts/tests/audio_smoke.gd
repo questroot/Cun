@@ -56,7 +56,7 @@ func run() -> void:
 	game.get_node("Traps").set_process(false)
 	game.get_node("Chests").set_process(false)
 	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/audio/manifest.json"))
-	check(manifest.assets.size() == 38, "38 generated audio assets")
+	check(manifest.assets.size() == 44, "16 scores, 5 ambience loops and 23 action cues")
 	for asset: Dictionary in manifest.assets:
 		var sound = audio.stream(str(asset.path).get_basename(), asset.loop)
 		check(sound != null and absf(sound.get_length() - float(asset.seconds)) < 0.002, "load/duration " + asset.id)
@@ -93,15 +93,19 @@ func run() -> void:
 		game.player_foot = b.position + Vector2(-100, 0)
 		settle()
 		var theme: String = "boss_" + {"H07": "H03", "H08": "H02"}.get(id, id)
-		check(audio.engaged == id and audio.current_track == theme and audio.music[audio.active_slot].playing, "engagement " + id)
+		var player: AudioStreamPlayer = audio.music[audio.active_slot]
+		check(audio.engaged == id and audio.current_track == "boss_" + id and player.playing, "engagement " + id)
+		check(player.stream == audio.cache["music/" + theme] and is_equal_approx(player.pitch_scale, {"H07": .89, "H08": 1.12}.get(id, 1.0)), "battle recording and pitch " + id)
 		game.player_foot = Maps.MAPS[game.region].spawn * Maps.MAPS[game.region].size
 		settle()
 		settle()
-		check(audio.current_track == "map_" + game.region, "disengagement " + id)
+		check(audio.current_track == "map_" + game.region and audio.music[audio.active_slot].pitch_scale == 1.0, "disengagement " + id)
 	game.enter_region("grove")
 	var boss: Dictionary = game.get_node("Bosses").bosses.H02
 	game.player_foot = boss.position + Vector2(-100, 0)
 	settle()
+	game._damage(boss, boss.max_hp / 2)
+	check(audio.last_sfx.has("boss_phase"), "half-health phase shock")
 	boss.hp = 0
 	audio.update_audio(0.1)
 	check(audio.last_sfx.has("boss_down"), "boss death fanfare")
@@ -156,6 +160,31 @@ func run() -> void:
 	game.states.grove.pickups.append({"item": "wood", "position": game.player_foot})
 	game._collect_nearby()
 	check(audio.last_sfx.has("pickup"), "actual collection cue")
+	game.hurt_timer = 0.0
+	game.dodge_age = 0.0
+	game.take_enemy_hit(12)
+	check(audio.last_sfx.has("evade_counter"), "perfect dodge chime")
+	game.dodge_age = game.DODGE_COOLDOWN
+	game.inventory.spirit_talisman = 1
+	game.lose_health(100)
+	check(audio.last_sfx.has("talisman_break"), "talisman shatter")
+	game.pots.smash(game, game.pots.targets[0], Vector2.RIGHT)
+	check(audio.last_sfx.has("pot_break"), "ceramic shatter")
+	game.camp_games.open()
+	game.camp_games._start_boxes()
+	game.camp_games._pick(0)
+	game.camp_games._pick(1)
+	check(audio.last_sfx.has("camp_deal"), "camp box reveal")
+	game.camp_games.hide()
+	game.enter_region("quarry")
+	game.interiors.enter()
+	game.interiors._act("steam")
+	check(audio.last_sfx.has("mechanism"), "steam valve clicks")
+	audio.clock += .5
+	game.interiors._act("lift")
+	check(audio.last_sfx.mechanism == audio.clock, "lift ratchet")
+	key(KEY_ESCAPE)
+	game.enter_region("grove")
 	audio.panel.show()
 	game.set_meta("audio_settings_open", true)
 	check(game._paused() and not game.attack("j"), "sound panel pauses gameplay")
@@ -227,8 +256,10 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("user://audio_settings.png")
 		print("AUDIO_CAPTURE: " + ProjectSettings.globalize_path("user://audio_settings.png"))
+	var streams: Dictionary = audio.cache
 	game.queue_free()
-	await create_timer(0.12).timeout
+	await create_timer(0.2).timeout
+	check(streams.is_empty(), "audio cache released on exit")
 	check(root.get_node_or_null("Fudi") == null, "audio players freed with scene")
 	print("AUDIO_RESULT: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)

@@ -142,7 +142,7 @@ func enter() -> void:
 	set_process(true)
 	_open(game.region, Vector2(75 if game.region == "archive" else 160, 128))
 
-func _open(area: String, spawn: Vector2) -> void:
+func _open(area: String, spawn: Vector2, cue: String = "discovery") -> void:
 	room = area
 	machines.visible = room in ["quarry", "hoist"]
 	fog.visible = room in fog.ROOMS
@@ -161,7 +161,7 @@ func _open(area: String, spawn: Vector2) -> void:
 	message_left = 0.0
 	_refresh()
 	_move(Vector2.ZERO, 0.0)
-	game.sound_requested.emit("discovery")
+	game.sound_requested.emit(cue)
 
 func _input(event: InputEvent) -> void:
 	if not active: return
@@ -282,7 +282,7 @@ func _refresh() -> void:
 func _act(spot: String) -> void:
 	if spot.is_empty(): return
 	if spot == "lift" and state.quarry > 0:
-		_open("quarry" if room == "hoist" else "hoist", Vector2(260, 83))
+		_open("quarry" if room == "hoist" else "hoist", Vector2(260, 83), "mechanism")
 		return
 	if spot == "door":
 		_open("chamber", Vector2(160, 128))
@@ -311,9 +311,10 @@ func _act(spot: String) -> void:
 			var reward: Array = REWARDS[id]
 			game.inventory[reward[0]] += reward[1]
 			game.rewards.announce("委托完成", "%s ×%d" % [Items.MATERIALS[reward[0]].name, reward[1]])
-			game.sound_requested.emit("pickup")
+		if id in ["quarry", "archive"]:
+			game.sound_requested.emit("mechanism")
 		else:
-			game.sound_requested.emit("discovery")
+			game.sound_requested.emit("pickup" if _done() else "discovery")
 	_refresh()
 	game.persistence.request_save()
 

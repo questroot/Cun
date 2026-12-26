@@ -132,7 +132,5 @@ func run() -> void:
 	check(game.field_events.mirror_frame() == 36, "领奖后读档仍朝向北面的归航灯")
 	check(game.field_events.beacon == Field.CLAIMED and game.inventory.spirit_stone == stones + 1 and game.inventory.copper == copper + 3, "重载后不能重复领奖")
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
-	current_scene.free()
-	current_scene = null
-	await frames()
+	await close_game()
 	quit(1 if failures else 0)

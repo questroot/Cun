@@ -156,6 +156,7 @@ func record_hit(boss: Dictionary, before: int) -> void:
 	impacts.append(boss)
 	if boss.has("art") or boss.hp <= 0 or boss.enraged or boss.hp * 2 > boss.max_hp: return
 	boss.enraged = true
+	game.sound_requested.emit("boss_phase")
 	boss.phase_left = PHASE_DURATION
 	boss.cooldown = minf(boss.cooldown, 0.8)
 	if boss.id == "H07":

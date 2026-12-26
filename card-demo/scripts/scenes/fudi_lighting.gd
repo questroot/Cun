@@ -104,6 +104,7 @@ func _init(scene: Control) -> void:
 	add_child(overlay)
 
 func _light(point: Vector2, radius: float, power: float) -> void:
+	if game.smooth_graphics and lights.size() >= 8: return
 	if overlay.get_rect().grow(radius).has_point(point):
 		var t: float = weather.elapsed
 		var flicker := 1.0 + 0.035 * sin(t * 3.6 + point.x) + 0.025 * sin(t * 6.8 + point.y)
@@ -114,7 +115,7 @@ func _draw() -> void:
 	var view: Rect2 = game.visible_world()
 	overlay.position = view.position
 	lights.clear()
-	var wind := Art.wind_strength(weather.climates[id])
+	var wind: float = weather.visual_wind()
 	var cover: float = weather.snow_cover()
 	game.ground.material.set_shader_parameter("snow_cover", cover)
 	weather.draw_tracks(self, view, cover)
@@ -245,12 +246,14 @@ func _update_shader(id: String, view: Rect2) -> void:
 		var lamps := PackedVector2Array(LANTERNS.get(id, []))
 		game.ground.material.set_shader_parameter("lantern_count", lamps.size())
 		if not lamps.is_empty(): game.ground.material.set_shader_parameter("lanterns", lamps)
-		lighting.set_shader_parameter("water", id != "snowridge")
 		lighting.set_shader_parameter("extent", game.ground.size)
 		lighting.set_shader_parameter("shore", game.ground.material.get_shader_parameter("shore"))
+	lighting.set_shader_parameter("water", not game.smooth_graphics and id != "snowridge")
+	lighting.set_shader_parameter("relief", not game.smooth_graphics)
 	game.ground.material.set_shader_parameter("clock", time)
 	game.ground.material.set_shader_parameter("season", Art.season(time))
 	game.ground.material.set_shader_parameter("wetness", wetness)
-	game.ground.material.set_shader_parameter("rain", 1.0 if climate == "storm" else (0.55 if climate == "rain" else 0.0))
+	var rain := 1.0 if climate == "storm" else (0.55 if climate == "rain" else 0.0)
+	game.ground.material.set_shader_parameter("rain", 0.0 if game.smooth_graphics else rain)
 	lighting.set_shader_parameter("count", lights.size())
 	lighting.set_shader_parameter("lights", lights)

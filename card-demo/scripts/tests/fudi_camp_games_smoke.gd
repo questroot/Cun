@@ -138,9 +138,7 @@ func run() -> void:
 		var score: int = table.boxes[0 if final_action == 1 else 25]
 		check(has_text("本局得分    %d" % score) and game.inventory.crystal == original + 2, "保留、换箱按选择结算，同轮再玩不重复发奖")
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
-	current_scene.free()
-	current_scene = null
-	await frames()
+	await close_game()
 	quit(1 if failures else 0)
 
 func has_text(content: String) -> bool:

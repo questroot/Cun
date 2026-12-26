@@ -40,6 +40,13 @@ func _ready() -> void:
 	process_priority = 100
 	call_deferred("initialize")
 
+func _exit_tree() -> void:
+	ready_audio = false
+	for p: AudioStreamPlayer in voices + music + ambient:
+		p.stop()
+		p.stream = null
+	cache.clear()
+
 func player() -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.volume_db = -80
@@ -110,7 +117,9 @@ func request_track(key: String) -> void:
 	p.volume_db = -80
 	current_track = requested
 	if not current_track.is_empty():
-		p.stream = stream("music/" + current_track, true)
+		var source: String = {"boss_H07": "boss_H03", "boss_H08": "boss_H02"}.get(current_track, current_track)
+		p.pitch_scale = {"boss_H07": 0.89, "boss_H08": 1.12}.get(current_track, 1.0)
+		p.stream = stream("music/" + source, true)
 		p.play()
 	fade_left = FADE
 
@@ -209,8 +218,6 @@ func update_audio(delta: float) -> void:
 			cue("hurt")
 		_observe_warnings()
 		var boss := _boss_candidate(delta)
-		if boss == "H07": boss = "H03"
-		if boss == "H08": boss = "H02"
 		request_track("map_" + game.region if boss.is_empty() else "boss_" + boss)
 	elif game.finished:
 		request_track("")

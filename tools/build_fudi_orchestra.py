@@ -494,7 +494,7 @@ def main():
             shutil.copy2(args.output/(name+'.mid'),midi)
         keep=[r for r in manifest['assets'] if not r['path'].startswith('music/')]
         manifest.update(version=2,music_revision='hybrid-v3',
-                        source='Music: original solo openings, orchestral and hybrid rock scores rendered with GeneralUser GS 2.0.3 / TinySoundFont 0.3.7. Foley/ambience: unchanged original procedural v1.',
+                        source='Music: original solo openings, orchestral and hybrid rock scores rendered with GeneralUser GS 2.0.3 / TinySoundFont 0.3.7. Foley/ambience: original procedural v1 and six action cues from tools/build_fudi_audio.py.',
                         assets=records+keep)
         manifest.pop('sample_rate',None)
         manifest.pop('bits',None)
@@ -510,7 +510,7 @@ def main():
                          notes=f"{r['genre']}; solo opener: {r['opener']}; {r['meter']}; {r['bars']} bars; {len(r['instruments'])} instrumental parts; editable MIDI: {r['midi']}; human listening review pending")
         registry_path.write_text(json.dumps(registry,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
         write_listening_page(records)
-        print('Published sixteen OGG scores; 22 environment/SFX WAVs preserved.',flush=True)
+        print(f'Published sixteen OGG scores; {len(keep)} environment/SFX WAVs preserved.',flush=True)
 
 
 if __name__=='__main__':main()

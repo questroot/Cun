@@ -313,7 +313,12 @@ func run_checks() -> void:
 	await verify_enrage()
 	check(FileAccess.get_file_as_string(data.SAVE_PATH) == saved, "灵伴实际隔离存档逐字不变")
 	print("BOSS_RESULT: %d checks, %d failures" % [checks, failures])
+	await finish_checks()
+
+func finish_checks() -> void:
 	current_scene.free()
 	current_scene = null
-	await create_timer(0.25).timeout
+	var until := Time.get_ticks_msec() + 200
+	while Time.get_ticks_msec() < until:
+		await process_frame
 	quit(0 if failures == 0 else 1)

@@ -140,7 +140,7 @@ func interact() -> void:
 	if state.get(game.region) == 2:
 		restore()
 		game.Landscape.set_ground(game.ground, game.region)
-	game.sound_requested.emit("discovery")
+	game.sound_requested.emit("mechanism" if game.region in ["wetland", "archive"] else "discovery")
 	game.persistence.request_save()
 	game._refresh_ui()
 	game.world_canvas.queue_redraw()

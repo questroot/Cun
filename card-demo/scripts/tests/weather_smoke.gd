@@ -3,6 +3,7 @@ const Ecology = preload("res://scripts/scenes/weather_ecology.gd")
 const Catalog = preload("res://scripts/scenes/exploration_catalog.gd")
 const Maps = preload("res://scripts/scenes/fudi_maps.gd")
 const MaterialArt = preload("res://scripts/scenes/fudi_material_art.gd")
+const Lighting = preload("res://scripts/scenes/fudi_lighting.gd")
 var checks := 0
 var failures := 0
 var game
@@ -43,6 +44,48 @@ func open_fudi() -> void:
 	game.set_process(false)
 	await frames()
 	weather = game.get_node("Weather")
+
+func check_graphics_modes() -> void:
+	var scene_light: Lighting
+	for child in game.world_canvas.get_children():
+		if child is Lighting: scene_light = child
+	var terrain: ShaderMaterial = game.ground.material
+	var light := scene_light.lighting
+	var bosses = game.get_node("Bosses")
+	var boss: Dictionary = bosses.bosses.H02
+	check(not game.smooth_graphics, "默认使用标准画面")
+	game.player_foot = boss.home
+	game._update_camera()
+	boss.cooldown = 0
+	bosses.tick(0.01)
+	var warning: Array = bosses.play_visible().visible_warnings
+	var step := Vector2(0, -1200)
+	var stop: Vector2 = game.move_world(boss.home, step)
+	var mask: PackedByteArray = game.fog.mask.get_data()
+	game.set_smooth_graphics(true)
+	await frames()
+	check(not light.get_shader_parameter("water") and not light.get_shader_parameter("relief") and terrain.get_shader_parameter("wind") == 0.0 and terrain.get_shader_parameter("rain") == 0.0, "流畅档停用反射、浮雕、风动和雨圈")
+	for i in 12: scene_light._light(boss.home, 240, 1)
+	check(scene_light.lights.size() == 8, "流畅档同时最多八盏灯")
+	check(stop != boss.home + step and game.move_world(boss.home, step) == stop and game.fog.mask.get_data() == mask, "切换画面保持碰撞落点和迷雾")
+	check(warning.size() == 1 and bosses.play_visible().visible_warnings == warning, "切换画面不改变首领预警范围")
+	game.hurt_timer = 0
+	bosses.tick(boss.windup)
+	check(game.health == 100 - bosses.Skills.MOVES.H02[0].damage, "流畅档首领预警结束照常判伤")
+	game.set_smooth_graphics(false)
+	await frames()
+	check(light.get_shader_parameter("water") and light.get_shader_parameter("relief") and is_equal_approx(terrain.get_shader_parameter("wind"), 0.6) and is_equal_approx(terrain.get_shader_parameter("rain"), 0.55), "原地切回标准档恢复润雨与光照")
+	game.enter_region("refuge")
+	weather.tick(12.0)
+	var start := Vector2(2680, 2230)
+	var end := start + Vector2(200, 0)
+	weather.walk(start, end)
+	var marks: int = weather.tracks.size()
+	weather.reset_tracks()
+	game.set_smooth_graphics(true)
+	weather.walk(start, end)
+	check(marks > 0 and weather.tracks.size() * 2 == marks, "同一段雪地流畅档足迹减半")
+	game.set_smooth_graphics(false)
 
 func run_checks() -> void:
 	if not str(ProjectSettings.get_setting("application/config/custom_user_dir_name", "")).begins_with("Cun-Weather-"):
@@ -197,6 +240,8 @@ func run_checks() -> void:
 	await frames()
 	game.set_process(false)
 	check(weather.elapsed > 151 and weather.elapsed < 152, "真实场景逐帧自动推进天气，无需手动触发")
+	await open_fudi()
+	await check_graphics_modes()
 	check(data.save_data == progress and FileAccess.get_file_as_string(data.SAVE_PATH) == saved, "天气、生长、掉落与重开均不修改灵伴存档")
 	print("WEATHER_RESULT: %d checks, %d failures" % [checks, failures])
 	current_scene.free()

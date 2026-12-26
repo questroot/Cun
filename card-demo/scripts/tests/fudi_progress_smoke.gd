@@ -71,6 +71,9 @@ func run() -> void:
 		game.inventory.wood = 6
 		game.persistence.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 		check(game.persistence.read_save().health == 82, "关闭窗口通知先保存完整进度")
+		await frames(2)
+		game.persistence.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+		check(game.process_mode == Node.PROCESS_MODE_DISABLED and not game.has_node("Audio"), "重复关窗期间冻结探索并释放音频节点")
 	elif "--discard-on-close" in OS.get_cmdline_user_args() or "--discard-to-menu" in OS.get_cmdline_user_args():
 		var to_menu := "--discard-to-menu" in OS.get_cmdline_user_args()
 		var before := FileAccess.get_file_as_string(Save.PATH)
@@ -130,11 +133,6 @@ func run() -> void:
 		game._process(0.01)
 		check(game.finished and game.health == 0 and game.recover_button.visible, "通关后自由探索仍可重伤")
 		check(game.health_label.text == "生命 0 / 100" and game.potion_buttons.health.disabled and game.potion_buttons.mana.disabled, "保存退出前重伤血量归零并禁用两种快捷补给")
-		# Finish the new map fade and the queued defeat fade before the close notification queues quit.
-		var audio = game.get_node("Audio")
-		audio.update_audio(audio.FADE)
-		audio.update_audio(audio.FADE)
-		await create_timer(0.2).timeout
 		game.persistence.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	elif "--verify-defeat" in OS.get_cmdline_user_args():
 		var boss: Dictionary = game.get_node("Bosses").bosses.H02
@@ -166,16 +164,22 @@ func run() -> void:
 	var sea_after := FileAccess.get_file_as_string("user://sea_chapter_v1.json") if FileAccess.file_exists("user://sea_chapter_v1.json") else ""
 	check(sea_before == sea_after, "福地保持海上档逐字不变")
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
+	var args := OS.get_cmdline_user_args()
+	if "--save-on-close" in args or "--defeat-on-close" in args or "--discard-on-close" in args:
+		# Leave teardown and quit to the window-close handler.
+		if failures: quit(1)
+		return
+	await close_game()
+	quit(1 if failures else 0)
+
+func close_game() -> void:
 	if current_scene != null:
 		current_scene.free()
 		current_scene = null
-	if "--save-on-close" in OS.get_cmdline_user_args() or "--defeat-on-close" in OS.get_cmdline_user_args():
-		# The close notification already queued quit; do not suspend a coroutine past exit.
-		quit(1 if failures else 0)
-		return
 	# Let the audio thread release sounds queued just before scene teardown.
-	await create_timer(0.2).timeout
-	quit(1 if failures else 0)
+	var until := Time.get_ticks_msec() + 200
+	while Time.get_ticks_msec() < until:
+		await process_frame
 
 func check_story() -> void:
 	check(Armor.armor_damage(20, 0) == 20 and Armor.armor_damage(20, 20) == 14 and Armor.armor_damage(20, 40) == 10 and Armor.armor_damage(20, 80) == 7, "防御0/20/40/80的独立数值表为20/14/10/7伤害")

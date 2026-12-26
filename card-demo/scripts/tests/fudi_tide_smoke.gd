@@ -182,7 +182,5 @@ func run() -> void:
 	await check_tide()
 	await check_wolf()
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
-	current_scene.free()
-	current_scene = null
-	await frames()
+	await close_game()
 	quit(1 if failures else 0)

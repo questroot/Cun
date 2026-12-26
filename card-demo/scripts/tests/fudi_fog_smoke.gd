@@ -40,9 +40,7 @@ func run() -> void:
 	check(fog.in_sight(Vector2(1390,940)) and not fog.in_sight(Vector2(1040,940)), "从另一面重新计算视野")
 	await camera()
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
-	current_scene.free()
-	current_scene = null
-	await frames()
+	await close_game()
 	quit(1 if failures else 0)
 
 func camera() -> void:

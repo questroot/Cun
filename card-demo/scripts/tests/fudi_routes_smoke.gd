@@ -138,4 +138,5 @@ func run() -> void:
 	await open_game()
 	check(not Maps.walkable("wetland", shallow) and not Maps.walkable("causeway", Routes.AMBUSH.causeway), "新一轮恢复高水位与断口")
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks,failures])
+	await close_game()
 	quit(1 if failures else 0)

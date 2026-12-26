@@ -1,7 +1,7 @@
 {
   "version": 2,
   "channels": 2,
-  "source": "Music: original solo openings, orchestral and hybrid rock scores rendered with GeneralUser GS 2.0.3 / TinySoundFont 0.3.7. Foley/ambience: unchanged original procedural v1.",
+  "source": "Music: original solo openings, orchestral and hybrid rock scores rendered with GeneralUser GS 2.0.3 / TinySoundFont 0.3.7. Foley/ambience: original procedural v1 and six action cues from tools/build_fudi_audio.py.",
   "assets": [
     {
       "id": "map_grove",
@@ -1581,6 +1581,66 @@
       "peak_db": -5.04,
       "rms_db": -25.61,
       "sha256": "92909868dc17b2a379ab890c7ddb6e04cfdf0ce9a57784cb871130bd75cbfcea",
+      "loop": false
+    },
+    {
+      "id": "evade_counter",
+      "title": "看破反击",
+      "path": "sfx/evade_counter.wav",
+      "seconds": 0.53,
+      "peak_db": -5.04,
+      "rms_db": -21.78,
+      "sha256": "155b258bb228f95df812312f1393a1dedc3f768098643aa045681c9f3d8b1623",
+      "loop": false
+    },
+    {
+      "id": "boss_phase",
+      "title": "首领转阶段",
+      "path": "sfx/boss_phase.wav",
+      "seconds": 0.88,
+      "peak_db": -5.04,
+      "rms_db": -19.31,
+      "sha256": "c6613c073f3e34fddfbe22365464a46191127b51a268c8147fc0c7d6f56bd3d2",
+      "loop": false
+    },
+    {
+      "id": "talisman_break",
+      "title": "替身符碎裂",
+      "path": "sfx/talisman_break.wav",
+      "seconds": 0.72,
+      "peak_db": -8.15,
+      "rms_db": -25.14,
+      "sha256": "6507d62928d0b620b5a9265546b4837405364bf0ecd5d7123b42da40a9c43605",
+      "loop": false
+    },
+    {
+      "id": "mechanism",
+      "title": "机关啮合",
+      "path": "sfx/mechanism.wav",
+      "seconds": 0.48,
+      "peak_db": -5.04,
+      "rms_db": -21.68,
+      "sha256": "c9bc6d0caebcc00f2d6dffea12c72a672e799f95750c90fb4b23f97d63a9c2e3",
+      "loop": false
+    },
+    {
+      "id": "pot_break",
+      "title": "陶罐碎裂",
+      "path": "sfx/pot_break.wav",
+      "seconds": 0.42,
+      "peak_db": -7.36,
+      "rms_db": -26.41,
+      "sha256": "59378244bd48a060e595496ae753e67940107252104141c4d357c67dfa4aacf2",
+      "loop": false
+    },
+    {
+      "id": "camp_deal",
+      "title": "篝火开匣与成交",
+      "path": "sfx/camp_deal.wav",
+      "seconds": 0.4,
+      "peak_db": -6.37,
+      "rms_db": -18.72,
+      "sha256": "1e586060b484e72699276ffdc4c449af466f226d5c1fb727857d14b3b44df1d3",
       "loop": false
     }
   ],

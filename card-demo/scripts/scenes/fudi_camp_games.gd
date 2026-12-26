@@ -169,7 +169,7 @@ func _finish(replay: Callable) -> void:
 		game.rewards.announce("篝火游局", "灵晶 +%d" % REWARD)
 		game.persistence.request_save()
 		message = "首次完成，获得 %d 灵晶" % REWARD
-	game.sound_requested.emit("discovery")
+	game.sound_requested.emit("camp_deal")
 	_text(Rect2(32, 566, 600, 44), message, 20, MINT, HORIZONTAL_ALIGNMENT_LEFT)
 	_button(Rect2(710, 565, 195, 50), "再来一局", replay, true)
 	_button(Rect2(923, 565, 200, 50), "换个玩法", open)
@@ -190,7 +190,7 @@ func _pick(index: int) -> void:
 	else:
 		opened.append(index)
 		left -= 1
-		game.sound_requested.emit("chest")
+		game.sound_requested.emit("camp_deal")
 		if left == 0:
 			var sum := 0
 			for i in boxes.size():
@@ -343,7 +343,7 @@ func _reveal() -> void:
 	revealed += 1
 	var done := revealed == 3
 	var over := done and round_no == ROUNDS
-	game.sound_requested.emit("chest")
+	if not over: game.sound_requested.emit("camp_deal")
 	for i in 5:
 		var lot := lots[i]
 		if revealed == 1: lot.net = -lot.cost

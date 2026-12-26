@@ -67,7 +67,7 @@ float relief(int kind, ivec2 at) {
 vec3 windblown(vec3 base, vec2 uv, vec2 p) {
 	vec2 local = clamp(uv * vec2(192, 128), vec2(0.25), vec2(191.75, 127.75));
 	vec3 mask = texture(foliage, (vec2(grid_origin) + local) / vec2(576, 384)).rgb;
-	if (mask.r > 0.06) {
+	if (wind > 0.0 && mask.r > 0.06) {
 		vec2 world = p * 2.5;
 		float phase = 2.5 * clock - dot(world, vec2(0.006, 0.002));
 		float ripple = 4.3 * clock - dot(world, vec2(0.012, -0.018));
@@ -93,7 +93,7 @@ vec3 windblown(vec3 base, vec2 uv, vec2 p) {
 		}
 		base = mix(base, leaves, cover);
 	}
-	if (rain == 0.0 && mask.g > 0.02 && season != 3) {
+	if (wind > 0.0 && rain == 0.0 && mask.g > 0.02 && season != 3) {
 		// One drifting grain per cell, on the same two-pixel grid as the grass.
 		vec2 span = vec2(38.0, 31.0);
 		vec2 cell = floor(p / span);

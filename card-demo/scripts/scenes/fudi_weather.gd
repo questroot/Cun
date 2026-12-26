@@ -208,9 +208,10 @@ func _snow_at(point: Vector2, cover: float) -> float:
 
 func walk(from: Vector2, to: Vector2) -> void:
 	var direction := from.direction_to(to)
+	var spacing := STRIDE * 2 if game.smooth_graphics else STRIDE
 	stride += from.distance_to(to)
-	while stride >= STRIDE:
-		stride -= STRIDE
+	while stride >= spacing:
+		stride -= spacing
 		var sole := to - direction * stride + direction.orthogonal() * (10 if boot else -10)
 		sole = sole.snapped(Vector2.ONE * 2.5)
 		if _snow_at(sole, snow_cover()) > 0.35:
@@ -233,12 +234,15 @@ func _refresh() -> void:
 	overlay.queue_redraw()
 	garden.queue_redraw()
 
+func visual_wind() -> float:
+	return 0.0 if game.smooth_graphics else MaterialArt.wind_strength(climates[game.region])
+
 func _draw_garden() -> void:
 	if not initialized:
 		return
 	var font := ThemeDB.fallback_font
 	var view: Rect2 = game.visible_world().grow(LABEL_RANGE)
-	var wind := MaterialArt.wind_strength(climates[game.region])
+	var wind := visual_wind()
 	for plot: Dictionary in plots[game.region]:
 		var point: Vector2 = plot.position
 		if not view.has_point(point): continue
@@ -276,4 +280,4 @@ func _draw_weather() -> void:
 	var boost: float = game.get_node("Chests").weather_boost()
 	if _snowing(elapsed):
 		weather = "snow"
-	PixelVFX.draw_weather(overlay, weather, overlay.size, elapsed, boost)
+	PixelVFX.draw_weather(overlay, weather, overlay.size, elapsed, boost, game.smooth_graphics)

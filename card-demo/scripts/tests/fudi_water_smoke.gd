@@ -5,7 +5,7 @@ const POOL := Vector2(1525, 2730)
 const CHANNEL := Vector2(2490, 1232)
 var weather
 var sample: TextureRect
-var backdrop := ColorRect.new()
+var backdrop: ColorRect
 
 # Draw only the actual terrain material. Lanterns, falling rain and actors
 # must not count as water movement or change a static bridge sample.
@@ -66,6 +66,7 @@ func run() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 500
 	game.add_child(layer)
+	backdrop = ColorRect.new()
 	backdrop.size = game.minimap.terrain.size
 	layer.add_child(backdrop)
 	sample = TextureRect.new()

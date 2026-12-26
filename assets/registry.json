@@ -3165,6 +3165,108 @@
       "status": "review",
       "notes": "Five transparent 512x512 layers packed in a 3x2 atlas. Godot sets separate joints for wings, crest and tail.",
       "sha256": "6eb05573de4fc66dd2664b0708122e78bff097147975d92a69ef20035f173b12"
+    },
+    {
+      "id": "asset_4134928fc381e298",
+      "name": "首领转阶段",
+      "path": "card-demo/assets/audio/sfx/boss_phase.wav",
+      "kind": "audio",
+      "tags": [
+        "fudi",
+        "procedural-audio",
+        "sfx"
+      ],
+      "source": "tools/build_fudi_audio.py --polish-sfx (seed 20261020, original procedural synthesis)",
+      "license": "unknown",
+      "author": "Codex procedural synthesis for Cun",
+      "status": "draft",
+      "notes": "boss_phase generated offline without external samples. Listening review pending. License not assigned.",
+      "sha256": "c6613c073f3e34fddfbe22365464a46191127b51a268c8147fc0c7d6f56bd3d2"
+    },
+    {
+      "id": "asset_7ca7de35f689c3a6",
+      "name": "篝火开匣与成交",
+      "path": "card-demo/assets/audio/sfx/camp_deal.wav",
+      "kind": "audio",
+      "tags": [
+        "fudi",
+        "procedural-audio",
+        "sfx"
+      ],
+      "source": "tools/build_fudi_audio.py --polish-sfx (seed 20261020, original procedural synthesis)",
+      "license": "unknown",
+      "author": "Codex procedural synthesis for Cun",
+      "status": "draft",
+      "notes": "camp_deal generated offline without external samples. Listening review pending. License not assigned.",
+      "sha256": "1e586060b484e72699276ffdc4c449af466f226d5c1fb727857d14b3b44df1d3"
+    },
+    {
+      "id": "asset_c993255ab5fdcddc",
+      "name": "看破反击",
+      "path": "card-demo/assets/audio/sfx/evade_counter.wav",
+      "kind": "audio",
+      "tags": [
+        "fudi",
+        "procedural-audio",
+        "sfx"
+      ],
+      "source": "tools/build_fudi_audio.py --polish-sfx (seed 20261020, original procedural synthesis)",
+      "license": "unknown",
+      "author": "Codex procedural synthesis for Cun",
+      "status": "draft",
+      "notes": "evade_counter generated offline without external samples. Listening review pending. License not assigned.",
+      "sha256": "155b258bb228f95df812312f1393a1dedc3f768098643aa045681c9f3d8b1623"
+    },
+    {
+      "id": "asset_5b985deb86e19edb",
+      "name": "机关啮合",
+      "path": "card-demo/assets/audio/sfx/mechanism.wav",
+      "kind": "audio",
+      "tags": [
+        "fudi",
+        "procedural-audio",
+        "sfx"
+      ],
+      "source": "tools/build_fudi_audio.py --polish-sfx (seed 20261020, original procedural synthesis)",
+      "license": "unknown",
+      "author": "Codex procedural synthesis for Cun",
+      "status": "draft",
+      "notes": "mechanism generated offline without external samples. Listening review pending. License not assigned.",
+      "sha256": "c9bc6d0caebcc00f2d6dffea12c72a672e799f95750c90fb4b23f97d63a9c2e3"
+    },
+    {
+      "id": "asset_12c2e0077c1f024e",
+      "name": "陶罐碎裂",
+      "path": "card-demo/assets/audio/sfx/pot_break.wav",
+      "kind": "audio",
+      "tags": [
+        "fudi",
+        "procedural-audio",
+        "sfx"
+      ],
+      "source": "tools/build_fudi_audio.py --polish-sfx (seed 20261020, original procedural synthesis)",
+      "license": "unknown",
+      "author": "Codex procedural synthesis for Cun",
+      "status": "draft",
+      "notes": "pot_break generated offline without external samples. Listening review pending. License not assigned.",
+      "sha256": "59378244bd48a060e595496ae753e67940107252104141c4d357c67dfa4aacf2"
+    },
+    {
+      "id": "asset_014122baad46d32c",
+      "name": "替身符碎裂",
+      "path": "card-demo/assets/audio/sfx/talisman_break.wav",
+      "kind": "audio",
+      "tags": [
+        "fudi",
+        "procedural-audio",
+        "sfx"
+      ],
+      "source": "tools/build_fudi_audio.py --polish-sfx (seed 20261020, original procedural synthesis)",
+      "license": "unknown",
+      "author": "Codex procedural synthesis for Cun",
+      "status": "draft",
+      "notes": "talisman_break generated offline without external samples. Listening review pending. License not assigned.",
+      "sha256": "6507d62928d0b620b5a9265546b4837405364bf0ecd5d7123b42da40a9c43605"
     }
   ]
 }

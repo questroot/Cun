@@ -21,7 +21,9 @@
 
 表内BPM均以四分音符计；6/8按复合拍组织乐句。每首地图曲64小节，约2分05秒至3分33秒，六个段落依次为序奏8、主题A16、展开与对答8、主题B16、再现8、尾声8。两个8小节主题分别写作，展开使用模进与回答，再现重配器；竖琴/低弦的伴奏节奏按地图设计。
 
-## 六只首领
+## 八位首领与六首战斗曲
+
+福地沿用 10 首地图曲与 6 首战斗曲。雨灯湿地的 H07 覆潮渊君以 0.89 倍速播放 H03《液压脉冲》，松烟炭林的 H08 蚀月狩主以 1.12 倍速播放 H02《跃枝追猎》。守箱版本沿用相同映射，半血转阶段不切曲。切回地图曲时恢复原速。
 
 | 首领与曲名 | 调式 / 节拍 / 速度 | 开场与独立音乐身份 |
 | --- | --- | --- |
@@ -37,8 +39,9 @@
 ## 游戏播放与操作
 
 - 音乐为44100 Hz立体声Vorbis OGG；环境与短音效仍为22050 Hz/16-bit WAV。尾声终止式短渐隐接回独奏，保留接缝平滑，不将收尾合奏尾音回绕叠入开场。
-- 两播放器1.2秒等功率交叉淡化。接近存活首领520像素且距其家点650像素内切战斗曲，脱战2.5秒滞后；死亡/旅行解除。异变宝箱首领按实际art身份选曲。快速连续旅行结束当前淡化后使用最新请求。
+- [播放脚本](../card-demo/scripts/scenes/fudi_audio.gd)在玩家距首领出生点 900 像素内、距存活首领 760 像素内时切战斗曲。已出战的守箱首领和受击闪烁中的首领只检查出生点距离。多个目标同时符合时选最近的一位。脱战后保留 2.5 秒，首领死亡或旅行时解除。两个播放器以 1.2 秒等功率交叉淡化，快速连续旅行时在当前淡化结束后使用最新请求。
 - 四种脚步、JKL、命中、受伤、采集、首领/陷阱预警、首领倒下、宝箱、调查、胜败、远雷及地域/天气底声保留。
+- 完美闪避首次触发看破时播放金石鸣音，地图首领半血转阶段播放低频震响，替身符自动消耗时播放碎裂声。汽阀、升降梯、转轮、水闸和镜阵共用机关啮合声。陶罐碎裂、篝火开匣和成交也有专属短音效。
 - “菜单 Esc → 声音”分别调整音乐/音效/环境，支持全部静音。设置仅当前场景有效。地图、对话、行囊、装备和声音面板暂停探索并压低音乐；结算淡出，继续探索恢复地图曲。离开福地释放全部播放器，不修改全局总线或灵伴存档。
 
 ## 来源、文件与复现
@@ -47,5 +50,5 @@
 - 原创谱面：[fudi_orchestra_scores.py](../tools/fudi_orchestra_scores.py)；渲染工具：[build_fudi_orchestra.py](../tools/build_fudi_orchestra.py)；16份可编辑MIDI：tools/audio/scores/。MIDI保留名义段落速度与完整分轨，成品额外有细微速度呼吸、演奏时差和音频后期。
 - 制作依赖：[requirements.txt](../tools/audio/requirements.txt)。TinySoundFont 0.3.7为MIT许可的离线渲染器。GeneralUser GS 2.0.3由S. Christian Collins及其贡献者制作，[官方来源与固定版本](../assets/audio/soundfont-provenance.json)、[许可原文](../assets/audio/GENERALUSER-LICENSE.txt)已保留；音源许可允许音乐创作及录音收益，同时原文也保留其早期部分样本来源的不确定性说明。未改写或扩大这些声明，仓库整体许可未另行确定。
 - 从[音源作者页面](https://www.schristiancollins.com/generaluser)取得对应版本后，运行：python tools/build_fudi_orchestra.py --soundfont <GeneralUser-GS.sf2路径> --publish。工具校验固定SHA256，先完成全部16首暂存和检查，再替换音乐与对应登记；不会联网或改22段音效。V1备份在本机.local/fudi-orchestra-v2/previous-score/，本次覆盖前的V2 OGG/MIDI/清单备份在.local/fudi-hybrid-v3/previous-score/。
-- 旧build_fudi_audio.py需要显式--legacy-v1才会恢复原短循环，避免无意覆盖新乐曲。
+- 在仓库根目录运行 `python tools/build_fudi_audio.py --polish-sfx` 仅重建 6 段新音效并更新清单。依赖 NumPy，固定随机种子，无需外部采样或网络。仅显式指定 `--legacy-v1` 才恢复旧版短循环。
 - 验证入口：powershell -NoProfile -ExecutionPolicy Bypass -File tests/audio.tests.ps1 -Render；另运行[谱面与成品核对](../tools/check_fudi_scores.py)：python tools/check_fudi_scores.py。直接检查实际前四小节仅独奏声部、16种不同GM音色、六Boss两两A/B主题的半音音程/时值片段（避免仅移调复制）、鼓组通道、完整OGG音量/接缝/哈希及22音效不变。游戏加载、切换、实际混音及OGG循环等证据见共享状态；机器检查不代替人工听感验收。

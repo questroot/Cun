@@ -1,5 +1,6 @@
 """Reproducible original synth score and Foley. Requires numpy; no samples/network.
 
+Rebuild the six action cues only: python tools/build_fudi_audio.py --polish-sfx
 Legacy v1 only: python tools/build_fudi_audio.py --legacy-v1
 Current orchestral music: tools/build_fudi_orchestra.py (preserves Foley).
 PCM stereo WAVs are directly editable/importable in Godot. All echo tails wrap
@@ -197,8 +198,67 @@ def sfx():
         save(kind, kind, buf, 'sfx', loop=False)
 
 
+def polish_sfx():
+    """Render the six new cues without touching existing audio files."""
+    def strike(at, pitch, decay, gain, pan, grit=0.0):
+        # A struck object's modes decay at different rates. Cut off at the buffer end.
+        t = np.arange(len(buf) - round(at * SR)) / SR
+        phase = TAU * pitch * t
+        ring = np.sin(phase) + .43*np.sin(2.61*phase)*np.exp(-t*21) + .18*np.sin(3.73*phase)*np.exp(-t*43)
+        noise = RNG.standard_normal(len(t)) * np.exp(-t*85)
+        add(buf, (ring + grit*noise) * np.exp(-t*decay) * np.minimum(t*1300, 1), at, gain, pan)
+
+    buf = np.zeros((round(.53*SR), 2), np.float32)
+    strike(0, 937, 13, .8, -.2, .3)
+    strike(.035, 1405, 8, .64, .22)
+    strike(.037, 1411, 11, .38, -.16)
+    save('evade_counter', '看破反击', buf, 'sfx', loop=False)
+
+    buf = np.zeros((round(.88*SR), 2), np.float32)
+    t = np.arange(len(buf))/SR
+    rumble = np.convolve(RNG.standard_normal(len(t)), np.ones(64)/8, mode='same')
+    add(buf, (np.sin(TAU*(51*t+3.5*(1-np.exp(-t*29)))) + .26*rumble) * np.exp(-t*5.5), 0, 1)
+    strike(.02, 148, 8, .42, -.15, .35)
+    strike(.14, 102, 6, .52, .18, .18)
+    save('boss_phase', '首领转阶段', buf, 'sfx', loop=False)
+
+    buf = np.zeros((round(.72*SR), 2), np.float32)
+    strike(.0, 442, 39, .64, 0, 1.3)
+    for i, freq in enumerate((2018, 1672, 2326, 1174)):
+        strike(.025 + .027*i, freq, 14 if i < 3 else 6, .48, (-1)**i*.45, .17)
+    save('talisman_break', '替身符碎裂', buf, 'sfx', loop=False)
+
+    buf = np.zeros((round(.48*SR), 2), np.float32)
+    for i, at in enumerate((0, .041, .09, .15, .23)):
+        strike(at, 325 - i*28, 45, .56, -.25 + .1*i, .56)
+    strike(.257, 125, 22, 1, 0, .23)
+    save('mechanism', '机关啮合', buf, 'sfx', loop=False)
+
+    buf = np.zeros((round(.42*SR), 2), np.float32)
+    strike(0, 377, 35, 1, 0, .72)
+    for i, at in enumerate((.017, .038, .05, .089, .101, .143, .197, .25)):
+        strike(at, RNG.uniform(851, 2580), 37, .68/(1+.29*i), RNG.uniform(-.62, .62), .51)
+    save('pot_break', '陶罐碎裂', buf, 'sfx', loop=False)
+
+    buf = np.zeros((round(.4*SR), 2), np.float32)
+    strike(0, 249, 38, .85, -.2, .24)
+    strike(.058, 385, 37, .56, .2, .24)
+    add(buf, tone(84, .3, 'bell'), .09, .44)
+    save('camp_deal', '篝火开匣与成交', buf, 'sfx', loop=False)
+
+    path = OUT/'manifest.json'
+    manifest = json.loads(path.read_text(encoding='utf8'))
+    cues = {r['id'] for r in RECORDS}
+    manifest['assets'] = [r for r in manifest['assets'] if r['id'] not in cues] + RECORDS
+    manifest['source'] = manifest['source'].split(' Foley/ambience:')[0] + ' Foley/ambience: original procedural v1 and six action cues from tools/build_fudi_audio.py.'
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2)+'\n', encoding='utf8')
+
+
 if __name__ == '__main__':
     import sys
+    if sys.argv[1:] == ['--polish-sfx']:
+        polish_sfx()
+        raise SystemExit
     if '--legacy-v1' not in sys.argv:
         raise SystemExit('This is the legacy short-loop synthesizer. Use tools/build_fudi_orchestra.py for the current score. --legacy-v1 explicitly restores the old audio set.')
     for spec in MAPS:

@@ -53,6 +53,7 @@ const DODGE_DISTANCE := 156.0
 const COUNTER_MANA := 15.0
 const COUNTER_WINDOW := 1.2
 const COUNTER_SCALE := 1.4
+enum Hint { STOVE = 1, EQUIPMENT = 2, ARTS = 4, EVADE = 8 }
 const DODGE_SAFE := 0.14
 const DODGE_COOLDOWN := 0.90
 const ATTACKS := {
@@ -83,6 +84,7 @@ var effects: Array[Dictionary] = []
 var slash_step := 0
 var slash_chain_left := 0.0
 var slash_queued := false
+var queued_slash_aim := Vector2.ZERO
 var dodge_age := DODGE_COOLDOWN
 var dodge_trail: Array[Dictionary] = []
 var dodge_success := false
@@ -102,6 +104,12 @@ var status: Label
 var bag: Label
 var skills: Label
 var hint: Label
+var hints_seen := 0
+var hint_age := 0.0
+var stove_wait := 0.0
+var evade_hint_left := 0.0
+var gear_hint := false
+var tip := UI.label("", 17, Color("#ffe7aa"))
 var outcome: PanelContainer
 var result: Label
 var finished := false
@@ -137,6 +145,10 @@ var menu: Control
 var menu_actions: VBoxContainer
 var menu_exit: Button
 var menu_info: Label
+var smooth_graphics := false
+var mouse_combat := false
+var graphics_button: Button
+var mouse_button: Button
 var npcs: Node
 var npc_exchange: Node
 var persistence: Node
@@ -234,6 +246,7 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	add_to_group("cun_play_visible")
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	DisplayServer.window_set_title("福地")
 	loot_rng.randomize()
 	for id: String in Maps.Art.opened: Maps.Art.opened[id] = false
@@ -284,6 +297,12 @@ func _ready() -> void:
 	equipment = Equipment.new()
 	equipment.name = "Equipment"
 	add_child(equipment)
+	equipment.entry_button.draw.connect(_draw_gear_hint)
+	equipment.modal.visibility_changed.connect(func() -> void:
+		if equipment.is_open():
+			gear_hint = false
+			equipment.entry_button.queue_redraw()
+			_finish_hint(Hint.EQUIPMENT))
 	buildings = Buildings.new()
 	buildings.name = "Buildings"
 	add_child(buildings)
@@ -317,6 +336,8 @@ func _ready() -> void:
 	martial_arts = MartialArts.new()
 	book.tabs.add_child(martial_arts)
 	martial_arts.setup(self)
+	martial_arts.visibility_changed.connect(func() -> void:
+		if martial_arts.is_visible_in_tree(): _finish_hint(Hint.ARTS))
 	var indoor_layer := CanvasLayer.new()
 	indoor_layer.layer = 120
 	add_child(indoor_layer)
@@ -391,6 +412,11 @@ func _free_point(id: String, rng: RandomNumberGenerator, occupied: Array) -> Vec
 	return Maps.MAPS[id].spawn * extent
 
 func _build_hud() -> void:
+	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.add_theme_stylebox_override("normal", UI.hud_panel(Color("#102129ef")))
+	tip.hide()
+	world_view.add_child(tip)
 	var header := PanelContainer.new()
 	header.position = Vector2(16, 12)
 	header.size = Vector2(1248, 64)
@@ -526,7 +552,7 @@ func _build_hud() -> void:
 	menu_shade.color = Color(0.01, 0.03, 0.04, 0.65)
 	menu.add_child(menu_shade)
 	var menu_panel := PanelContainer.new()
-	menu_panel.position = Vector2(850, 88)
+	menu_panel.position = Vector2(850, 45)
 	menu_panel.custom_minimum_size = Vector2(398, 460)
 	menu_panel.add_theme_stylebox_override("panel", UI.panel())
 	menu.add_child(menu_panel)
@@ -543,6 +569,12 @@ func _build_hud() -> void:
 	menu_layout.add_child(menu_actions)
 	menu_actions.add_child(UI.button("继续探索  Esc", close_menu))
 	menu_actions.add_child(UI.button("保存探索进度", func() -> void: persistence.save_now()))
+	graphics_button = UI.button("画面性能：标准", func() -> void: set_smooth_graphics(not smooth_graphics))
+	menu_actions.add_child(graphics_button)
+	mouse_button = UI.button("鼠标辅助出招：关", func() -> void:
+		mouse_combat = not mouse_combat
+		mouse_button.text = "鼠标辅助出招：开 · 左键斩击 / 右键闪避" if mouse_combat else "鼠标辅助出招：关")
+	menu_actions.add_child(mouse_button)
 	menu_actions.add_child(UI.button("重新开始一轮…", request_restart))
 	menu_layout.add_child(UI.label("WASD 移动 · 空格 闪避 · E 交互\nJ 连斩 · K 灵弹 · L 震荡\nV 学习武学 · U / I / O 施展新招\n1 / 2 快捷补给 · M 地图 · B 行囊 · C 装备", 15, Color("#9eb8b0")))
 	menu.hide()
@@ -618,6 +650,11 @@ func register_menu_action(button: Button) -> void:
 	button.size.x = 0
 	if menu_exit != null:
 		menu_actions.move_child(button, menu_exit.get_index())
+
+func set_smooth_graphics(enabled: bool) -> void:
+	smooth_graphics = enabled
+	graphics_button.text = "画面性能：流畅" if enabled else "画面性能：标准"
+	world_canvas.queue_redraw()
 
 func toggle_menu() -> void:
 	if menu.visible:
@@ -713,7 +750,7 @@ func restart() -> void:
 	GameManager.goto_scene("fudi")
 
 func leave_expedition(action: String = "menu") -> void:
-	if unsaved_confirm.visible or restart_confirm.visible:
+	if process_mode == Node.PROCESS_MODE_DISABLED or unsaved_confirm.visible or restart_confirm.visible:
 		return
 	if persistence == null or persistence.blocked or persistence.save_now():
 		finish_leaving(action)
@@ -730,7 +767,15 @@ func leave_expedition(action: String = "menu") -> void:
 
 func finish_leaving(action: String) -> void:
 	if action == "quit":
-		get_tree().quit()
+		get_node("Audio").queue_free()
+		process_mode = Node.PROCESS_MODE_DISABLED
+		var tree := get_tree()
+		await tree.process_frame
+		# The mixer runs on wall time. A long travel frame can consume a game timer immediately.
+		var until := Time.get_ticks_msec() + 200
+		while Time.get_ticks_msec() < until:
+			await tree.process_frame
+		tree.quit()
 	else:
 		GameManager.goto_scene("menu")
 
@@ -754,6 +799,16 @@ func recover_from_defeat() -> void:
 	enter_region(region)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if mouse_combat and event is InputEventMouseButton and event.pressed:
+		if finished or _paused() or not world_view.get_global_rect().has_point(event.position): return
+		match event.button_index:
+			MOUSE_BUTTON_LEFT:
+				var aim: Vector2 = event.position - world_to_screen(player_foot)
+				_request_attack("j", aim.normalized())
+			MOUSE_BUTTON_RIGHT: _dodge()
+			_: return
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 		if menu.visible:
@@ -800,15 +855,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		if ATTACK_KEYS.has(key):
 			var kind: String = ATTACK_KEYS[key]
 			if cooldowns.has(kind):
-				if kind == "j" and not _paused() and not _casting():
-					var delay := maxf(cooldowns.j, Hero.DODGE_DURATION - dodge_age)
-					if delay > 0.0 and delay <= SLASH_BUFFER:
-						slash_queued = true
-				attack(kind)
+				_request_attack(kind)
 			elif not _paused():
 				book.select_page(martial_arts.get_index())
 				open_journal()
 			get_viewport().set_input_as_handled()
+
+func _request_attack(kind: String, aim := Vector2.ZERO) -> void:
+	if kind == "j" and not _paused() and not _casting():
+		if aim != Vector2.ZERO and dodge_age >= Hero.DODGE_DURATION:
+			facing = aim
+		var delay := maxf(cooldowns.j, Hero.DODGE_DURATION - dodge_age)
+		if delay > 0.0 and delay <= SLASH_BUFFER:
+			slash_queued = true
+			queued_slash_aim = aim
+	attack(kind)
 
 func _clear_combo() -> void:
 	counter_left = 0.0
@@ -826,6 +887,7 @@ func _movement_direction() -> Vector2:
 
 func _dodge() -> void:
 	if dodge_age < DODGE_COOLDOWN or _casting(): return
+	_finish_hint(Hint.EVADE)
 	var direction := _movement_direction()
 	if direction != Vector2.ZERO: facing = direction
 	slash_queued = false
@@ -1004,7 +1066,7 @@ func take_enemy_hit(amount: int, ailment: String = "", direction: Vector2 = Vect
 			dodge_success = true
 			mana = minf(MAX_MANA, mana + COUNTER_MANA)
 			counter_left = COUNTER_WINDOW
-			sound_requested.emit("cast")
+			sound_requested.emit("evade_counter")
 		return 0
 	var damage := incoming_damage(amount)
 	hurt_timer = 1.0
@@ -1023,6 +1085,7 @@ func take_enemy_hit(amount: int, ailment: String = "", direction: Vector2 = Vect
 	return damage
 
 func lose_health(damage: int) -> void:
+	_finish_hint(Hint.EVADE)
 	enemy_feedback.damage_number(player_foot, 105, mini(health, damage), EnemyFeedback.NumberStyle.HURT)
 	health = maxi(0, health - damage)
 	if health > 0 or inventory.get("spirit_talisman", 0) == 0: return
@@ -1032,7 +1095,7 @@ func lose_health(damage: int) -> void:
 	mailbox.burn_left = 0.0
 	player_ailments.clear()
 	equipment.effects.pulse(player_foot, "替身符护身 · 生命 45", Color("#ffe09b"), "status-shield")
-	sound_requested.emit("cast")
+	sound_requested.emit("talisman_break")
 	persistence.request_save()
 	_refresh_ui()
 
@@ -1122,6 +1185,7 @@ func _collect_nearby() -> void:
 		if player_foot.distance_to(pickups[i].position) <= 32:
 			var item: String = pickups[i].item
 			inventory[item] += 1
+			if not hints_seen & Hint.EQUIPMENT and Loot.ITEMS.has(item): gear_hint = true
 			if Loot.ITEMS.has(item) and (pickups[i].get("boss_drop", false) or item.contains("@mutated") or item.begins_with("w")):
 				if rare.is_empty():
 					rewards.launch_star(pickups[i].position, player_foot)
@@ -1132,8 +1196,44 @@ func _collect_nearby() -> void:
 	if not rare.is_empty():
 		rewards.announce("珍品入袋", rare[0] if rare.size() == 1 else "%s等 %d 件" % [rare[0], rare.size()])
 
+func _finish_hint(flag: int) -> void:
+	if hints_seen & flag: return
+	hints_seen |= flag
+	if flag == Hint.EVADE: evade_hint_left = 5.0
+	tip.hide()
+	persistence.request_save()
+
+func _draw_gear_hint() -> void:
+	if not gear_hint: return
+	var button := equipment.entry_button
+	var gold := Color("#ffdb82")
+	gold.a = 0.65 + 0.35 * sin(hint_age * 3.0)
+	button.draw_rect(Rect2(Vector2.ZERO, button.size).grow(2), gold, false, 3)
+
+func _tick_hints(delta: float) -> void:
+	hint_age += delta
+	if region == "grove" and not hints_seen & Hint.STOVE: stove_wait += delta
+	if gear_hint: equipment.entry_button.queue_redraw()
+	evade_hint_left = maxf(0.0, evade_hint_left - delta)
+	var center := Vector2(ARENA.size.x / 2, ARENA.size.y - 34)
+	if evade_hint_left > 0:
+		tip.text = "空格闪身避击可触发看破反击，回复法力并强化斩击"
+	elif not hints_seen & Hint.STOVE and region == "grove" and stove_wait >= 20:
+		tip.text = "旧灶台按 E，选「接取主线」"
+		var stove := world_to_screen(Maps.site_position("grove", 0)) - ARENA.position
+		center = (stove - Vector2(0, 110)).clamp(Vector2(144, 32), ARENA.size - Vector2(144, 32))
+	elif not hints_seen & Hint.ARTS and hint_age < 7 and MartialArts.points(_visited_total(), cooldowns.size()) > 0:
+		tip.text = "已有武学点，按 V 学习新招"
+	else:
+		tip.hide()
+		return
+	tip.reset_size()
+	tip.position = (center - tip.size * 0.5).round()
+	tip.show()
+
 func _process(delta: float) -> void:
 	if _paused():
+		tip.hide()
 		slash_queued = false
 		model.update_movement(Vector2.ZERO, 0)
 		return
@@ -1223,9 +1323,11 @@ func _process(delta: float) -> void:
 	if health <= 0:
 		_end_round(false)
 	if slash_queued and cooldowns.j == 0 and dodge_age >= Hero.DODGE_DURATION:
+		if queued_slash_aim != Vector2.ZERO: facing = queued_slash_aim
 		attack("j")
 	_refresh_ui()
 	_update_camera(delta)
+	if not finished: _tick_hints(delta)
 	rewards.tick(model, world_to_screen(player_foot) - ARENA.position, visual_delta)
 	world_canvas.queue_redraw()
 
@@ -1265,6 +1367,7 @@ func _tick_projectiles(delta: float) -> void:
 	_remove_dead()
 
 func _end_round(won: bool, restoring: bool = false) -> void:
+	tip.hide()
 	_clear_combo()
 	model.reset_strike()
 	sound_requested.emit("victory" if won else "defeat")
@@ -1555,6 +1658,7 @@ func interact() -> void:
 					elif index == 2:
 						dialogue_text.text += "\n未寄出的邮局 · 邮箱上的火焰熄灭了。"
 			if region == "grove" and index == 0 and story != null:
+				_finish_hint(Hint.STOVE)
 				story.present()
 			main_quest.present(index)
 	if persistence != null: persistence.request_save()

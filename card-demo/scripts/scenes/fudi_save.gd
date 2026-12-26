@@ -131,6 +131,7 @@ func capture() -> Dictionary:
 	var fx = game.equipment.effects
 	return {"region": game.region, "health": game.health, "mana": game.mana, "facing": game.facing, "finished": game.finished, "cleared": game.round_cleared,
 		"main_step": game.main_quest.step,
+		"hints_seen": game.hints_seen,
 		"camp_rewarded": game.camp_games.rewarded,
 		"hard_mode": game.hard_mode, "stats": {"injuries": game.injuries, "consumed_gear": game.consumed_gear},
 		"craft_bonus_counter": game.supplies.craft_bonus_counter,
@@ -212,6 +213,7 @@ func valid(data: Variant) -> bool:
 	if not data.get("camp_rewarded", false) is bool: return false
 	var tracked: Variant = data.get("tracked_task", "") # Pre-journal v1 saves have no tracked task.
 	if not integer(data.get("main_step"), -1, 31): return false
+	if not integer(data.get("hints_seen", 0), 0, 15): return false
 	if not data.get("hard_mode", false) is bool or not integer(data.get("craft_bonus_counter", 0), 0, 1): return false
 	if data.has("stats"):
 		if not data.stats is Dictionary or not integer(data.stats.get("injuries")) or not integer(data.stats.get("consumed_gear", 0)): return false
@@ -469,6 +471,13 @@ func apply(data: Dictionary) -> void:
 	game.npc_exchange.stock = data.stock.duplicate(true)
 	game.story.state = data.quest.duplicate(true)
 	game.main_quest.step = int(data.main_step)
+	game.hints_seen = data.get("hints_seen", 0)
+	if not data.has("hints_seen"):
+		if game.main_quest.step >= 0 or game.states.grove.visited[0]: game.hints_seen |= game.Hint.STOVE
+		if not game.equipment.equipped.is_empty(): game.hints_seen |= game.Hint.EQUIPMENT
+		if game.cooldowns.size() > 3: game.hints_seen |= game.Hint.ARTS
+		if game.health < 100 or game.injuries > 0: game.hints_seen |= game.Hint.EVADE
+	game.gear_hint = not game.hints_seen & game.Hint.EQUIPMENT and Loot.ITEMS.keys().any(func(item): return game.inventory[item] > 0)
 	game.routes.state = data.routes.duplicate()
 	game.routes.restore()
 	game.interiors.state = data.interiors.duplicate()

@@ -13,11 +13,14 @@ func run() -> void:
 		quit(2)
 		return
 	await frames()
+	root.content_scale_size = Vector2i(1280, 720)
 	var spirit_path: String = root.get_node("DataManager").SAVE_PATH
 	root.get_node("DataManager").write_save()
 	var before := FileAccess.get_file_as_string(spirit_path)
 	await open_game()
 	if "--verify-relaunch" in OS.get_cmdline_user_args():
+		check(game.hints_seen == 15 and not game.gear_hint, "四条引导完成记录跨进程保留")
+		check(not game.mouse_combat and not game.smooth_graphics, "新会话默认标准画面和键盘出招")
 		check(game.book.tracked == "stove" and game.inventory.field_bandage == 1, "新进程恢复追踪任务和使用后剩余的补给")
 		check(game.states.grove.enemies[0].behavior == "charger" and game.states.grove.enemies[0].guard_phase == "idle" and game.guards.shots.is_empty(), "保存守卫角色，读档取消旧攻击与飞弹")
 		check(game.states.grove.rested, "修补后再次使用的休息次数被保存")
@@ -31,6 +34,7 @@ func run() -> void:
 		game.supplies.tick(15.0)
 		check(game.supplies.buffs.is_empty() and game.supplies.multiplier("cooldown") == 1.0 and game.supplies.mana_bonus(1.0) == 0, "秘药到期恢复原数值")
 	else:
+		await check_controls()
 		await check_guards()
 		await check_enemy_feedback()
 		await check_player_ailments()
@@ -40,10 +44,105 @@ func run() -> void:
 		await check_legacy_save()
 	check(FileAccess.get_file_as_string(spirit_path) == before, "改进系统不修改灵伴存档")
 	print("FUDI_REFINEMENTS_RESULT: %d checks, %d failures" % [checks, failures])
-	current_scene.free()
-	current_scene = null
-	await frames()
+	await close_game()
 	quit(1 if failures else 0)
+
+func mouse_at(point: Vector2, button: MouseButton) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = point
+		event.button_index = button
+		event.pressed = down
+		root.push_input(event, true)
+		await frames(2)
+
+func check_controls() -> void:
+	var point: Vector2 = game.world_to_screen(game.player_foot) + Vector2(150, -80)
+	check(game.ARENA.has_point(point), "点击位置在地图内")
+	await mouse_at(point, MOUSE_BUTTON_LEFT)
+	await mouse_at(point, MOUSE_BUTTON_RIGHT)
+	check(game.effects.is_empty() and game.dodge_age == game.DODGE_COOLDOWN, "默认鼠标不出招或闪避")
+	await tap(KEY_ESCAPE)
+	await click(game.graphics_button)
+	await click(game.mouse_button)
+	check(game.mouse_combat and game.smooth_graphics and game.menu.visible, "菜单可独立开启鼠标辅助和流畅档")
+	await capture("control-menu")
+	check(Rect2(Vector2.ZERO, Vector2(1280, 720)).encloses(game.menu_actions.get_parent().get_parent().get_global_rect()), "新增开关后探索菜单仍完整入屏")
+	await mouse_at(point, MOUSE_BUTTON_LEFT)
+	await mouse_at(point, MOUSE_BUTTON_RIGHT)
+	check(game.effects.is_empty() and game.dodge_age == game.DODGE_COOLDOWN, "暂停时左右键不穿透菜单")
+	await click(game.graphics_button)
+	await tap(KEY_ESCAPE)
+	await click(game.equipment.entry_button)
+	check(game.equipment.is_open() and game.effects.is_empty(), "点击装备按钮只打开装备面板")
+	await tap(KEY_ESCAPE)
+	await mouse_at(point, MOUSE_BUTTON_LEFT)
+	check(game.facing.is_equal_approx(Vector2(150, -80).normalized()) and game.cooldowns.j > 0 and game.slash_step == 0, "鼠标左键朝点击点起手斩击")
+	game.cooldowns.j = 0.08
+	var right := InputEventKey.new()
+	right.physical_keycode = KEY_D
+	right.pressed = true
+	Input.parse_input_event(right)
+	Input.flush_buffered_events()
+	await mouse_at(game.world_to_screen(game.player_foot) + Vector2.LEFT * 140, MOUSE_BUTTON_LEFT)
+	check(game.slash_queued, "鼠标连击沿用斩击预输入")
+	var start: Vector2 = game.player_foot
+	game._process(0.1)
+	check(game.slash_step == 1 and not game.slash_queued, "预输入打出第二段")
+	check(game.player_foot.x > start.x and game.effects.back().facing == Vector2.LEFT, "向右移动时，预输入仍朝左侧点击点出刀")
+	await mouse_at(point, MOUSE_BUTTON_RIGHT)
+	check(game.dodge_age == 0 and game.facing == Vector2.RIGHT, "右键按移动方向闪避")
+	game.dodge_age = game.Hero.DODGE_DURATION - 0.06
+	game.cooldowns.j = 0.05
+	await mouse_at(game.world_to_screen(game.player_foot) + Vector2.UP * 100, MOUSE_BUTTON_LEFT)
+	check(game.facing == Vector2.RIGHT and game.slash_queued, "闪避末段预输入不改变位移方向")
+	game._process(0.08)
+	check(game.effects.back().facing == Vector2.UP, "闪避结束后按鼠标预输入的方向斩击")
+	right.pressed = false
+	Input.parse_input_event(right)
+	Input.flush_buffered_events()
+	game._tick_hints(0.1)
+	check(game.tip.visible and game.tip.text.contains("看破反击"), "首次闪避提示反击")
+	game._tick_hints(5.1)
+	game._clear_combo()
+	game._dodge()
+	check(game.evade_hint_left == 0, "再次闪避不重复提示")
+	await open_game()
+	check(game.hints_seen == game.Hint.EQUIPMENT | game.Hint.EVADE, "开启装备面板和首次闪避会记入存档")
+	game._tick_hints(0.1)
+	check(game.tip.visible and game.tip.text.contains("按 V"), "首个武学点提示")
+	await tap(KEY_V)
+	await tap(KEY_ESCAPE)
+	game._tick_hints(0.1)
+	check(not game.tip.visible and game.hints_seen & game.Hint.ARTS != 0, "看过武学后不再提示")
+	game.enter_region("post")
+	game._tick_hints(21.0)
+	game.enter_region("grove")
+	game._tick_hints(19.7)
+	check(not game.tip.visible, "外区时间不计入灶街二十秒提示")
+	game._tick_hints(0.2)
+	check(game.tip.visible and game.tip.text.contains("旧灶台"), "灶台未交互满二十秒时指引方向")
+	await capture("stove-hint")
+	game.player_foot = Maps.site_position("grove", 0)
+	await tap(KEY_E)
+	await tap(KEY_ESCAPE)
+	check(not game.tip.visible and game.hints_seen == 15, "与旧灶台交互后完成全部引导")
+	await frames()
+	var complete: Dictionary = game.persistence.capture()
+	var first := complete.duplicate(true)
+	first.hints_seen = 0
+	game.persistence.apply(first)
+	game.states.grove.pickups.append({"item": "s1-boots", "position": game.player_foot})
+	game._collect_nearby()
+	game._tick_hints(0.1)
+	check(game.gear_hint, "首次拾取装备后提示装备按钮")
+	await capture("gear-hint")
+	await tap(KEY_C)
+	check(not game.gear_hint and game.hints_seen == game.Hint.EQUIPMENT, "打开装备面板后停止脉冲")
+	await tap(KEY_ESCAPE)
+	game.persistence.apply(complete)
+	game.persistence.save_now()
+	await open_game()
 
 func corridor() -> Vector2:
 	for y in range(200, 2100, 20):
@@ -568,7 +667,13 @@ func check_legacy_save() -> void:
 	legacy.erase("hard_mode")
 	legacy.erase("stats")
 	legacy.erase("craft_bonus_counter")
+	legacy.erase("hints_seen")
+	for value: Variant in [-1, 16, 1.5, "1"]:
+		var invalid_hint := snapshot.duplicate(true)
+		invalid_hint.hints_seen = value
+		check(not game.persistence.valid(invalid_hint), "拒绝非法引导位 " + str(value))
 	for boss: Dictionary in legacy.bosses.values(): boss.erase("enraged")
+	legacy.bosses.H02.max_hp = 220
 	legacy.bosses.H02.hp = 110
 	check(game.persistence.valid(legacy), "旧 v5 缺少药效、试炼、成绩和制作计数字段仍可读取")
 	for invalid: Dictionary in [{"unknown": {"left": 1}}, {"moss_powder": {"left": 22, "points": 25}}, {"focus_incense": {"left": 46}}]:
@@ -596,9 +701,10 @@ func check_legacy_save() -> void:
 	file.close()
 	await open_game()
 	check(game.supplies.buffs.is_empty(), "旧档不凭空获得药效")
+	check(game.hints_seen & game.Hint.STOVE != 0 and game.hints_seen & game.Hint.EVADE != 0, "旧档缺引导字段时跳过已调查灶台和受击提示")
 	check(not game.hard_mode and game.injuries == 0 and game.supplies.craft_bonus_counter == 0, "旧档默认普通局且计数为零")
 	var old_boss: Dictionary = game.get_node("Bosses").bosses.H02
-	check(old_boss.enraged and old_boss.phase_left == 0, "旧档半血首领自动进入二阶段，不重复播放转场")
+	check(old_boss.hp == 110 and old_boss.max_hp == 220 and old_boss.enraged and old_boss.phase_left == 0, "旧档半血首领自动进入二阶段，不重复播放转场")
 	check(game.book.tracked == "" and game.states.grove.enemies[0].guard_phase == "idle" and game.mana == 100, "真实v1旧档补上守卫角色和法力，缺省不追踪任务")
 	check(Save.parse_text(FileAccess.get_file_as_string(Save.PATH)).version == Save.VERSION, "真实v1文件加载后升级到当前版本")
 	game.persistence.apply(snapshot)

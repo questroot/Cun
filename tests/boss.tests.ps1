@@ -21,6 +21,7 @@ foreach ($file in (Get-ChildItem -LiteralPath $source -Recurse -File)) {
 }
 $configPath = Join-Path $testRoot 'project.godot'
 $config = [IO.File]::ReadAllText($configPath).Replace('[application]', "[application]`nconfig/use_custom_user_dir=true`nconfig/custom_user_dir_name=`"Cun-Boss-$testId`"")
+$config += "`n[threading]`nworker_pool/max_threads=1`n"
 [IO.File]::WriteAllText($configPath, $config, (New-Object Text.UTF8Encoding($false)))
 function Invoke-BossCheck([string]$Name, [string[]]$EngineArgs) {
     $process = New-Object Diagnostics.Process
@@ -40,11 +41,11 @@ function Invoke-BossCheck([string]$Name, [string[]]$EngineArgs) {
     } finally { $process.Dispose() }
     $log = Join-Path $testRoot ($Name + '.log')
     [IO.File]::WriteAllText($log, $output, [Text.Encoding]::UTF8)
-    if ($code -ne 0 -or $output -match '(?m)(SCRIPT ERROR:|ERROR:|Parse Error|^FAIL:)') { throw "$Name failed (exit $code). See $log" }
+    if ($code -ne 0 -or $output -match '(?m)(SCRIPT ERROR:|ERROR:|Parse Error|^FAIL:|Leaked instance:|ObjectDB instances?.*leaked|resources? still in use|RID.*leaked)') { throw "$Name failed (exit $code). See $log" }
     $output -split '\r?\n' | Where-Object { $_ -match 'BOSS_RESULT:|BOSS_CAPTURE:' } | Write-Output
 }
 Invoke-BossCheck 'import' @('--headless', '--path', $testRoot, '--editor', '--import', '--quit')
-$checkArgs = @('--path', $testRoot, '--script', 'res://scripts/tests/boss_smoke.gd')
+$checkArgs = @('--path', $testRoot, '--verbose', '--script', 'res://scripts/tests/boss_smoke.gd')
 if (-not $Render) { $checkArgs = @('--headless') + $checkArgs }
 Invoke-BossCheck 'boss' $checkArgs
 Write-Output "Evidence: $testRoot"

@@ -254,7 +254,7 @@ func collect_defeated() -> void:
 				if id == game.region:
 					game.rewards.announce("击败守箱首领", Bosses.DEFINITIONS[boss.id].name)
 				if rng.randf() < Rules.BOSS_DROP_CHANCE:
-					var choices := Loot.pool(Loot.REGIONS[id])
+					var choices := Loot.chest_boss_pool(id)
 					var item: String = choices[rng.randi_range(0, choices.size() - 1)] + "@mutated"
 					game._spawn_equipment(id, item, boss.position, "chest_boss_drop")
 					if id == game.region:

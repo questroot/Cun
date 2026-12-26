@@ -8,6 +8,7 @@ uniform float clock;
 uniform float daylight;
 uniform vec2 hero;
 uniform bool water;
+uniform bool relief = true;
 uniform sampler2D shore : filter_linear, repeat_disable;
 uniform vec2 extent;
 uniform int count;
@@ -27,12 +28,15 @@ void fragment() {
 	vec2 p = view.xy + UV * view.zw;
 	vec3 base = texture(scenery, SCREEN_UV).rgb;
 	// Read neighbouring texels for relief without filtering the visible artwork.
-	vec2 texel = 2.5 * SCREEN_PIXEL_SIZE / (fwidth(UV) * view.zw);
-	vec2 dx = vec2(texel.x, 0.0);
-	vec2 dy = vec2(0.0, texel.y);
-	vec2 slope = vec2(height_at(SCREEN_UV - dx) - height_at(SCREEN_UV + dx),
-		height_at(SCREEN_UV - dy) - height_at(SCREEN_UV + dy));
-	vec3 normal = normalize(vec3(slope * 1.4, 1.0));
+	vec3 normal = vec3(0.0, 0.0, 1.0);
+	if (relief) {
+		vec2 texel = 2.5 * SCREEN_PIXEL_SIZE / (fwidth(UV) * view.zw);
+		vec2 dx = vec2(texel.x, 0.0);
+		vec2 dy = vec2(0.0, texel.y);
+		vec2 slope = vec2(height_at(SCREEN_UV - dx) - height_at(SCREEN_UV + dx),
+			height_at(SCREEN_UV - dy) - height_at(SCREEN_UV + dy));
+		normal = normalize(vec3(slope * 1.4, 1.0));
+	}
 
 	float haze = sin(p.x * 0.006 + p.y * 0.009 + clock * 0.16)
 		+ sin(p.y * 0.021 - p.x * 0.002 + clock * 0.26);

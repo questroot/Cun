@@ -47,7 +47,7 @@ func smash(game, pot: Dictionary, direction: Vector2) -> void:
 	game.states[game.region].broken_pots |= pot.pot_bit
 	breaks.append({"foot": foot, "direction": direction, "age": 0.0})
 	game.enemy_feedback.strike(foot - CENTER, direction, 2.4)
-	game.sound_requested.emit("hit")
+	game.sound_requested.emit("pot_break")
 	game.persistence.request_save()
 
 func tick(delta: float) -> void:

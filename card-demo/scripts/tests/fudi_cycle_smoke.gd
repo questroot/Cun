@@ -66,7 +66,5 @@ func run() -> void:
 	weather.tick(300.0)
 	check(game.MaterialArt.season(weather.elapsed) == 0 and weather.hour() == 7.0, "次年春日")
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
-	current_scene.free()
-	current_scene = null
-	await frames()
+	await close_game()
 	quit(1 if failures else 0)

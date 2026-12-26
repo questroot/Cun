@@ -46,12 +46,12 @@ function Invoke-ProgressCheck([string]$Name, [string[]]$EngineArgs) {
     } finally { $process.Dispose() }
     $log = Join-Path $testRoot ($Name + '.log')
     [IO.File]::WriteAllText($log, $output, [Text.Encoding]::UTF8)
-    if ($code -ne 0 -or $output -match '(?m)(SCRIPT ERROR:|ERROR:|Parse Error|^FAIL:)') { throw "$Name failed (exit $code). See $log" }
+    if ($code -ne 0 -or $output -match '(?m)(SCRIPT ERROR:|ERROR:|Parse Error|^FAIL:|Leaked instance:|ObjectDB instances?.*leaked|resources? still in use|RID.*leaked)') { throw "$Name failed (exit $code). See $log" }
     if ($Name -ne 'import' -and $output -notmatch 'FUDI_PROGRESS_RESULT: \d+ checks, 0 failures') { throw "$Name exited without a complete successful report. See $log" }
     $output -split '\r?\n' | Where-Object { $_ -match 'FUDI_PROGRESS_(RESULT:|CAPTURE:|ENCOUNTER_REGION:)' } | Write-Output
 }
 Invoke-ProgressCheck 'import' @('--headless', '--path', $testRoot, '--editor', '--import', '--quit')
-$checkArgs = @('--path', $testRoot, '--script', 'res://scripts/tests/fudi_progress_smoke.gd')
+$checkArgs = @('--path', $testRoot, '--verbose', '--script', 'res://scripts/tests/fudi_progress_smoke.gd')
 if (-not $Render) { $checkArgs = @('--headless') + $checkArgs }
 Invoke-ProgressCheck 'progress' $checkArgs
 Invoke-ProgressCheck 'relaunch' ($checkArgs + @('--', '--verify-relaunch'))
@@ -59,6 +59,8 @@ $closeConfig = $config.Replace(('Cun-Fudi-Progress-' + $testId), ('Cun-Fudi-Prog
 [IO.File]::WriteAllText($configPath, $closeConfig, (New-Object Text.UTF8Encoding($false)))
 Invoke-ProgressCheck 'window-close' ($checkArgs + @('--', '--save-on-close'))
 Invoke-ProgressCheck 'continue-after-close' ($checkArgs + @('--', '--verify-close'))
+Invoke-ProgressCheck 'discard-to-menu' ($checkArgs + @('--', '--discard-to-menu'))
+Invoke-ProgressCheck 'discard-on-close' ($checkArgs + @('--', '--discard-on-close'))
 Invoke-ProgressCheck 'defeat-on-close' ($checkArgs + @('--', '--defeat-on-close'))
 Invoke-ProgressCheck 'continue-after-defeat' ($checkArgs + @('--', '--verify-defeat'))
 foreach ($suite in @('main_quest', 'martial_arts', 'routes', 'field_events', 'interiors', 'water', 'pots', 'rewards', 'fire', 'lightning', 'wind', 'weapon', 'whirl',

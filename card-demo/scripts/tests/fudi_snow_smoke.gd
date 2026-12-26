@@ -77,9 +77,7 @@ func run() -> void:
 		game.enter_region(id)
 		check(weather._snow_at(game.Routes.AMBUSH[id], 1.0) == 0.0, "开通的桥面及浅滩不留雪印 " + id)
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
-	current_scene.free()
-	current_scene = null
-	await frames()
+	await close_game()
 	quit(1 if failures else 0)
 
 func check_pixels(foot: Vector2) -> void:
