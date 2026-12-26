@@ -4,6 +4,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageOps
 
 from finish import finish
+from layers import save_layers
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "card-demo/assets"
@@ -35,22 +36,19 @@ class Rig:
         px, py = self.pivots[name]
         layer = layer.rotate(angle, center=(px + self.origin[0], py + self.origin[1]),
                              translate=(round(x), round(y)), resample=Image.Resampling.NEAREST)
-        self.frame.alpha_composite(layer)
+        self.layers[name] = layer
+
+    def pen(self, name):
+        self.layers[name] = Image.new("RGBA", SIZE)
+        return ImageDraw.Draw(self.layers[name])
 
     def build(self, animate, flip=False):
-        atlas = Image.new("RGBA", (SIZE[0]*8, SIZE[1]*10))
-        frame = 0
+        frames = []
         for action, count in [("idle", 6), ("walk", 8), ("hit", 2)] + [(s, 12) for s in range(5)]:
             for i in range(count):
-                self.frame = Image.new("RGBA", SIZE)
+                self.layers = {}
                 animate(self, action, i)
                 if flip:
-                    self.frame = ImageOps.mirror(self.frame)
-                left, top, right, bottom = self.frame.getbbox()
-                if left == 0 or top == 0 or right == SIZE[0] or bottom == SIZE[1]:
-                    print(self.name, action, i, "edge", self.frame.getbbox())
-                atlas.paste(self.frame, (frame % 8 * SIZE[0], frame // 8 * SIZE[1]))
-                frame += 1
-        out = ASSETS / "fudi/boss-motion"
-        out.mkdir(exist_ok=True)
-        atlas.save(out / f"{self.name}.png")
+                    self.layers = {name: ImageOps.mirror(layer) for name, layer in self.layers.items()}
+                frames.append(self.layers)
+        save_layers(self.name, frames)

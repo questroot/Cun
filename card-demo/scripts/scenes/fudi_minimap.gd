@@ -12,6 +12,7 @@ var game
 var terrain := TextureRect.new()
 var map_scale: Vector2
 var markers := PackedVector2Array()
+var survey := Node2D.new()
 var player := Node2D.new()
 
 func _ready() -> void:
@@ -35,6 +36,8 @@ func _ready() -> void:
 	veil.mouse_filter = MOUSE_FILTER_IGNORE
 	veil.material = game.fog.material
 	add_child(veil)
+	survey.draw.connect(_draw_survey)
+	add_child(survey)
 	player.draw.connect(_draw_player)
 	add_child(player)
 	draw.connect(_draw_chart)
@@ -68,6 +71,7 @@ func mark(point: Vector2, icon: Icon) -> void:
 	draw_texture_rect_region(MARKERS, target, Rect2(15 * icon, 0, 15, 15))
 
 func _draw_chart() -> void:
+	survey.queue_redraw()
 	var id: String = game.region
 	var data: Dictionary = Maps.MAPS[id]
 	var state: Dictionary = game.states[id]
@@ -105,6 +109,24 @@ func _draw_chart() -> void:
 		draw_polyline(diamond, Color("#092f35"), 2)
 		draw_circle(p, 1.6, Color("#092f35"))
 		markers.append(p)
+	if game.world_events.elite_here() and game.companion.active != "cen-chi":
+		_bounty(self)
+
+func _bounty(layer: CanvasItem) -> void:
+	var center := project(game.world_events.elite.position)
+	layer.draw_circle(center, 8, Color("#411632"))
+	layer.draw_arc(center, 7, 0, TAU, 24, Color("#ff95da"), 2)
+	layer.draw_circle(center, 3, Color("#ffdef7"))
+
+func _draw_survey() -> void:
+	if game.companion.active != "cen-chi": return
+	# The companion's survey sits above the minimap veil, without revealing the terrain.
+	for chest: Dictionary in game.get_node("Chests").regions[game.region]:
+		if chest.state == "opened": continue
+		var icon := Icon.MUTATED if chest.mutated else Icon.CHEST
+		var target := Rect2(project(chest.position).round() - Vector2(7, 7), Vector2(15, 15))
+		survey.draw_texture_rect_region(MARKERS, target, Rect2(15 * icon, 0, 15, 15))
+	if game.world_events.elite_here(): _bounty(survey)
 
 func _draw_view() -> void:
 	var view := Rect2(project(game.visible_world().position), game.VIEW_SIZE * map_scale)

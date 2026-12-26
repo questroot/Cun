@@ -5,6 +5,7 @@ const BossCatalog = preload("res://scripts/scenes/boss_catalog.gd")
 const UI = preload("res://scripts/scenes/exploration_style.gd")
 const ROOT := "res://assets/audio/"
 const FADE := 1.2
+const BATTLE_FADE := 0.36
 const AMBIENCE := {"grove": "forest", "post": "wind", "quarry": "fire", "ruins": "water", "refuge": "wind", "wetland": "water", "causeway": "wind", "kilnwood": "fire", "archive": "wind", "snowridge": "wind"}
 const STEPS := {"grove": "grass", "post": "stone", "quarry": "stone", "ruins": "stone", "refuge": "snow", "wetland": "water", "causeway": "stone", "kilnwood": "grass", "archive": "stone", "snowridge": "snow"}
 var game
@@ -18,6 +19,12 @@ var requested := ""
 var current_track := ""
 var active_slot := 0
 var fade_left := 0.0
+var fade_duration := FADE
+var climax_at: Dictionary[String, float] = {}
+var battle_phase := false
+var requested_start := 0.0
+var active_start := 0.0
+var duck_left := 0.0
 var ambient_keys: Array[String] = ["", ""]
 var music_level := 0.7
 var effects_level := 0.8
@@ -62,6 +69,9 @@ func initialize() -> void:
 		ambient.append(player())
 	for i in range(12):
 		voices.append(player())
+	for asset: Dictionary in preload("res://assets/audio/manifest.json").data.assets:
+		if asset.id.begins_with("boss_") and asset.path.begins_with("music/"):
+			climax_at[asset.id] = asset.sections[4].seconds
 	game.sound_requested.connect(cue)
 	last_health = game.health
 	last_foot = game.player_foot
@@ -86,6 +96,21 @@ func stream(path: String, loop: bool = false) -> AudioStream:
 		cache[path] = sound
 	return cache[path]
 
+# A short rising and falling chirp shares the effects bus, mute and volume controls.
+func _cat_call() -> AudioStreamWAV:
+	var call := AudioStreamWAV.new()
+	call.format = AudioStreamWAV.FORMAT_16_BITS
+	call.mix_rate = 22050
+	var samples := PackedByteArray()
+	samples.resize(11024)
+	var phase := 0.0
+	for i in 5512:
+		var t := i / 5512.0
+		phase += TAU * (750 + 440 * sin(t * PI) - 210 * t) / call.mix_rate
+		samples.encode_s16(i * 2, int(7400 * sin(PI * t) * (sin(phase) + 0.3 * sin(2.0 * phase))))
+	call.data = samples
+	return call
+
 func cue(kind: String) -> void:
 	if not ready_audio or muted or effects_level <= 0:
 		return
@@ -94,7 +119,7 @@ func cue(kind: String) -> void:
 	# Drop excess sounds instead of cutting off an important warning/jingle.
 	for p: AudioStreamPlayer in voices:
 		if not p.playing:
-			p.stream = stream("sfx/" + kind)
+			p.stream = _cat_call() if kind == "cat_call" else stream("sfx/" + kind)
 			var step := kind.begins_with("step_")
 			p.pitch_scale = randf_range(0.95, 1.05) if step else 1.0
 			var gain := 0.18 if step else 0.48
@@ -104,24 +129,27 @@ func cue(kind: String) -> void:
 				gain = 0.62
 			p.volume_db = linear_to_db(maxf(effects_level * gain, 0.0001))
 			p.play()
+			if kind in ["warning", "boss_phase", "boss_down"]:
+				duck_left = 0.38
 			last_sfx[kind] = clock
 			return
 
-func request_track(key: String) -> void:
+func request_track(key: String, start := 0.0) -> void:
 	requested = key
-	if requested == current_track or fade_left > 0:
+	requested_start = start
+	if fade_left > 0 or (requested == current_track and start == active_start):
 		return
 	active_slot = 1 - active_slot
 	var p := music[active_slot]
 	p.stop()
 	p.volume_db = -80
 	current_track = requested
+	active_start = start
 	if not current_track.is_empty():
-		var source: String = {"boss_H07": "boss_H03", "boss_H08": "boss_H02"}.get(current_track, current_track)
-		p.pitch_scale = {"boss_H07": 0.89, "boss_H08": 1.12}.get(current_track, 1.0)
-		p.stream = stream("music/" + source, true)
-		p.play()
-	fade_left = FADE
+		p.stream = stream("music/" + current_track, true)
+		p.play(start)
+	fade_duration = BATTLE_FADE if current_track.begins_with("boss_") else FADE
+	fade_left = fade_duration
 
 func _boss_candidate(delta: float) -> String:
 	var nearest := INF
@@ -141,6 +169,7 @@ func _boss_candidate(delta: float) -> String:
 		var inside: bool = game.player_foot.distance_to(boss.home) <= BossCatalog.LEASH_RANGE
 		if inside and (distance <= BossCatalog.SIGHT_RANGE or boss.has("art") or float(boss.flash) > 0) and distance < nearest:
 			found = id
+			battle_phase = boss.get("enraged", false)
 			nearest = distance
 	if not found.is_empty():
 		engaged = found
@@ -203,6 +232,7 @@ func update_audio(delta: float) -> void:
 		walked = 0
 		engaged = ""
 		boss_hold = 0
+		duck_left = 0.0
 		observed.clear()
 		for p: AudioStreamPlayer in voices:
 			p.stop()
@@ -218,7 +248,11 @@ func update_audio(delta: float) -> void:
 			cue("hurt")
 		_observe_warnings()
 		var boss := _boss_candidate(delta)
-		request_track("map_" + game.region if boss.is_empty() else "boss_" + boss)
+		if boss.is_empty():
+			request_track("map_" + game.region)
+		else:
+			var key := "boss_" + boss
+			request_track(key, climax_at[key] if battle_phase else 0.0)
 	elif game.finished:
 		request_track("")
 	last_health = game.health
@@ -230,14 +264,17 @@ func update_audio(delta: float) -> void:
 			p.stop()
 		previous_pause = paused
 	fade_left = maxf(0, fade_left - delta)
-	var blend := 1.0 - fade_left / FADE
+	var blend := 1.0 - fade_left / fade_duration
 	var level := 0.0 if muted else music_level * (0.14 if paused else 0.34)
+	# Let the warning transient through, then release the music smoothly.
+	duck_left = maxf(0.0, duck_left - delta)
+	level *= 1.0 - smoothstep(0.0, 0.32, duck_left) * 0.32
 	music[active_slot].volume_db = linear_to_db(maxf(level * sin(blend * PI / 2), 0.0001))
 	music[1-active_slot].volume_db = linear_to_db(maxf(level * cos(blend * PI / 2), 0.0001))
 	if fade_left <= 0:
 		music[1-active_slot].stop()
-		if requested != current_track:
-			request_track(requested)
+		if requested != current_track or requested_start != active_start:
+			request_track(requested, requested_start)
 	var weather: String = game.states[game.region].get("weather", "")
 	_update_bed(0, "amb_" + AMBIENCE[game.region], delta, paused)
 	_update_bed(1, "amb_rain" if weather in ["rain", "storm"] else "amb_wind" if weather in ["wind", "snow"] else "", delta, paused)

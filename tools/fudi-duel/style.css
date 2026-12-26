@@ -53,6 +53,11 @@ nav{margin-left:auto;gap:10px}
 .stats span{width:33.333%;text-align:center;font-size:12px;color:var(--muted)}
 .stats span+span{border-left:1px solid #364950}
 .stats b{display:block;color:var(--accent);font:600 23px/1.27 "Segoe UI",sans-serif}
+.modifiers{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.modifiers label{display:flex;gap:6px;align-items:center;padding:4px 6px;border:1px solid var(--line);border-radius:5px;cursor:pointer;font-size:13px}
+.modifiers input{accent-color:var(--accent);margin:0}
+.modifiers label:has(:checked){color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.modifiers small{display:block;color:var(--muted);font-size:11px}
 .rack{padding:8px 14px}
 .item{display:grid;grid-template-columns:38px 30px minmax(94px,1fr) 46px 58px;gap:7px;font-size:13px;min-height:52px;color:#adc0c4}
 .item+.item{border-top:1px solid #253942}
@@ -135,9 +140,12 @@ dialog p{font-size:14px;line-height:1.8;color:#bbcbd0;margin:8px 0 14px}
 @media(max-width:740px){
   #bench{padding:12px 10px}
   #bench th,#bench td{font-size:12px;padding:7px 3px}
+  #bench td{vertical-align:top}
+  #bench small{white-space:normal;line-height:1.35}
   #bench th:first-child{position:sticky;left:0;background:#101d25}
   .shell{width:min(520px,94%)}.toolbar{gap:7px;flex-wrap:wrap;padding:10px 0}.seal{width:31px}
   h1{font-size:21px;letter-spacing:1px}.bar{margin:12px 0}.skill{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+  .skill button[data-key=p]{grid-column:1/-1}
   button{padding:0 10px;font-size:13px}.grid{display:flex;flex-direction:column}.report{display:block;order:-1}
   #numbers{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}#numbers .compare:first-child{grid-column:1/-1}
   #numbers .compare:not(:first-child){display:flex;flex-direction:column;align-items:start;flex-wrap:wrap;max-height:66px;justify-content:center}

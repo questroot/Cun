@@ -67,7 +67,7 @@ func run() -> void:
 	hero = game.model
 	gear = game.equipment
 	check(hero.texture.resource_path.ends_with("w03-prism-saber.png") and gear.equipped.weapon == result.item, "独立存档重开恢复异变融合武器")
-	check(gear.unequip_slot("weapon") and hero.texture == idle and game.interiors.hero.texture == idle and gear.equipped_portrait.texture == idle, "卸下还原空手白模")
+	check(gear.unequip_slot("weapon") and hero.texture == idle and game.interiors.hero.texture == idle and gear.equipped_portrait.texture == idle, "卸下还原空手常服")
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
 	current_scene.free()
 	current_scene = null

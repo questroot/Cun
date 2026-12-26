@@ -1,6 +1,9 @@
 extends RefCounted
 const VFX := preload("res://scripts/scenes/pixel_vfx.gd")
 const Hero := preload("res://scripts/scenes/fudi_hero.gd")
+const SHADOWS := preload("res://assets/fudi/ink-vortex.png")
+const DRAGON := preload("res://assets/fudi/ink-dragon.png")
+const FLIGHT := Hero.FRAME_ENDS.p[4] - Hero.FRAME_ENDS.p[3]
 const WHIRL := preload("res://assets/fudi/whirl.png")
 const EDGES := ["attack-dawn", "attack-tide", "attack-eclipse"]
 const COLORS := [Color("#ffdb87"), Color("#8fffff"), Color("#ffa2bc")]
@@ -58,7 +61,18 @@ static func draw_shot(canvas: Control, shot: Dictionary, age: float) -> void:
 	else:
 		VFX.draw(canvas, shot.fx, point, age * 2, Vector2.ONE * scale, angle, Color.WHITE, true)
 
-static func draw_ground(canvas: Control, effect: Dictionary) -> void:
+static func draw_dragon(canvas: CanvasItem, point: Vector2, frame: int, dir: Vector2, scale: float) -> void:
+	var side := -1.0 if dir.x < 0 else 1.0
+	canvas.draw_set_transform(point.round(), (dir * side).angle(), Vector2(side, 1) * scale)
+	canvas.draw_texture_rect_region(DRAGON, Rect2(-138, -65, 192, 128), Rect2(frame * 192, 0, 192, 128))
+	canvas.draw_set_transform(Vector2.ZERO)
+
+static func _gather(canvas: CanvasItem, foot: Vector2, age: float, front: bool) -> void:
+	var frame := clampi(floori(20 * (age + Hero.FRAME_ENDS.p[4]) / Hero.FRAME_ENDS.p[3]), 0, 19)
+	var dest := Rect2(foot.round() - Vector2(96, 120) * 2.5, Vector2(192, 156) * 2.5)
+	canvas.draw_texture_rect_region(SHADOWS, dest, Rect2(frame * 192, int(front) * 156, 192, 156))
+
+static func draw_ground(canvas: Control, effect: Dictionary, foot: Vector2) -> void:
 	var age: float = VFX.LIFETIME - effect.life
 	var dir: Vector2 = effect.facing
 	var angle := dir.angle()
@@ -87,6 +101,13 @@ static func draw_ground(canvas: Control, effect: Dictionary) -> void:
 				VFX.cue_arc(canvas, point, radius, 0, TAU, 3, Color("#75f6eb", alpha))
 			draw_whirl(canvas, point, age, false)
 			VFX.draw(canvas, effect.fx, point - Vector2(0, 45), age, Vector2(5, 5))
+		"p":
+			if not effect.has("origin"):
+				_gather(canvas, foot, age, false)
+			elif age < 0:
+				VFX.draw(canvas, "attack-seal", point, age + FLIGHT, Vector2(3, 2), 0, Color("#ff905b"))
+			else:
+				VFX.draw_quake_wave(canvas, point, age, radius, Color("#ff7344"))
 		"o":
 			var glow := Color(1.13, 0.86, 1.3, minf(1.0, (VFX.LIFETIME - age) * 2.5))
 			if alpha > 0:
@@ -113,6 +134,16 @@ static func draw_front(canvas: Node2D, effect: Dictionary, foot: Vector2) -> voi
 			if age < 0.19:
 				var hand := (foot if age < 0 else point) + dir * Vector2(46, 30) - Vector2(0, 76)
 				VFX.draw(canvas, "loot-glint", hand, (age + .12) * 2, Vector2.ONE, 0, Color("#ffe994"))
+		"p":
+			if not effect.has("origin"):
+				_gather(canvas, foot, age, true)
+			elif age < 0.50:
+				var progress := clampf(1.0 + age / FLIGHT, 0, 1)
+				var start: Vector2 = effect.origin - Vector2(0, 182)
+				var mouth := start.lerp(point - Vector2(0, 54), smoothstep(0, 0.94, progress))
+				mouth.y -= 42 * sin(progress * PI)
+				var frame := floori(progress * 6) if age < 0 else 6 + floori(age * 12)
+				draw_dragon(canvas, mouth, frame, dir, 1.5 + 0.8 * progress)
 		"o":
 			if age < 0.10:
 				var hand := foot + dir * Vector2(24, 15) - Vector2(0, 122)

@@ -96,6 +96,9 @@ func check_moves() -> void:
 	game._tick_projectiles(0.13)
 	check(enemies[1].hp == 24 and enemies[2].hp == 24, "箭穿透两个目标，对同一目标只命中一次")
 	game._process(0.55)
+	var weather = game.get_node("Weather")
+	var sky: String = weather.climates.grove
+	weather.climates.grove = "clear"
 	game.cooldowns.o = 0
 	await tap(KEY_O)
 	var target: Vector2 = game.effects[-1].position
@@ -109,7 +112,8 @@ func check_moves() -> void:
 	var escaped: Dictionary = enemies[1]
 	var hit: Dictionary = enemies[2]
 	game._process(0.03)
-	check(escaped.hp == 24 and hit.hp == 0, "落雷仅伤害落点范围内敌人")
+	check(escaped.hp == 24 and hit.hp == 0, "晴天落雷仅伤害落点范围内敌人")
+	weather.climates.grove = sky
 	escaped.hp = 60
 	escaped.position = start + Vector2(220, 0).rotated(deg_to_rad(12))
 	game.facing = Vector2.LEFT

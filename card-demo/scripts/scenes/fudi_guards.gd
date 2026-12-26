@@ -99,12 +99,13 @@ func enter_region() -> void:
 func tick(delta: float) -> void:
 	if game._paused() or game.finished or delta <= 0: return
 	for enemy: Dictionary in game.current_guards():
-		if enemy.hp <= 0: continue
+		if enemy.hp <= 0 or game.equipment.effects.paralyzed(enemy): continue
 		enemy.flash = maxf(0, float(enemy.flash) - delta)
 		enemy.attack_fx = maxf(0, enemy.attack_fx - delta)
 		var attack_step := minf(delta, float(enemy.guard_left))
 		enemy.guard_left = maxf(0, float(enemy.guard_left) - delta)
-		var offset: Vector2 = game.player_foot - enemy.position
+		var target: Vector2 = game.charms.guard_target(game, enemy)
+		var offset := target - Vector2(enemy.position)
 		var slow: float = game.equipment.effects.enemy_speed_scale(enemy)
 		match enemy.guard_phase:
 			"windup":
@@ -125,7 +126,7 @@ func tick(delta: float) -> void:
 				if enemy.guard_left == 0: enemy.guard_phase = "idle"
 			"idle":
 				enemy.walking = false
-				if offset.length() > SIGHT_RANGE or not game.get_node("Bosses").visible_path(enemy.position, game.player_foot): continue
+				if offset.length() > SIGHT_RANGE or not game.get_node("Bosses").visible_path(enemy.position, target): continue
 				var previous: Vector2 = enemy.position
 				var reach: float = REACH[enemy.behavior]
 				if enemy.behavior == "jelly" and offset.length() < INNER_RING:
@@ -136,7 +137,7 @@ func tick(delta: float) -> void:
 					enemy.guard_direction = offset.normalized() if offset.length() > 0 else Vector2.RIGHT
 					match enemy.behavior:
 						"melee": enemy.guard_target = enemy.position + enemy.guard_direction * 45.0
-						"thorn": enemy.guard_target = game.player_foot
+						"thorn": enemy.guard_target = target
 						"wolf": enemy.guard_target = _clear_path(enemy.position, offset, 22)
 						"drake": enemy.guard_target = _clear_path(enemy.position, enemy.guard_direction * reach, 0)
 						_: enemy.guard_target = enemy.position + enemy.guard_direction * reach
@@ -323,7 +324,8 @@ func draw_world() -> void:
 		var aiming: bool = enemy.guard_phase in ["windup", "leap"]
 		var color := Color("#ffd389") if aiming else Color("#c0d9d5")
 		var title: String = NAMES[enemy.behavior] if aiming else enemy.name
-		game.draw_field_label(enemy.position - Vector2(0, BAR_OFFSET.y + lift(enemy) + 9), title, 16, color)
+		if not enemy.has("affix"):
+			game.draw_field_label(enemy.position - Vector2(0, BAR_OFFSET.y + lift(enemy) + 9), title, 16, color)
 		if aiming: _warning(canvas, enemy)
 	for shot: Dictionary in shots:
 		var stone: Vector2 = shot.position - Vector2(0, 18)

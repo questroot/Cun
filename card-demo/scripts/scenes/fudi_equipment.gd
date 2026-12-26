@@ -36,6 +36,11 @@ var equipment_view: HBoxContainer
 var effects_view: RichTextLabel
 var effects_button: Button
 var fusion: Fusion
+var charm_button: Button
+var charm_view: VBoxContainer
+var charm_slots: Label
+var footer: Label
+var charm_buttons := {}
 var fusion_button: Button
 var fuse_item_button: Button
 
@@ -100,7 +105,7 @@ func available(item: String) -> int:
 	return maxi(0, int(game.inventory.get(item, 0)) - (1 if equipped.values().has(item) else 0))
 
 func open() -> void:
-	if game.finished or game.dialogue.visible or game.journal.visible or game.tools.is_open() or game.menu.visible:
+	if game.finished or game.arena.busy() or game.dialogue.visible or game.journal.visible or game.tools.is_open() or game.menu.visible:
 		return
 	refresh()
 	modal.show()
@@ -164,6 +169,8 @@ func _build() -> void:
 	heading.add_child(effects_button)
 	fusion_button = UI.button("装备融合", func() -> void: show_view("equipment" if fusion.view.visible else "fusion"))
 	heading.add_child(fusion_button)
+	charm_button = UI.button("地脉护符", func() -> void: show_view("equipment" if charm_view.visible else "charms"))
+	heading.add_child(charm_button)
 	close_button = UI.button("继续探索  C / Esc", close)
 	heading.add_child(close_button)
 	var columns := HBoxContainer.new()
@@ -277,16 +284,67 @@ func _build() -> void:
 	layout.add_child(effects_view)
 	effects_view.hide()
 	fusion.build(layout)
-	_label(layout, "本轮探索有效 · 跨地图保留，重开清空  |  点击装备查看对比，点击左侧栏位筛选  |  打开面板时探索暂停", 16, Color("#94b3ac"))
+	charm_view = VBoxContainer.new()
+	charm_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	charm_view.add_theme_constant_override("separation", 16)
+	layout.add_child(charm_view)
+	charm_slots = _label(charm_view, "", 21, Color("#f4daa0"))
+	var seals := GridContainer.new()
+	seals.columns = 2
+	seals.add_theme_constant_override("h_separation", 18)
+	seals.add_theme_constant_override("v_separation", 10)
+	charm_view.add_child(seals)
+	for id: String in game.charms.DETAILS:
+		var button := UI.button("", _toggle_charm.bind(id))
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 80
+		button.add_theme_font_size_override("font_size", 17)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		seals.add_child(button)
+		charm_buttons[id] = button
+	charm_view.hide()
+	footer = _label(layout, "", 16, Color("#94b3ac"))
 
 func show_view(page: String) -> void:
 	equipment_view.visible = page == "equipment"
 	effects_view.visible = page == "effects"
 	fusion.view.visible = page == "fusion"
+	charm_view.visible = page == "charms"
+	footer.text = "本轮探索有效 · 跨地图保留，重开清空  |  %s  |  打开面板时探索暂停" % ("点击护符佩戴或卸下，悬停可查看解锁条件" if charm_view.visible else "点击装备查看对比，点击左侧栏位筛选")
+	charm_button.text = "返回装备栏" if charm_view.visible else "地脉护符"
+	if charm_view.visible: _refresh_charms()
 	effects_button.text = "返回装备栏" if effects_view.visible else "套装与特效"
 	fusion_button.text = "返回装备栏" if fusion.view.visible else "装备融合"
 	_refresh_effects()
 	fusion.refresh()
+
+func _toggle_charm(id: String) -> void:
+	var charms = game.charms
+	if charms.has(id):
+		charms.equipped.erase(id)
+		if id == "archive": charms.mirror_left = 0.0
+	else:
+		charms.equipped.append(id)
+	game.persistence.request_save()
+	_refresh_charms()
+	game._refresh_ui()
+
+func _refresh_charms() -> void:
+	var charms = game.charms
+	var slots := PackedStringArray()
+	for i in charms.MAX_SLOTS:
+		slots.append(charms.DETAILS[charms.equipped[i]][0] if i < charms.equipped.size() else "空槽")
+	charm_slots.text = "地脉共鸣   %d / %d      %s" % [charms.equipped.size(), charms.MAX_SLOTS, "    ·    ".join(slots)]
+	for id: String in charm_buttons:
+		var info: Array = charms.DETAILS[id]
+		var btn: Button = charm_buttons[id]
+		var ready: bool = charms.available(id, game)
+		var worn: bool = charms.has(id)
+		btn.disabled = not ready or (not worn and charms.equipped.size() == charms.MAX_SLOTS)
+		var action := "卸下" if worn else ("未解锁" if not ready else ("已满" if btn.disabled else "佩戴"))
+		btn.text = "  %s   ·   %s     %s\n  %s" % [info[0], game.Catalog.REGIONS[id].name, action, info[2] if ready else info[1]]
+		btn.tooltip_text = "解锁条件  %s\n%s" % [info[1], info[2]]
+		btn.modulate = Color("#ffdf99") if worn else Color.WHITE
 
 func select_slot(key: String) -> void:
 	filter_slot = key
@@ -297,6 +355,7 @@ func select_slot(key: String) -> void:
 func refresh() -> void:
 	if modal == null:
 		return
+	if charm_view.visible: _refresh_charms()
 	var bonus := bonuses()
 	stats_label.text = "装备加成  /  " + Catalog.text(bonus, true) + "\nJ %d   K %d   L %d  ·  移速 %d\n已穿戴 %d / 6  ·  生命 %d / 100" % [26 + bonus.attack + effects.set_damage("j"), 20 + bonus.attack + effects.set_damage("k"), 42 + bonus.attack + effects.set_damage("l"), 260 + bonus.speed, equipped.size(), game.health]
 	stats_label.text += "\n防御减伤 %.0f%%（收益递减，上限70%%）" % (minf(0.70, float(bonus.defense) / (float(bonus.defense) + 40.0)) * 100.0)

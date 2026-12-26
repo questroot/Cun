@@ -56,6 +56,27 @@ static func draw(canvas: CanvasItem, key: String, position: Vector2, age: float,
 static func draw_quake_wave(canvas: CanvasItem, position: Vector2, age: float, radius: float, tint: Color) -> void:
 	draw(canvas, "attack-quake-wave", position, age, Vector2(radius / 42.0, radius / 54.0), 0.0, tint)
 
+static func draw_chain(canvas: CanvasItem, origin: Vector2, target: Vector2, age: float) -> void:
+	if age >= 0.3: return
+	var side := origin.direction_to(target).orthogonal()
+	var arc := PackedVector2Array()
+	for i in 9:
+		var point := origin.lerp(target, i / 8.0) - Vector2(0, 32)
+		if i > 0 and i < 8: point += side * (posmod(i * 11 + floori(age * 24) * 7, 23) - 11)
+		arc.append(point.round())
+	var alpha := 1.0 - smoothstep(0.14, 0.3, age)
+	canvas.draw_polyline(arc, Color("#4b89ff", alpha), 6)
+	canvas.draw_polyline(arc, Color("#e7ffff", alpha), 2)
+	draw_lightning(canvas, Bolt.SPARKS, arc[-1], age)
+
+static func draw_fire_whirl(canvas: CanvasItem, center: Vector2, radius: float, age: float) -> void:
+	var t := minf(age / LIFETIME, 1.0)
+	var tint := Color(1, 1, 1, 1.0 - smoothstep(0.4, 1.0, t))
+	for i in 6:
+		var angle := i * TAU / 6.0 + t * PI
+		var offset := Vector2.from_angle(angle) * radius * smoothstep(0.0, 0.75, t)
+		draw(canvas, "proc-echo", center + offset, age, Vector2.ONE, angle, tint)
+
 static func draw_rare_drop(canvas: CanvasItem, position: Vector2, cycle: float, tint: Color) -> void:
 	var age := cycle * (0.96 / 1.25) + fposmod(position.x * 0.011 + position.y * 0.007, 0.96)
 	draw(canvas, "loot-beam", position - Vector2(0, 80), age, Vector2(2, 2), 0.0, tint, true)

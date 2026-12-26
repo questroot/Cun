@@ -20,14 +20,25 @@ const PIXEL_SCALE := 2.5
 const BOSS_SCALE := 1.08
 const CHEST_BOSS_SCALE := 0.72
 const Skills := preload("res://scripts/scenes/boss_skills.gd")
-const BOSS_CELL := Vector2(288, 280)
+# Each entry names the moving parts to light during one of the five skills.
+const SKILL_PARTS := {
+	"H01": [["blade"], ["blade"], ["flag", "shaft"], ["blade", "gauntlet"], ["flag", "shaft"]],
+	"H02": [["hoof_l", "hoof_r"], ["hook", "vine"], ["claw"], ["antler_l", "antler_r"], ["skull", "antler_l", "antler_r"]],
+	"H03": [["cuff"], ["claw", "cuff"], ["claw", "pressure"], ["pressure"], ["cuff", "near"]],
+	"H04": [["wing_l", "wing_r"], ["wing_l", "wing_r"], ["lance"], ["fist_l", "fist_r"], ["halo"]],
+	"H05": [["wand"], ["page_r"], ["page_l", "page_r"], ["veil_l", "veil_r"], ["wand", "page_l"]],
+	"H06": [["pendulum"], ["hammer"], ["claw", "chain"], ["pendulum"], ["hammer", "pendulum"]],
+	"H07": [["halo"], ["trident"], ["pearl"], ["trident"], ["halo", "trident"]],
+	"H08": [["near_front_leg"], ["mane", "head"], ["moon"], ["head", "mane"], ["moon", "near_front_leg"]],
+}
 # Highest opaque pixel above the foot across all poses, so the bar stays still.
-const BOSS_HEIGHT := {"H01": 245, "H02": 221, "H03": 174, "H04": 219, "H05": 232, "H06": 233, "H07": 244, "H08": 246}
+const BOSS_HEIGHT := {"H01": 245, "H02": 221, "H03": 174, "H04": 219, "H05": 232, "H06": 233, "H07": 244, "H08": 254}
 const BOSS_RELEASE := 0.49
+const MOONS := preload("res://assets/fudi/boss-motion/moon-phases.png")
 # Rear shoulder travel and return weights for the five bell strikes in metal.py.
 const BELL_SWING := [Vector2(15, 6), Vector2(31, 22), Vector2(12, 6), Vector2(-4, -19), Vector2(17, 6)]
 const BELL_RETURN := [1.0, 0.97, 0.90, 0.81, 0.63, 0.29, 0.0]
-static var boss_sheets: Dictionary[String, Texture2D] = {}
+static var boss_sheets: Dictionary[String, Dictionary] = {}
 const PixelVFX := preload("res://scripts/scenes/pixel_vfx.gd")
 var bursts: Array[Dictionary] = []
 var splatters: Array[Dictionary] = []
@@ -255,15 +266,17 @@ static func step_boss(boss: Dictionary, next: Vector2) -> void:
 
 # Each skill has five anticipation frames, four impact frames and three recovery frames.
 static func boss_frame(boss: Dictionary, clock: float) -> int:
-	if boss.flash > 0: return 14 if boss.flash > HIT_FLASH * 0.5 else 15
 	if boss.windup > 0:
 		var progress := 1.0 - float(boss.windup) / float(Skills.current(boss).windup)
 		var move: int = 2 if boss.get("shadow_bite", false) else boss.skill_index
+		if boss.has("ultimate"): move = (boss.skill_index + 4) % 5
 		return 16 + move * 12 + clampi(floori(progress * 5), 0, 4)
 	if boss.attack_pose > 0:
 		# Combat has already advanced to the next skill at the instant of impact.
 		var released: int = (boss.skill_index + 4) % 5
 		return 16 + released * 12 + 5 + mini(6, floori((BOSS_RELEASE - boss.attack_pose) / 0.07))
+	# Recoil and flash still apply during a cast. Keep its telegraphed motion readable.
+	if boss.flash > 0: return 14 if boss.flash > HIT_FLASH * 0.5 else 15
 	if boss.walking: return 6 + floori(boss.stride / 10)
 	return floori(clock * 4.8) % 6
 
@@ -277,6 +290,15 @@ static func boss_sheet(boss: Dictionary) -> String:
 		if boss.id == "H07": return "H07-tide"
 		if boss.id == "H08": return "H08-eclipse"
 	return boss.id
+
+# A cast can wax above the persistent phase. A locked hunt always shows a full moon.
+static func moon_phase(boss: Dictionary, power: float) -> int:
+	if boss.get("shadow_bite", false) or boss.hp * 4 <= boss.max_hp: return 4
+	var phase := mini(4, floori(power * 5.0))
+	if boss.has("hunt_left"): return maxi(3, phase)
+	if boss.hp * 2 <= boss.max_hp: return maxi(2, phase)
+	if boss.hp * 4 <= boss.max_hp * 3: return maxi(1, phase)
+	return phase
 
 static func draw_boss(canvas: Control, boss: Dictionary, player: Vector2, clock: float) -> void:
 	var guard := boss.has("art")
@@ -293,29 +315,55 @@ static func draw_boss(canvas: Control, boss: Dictionary, player: Vector2, clock:
 	var power := 0.0
 	var frame := boss_frame(boss, clock)
 	var facing_scale := Vector2(-1 if left else 1, 1) * scale
+	if boss.windup > 0:
+		power = 1.0 - float(boss.windup) / float(Skills.current(boss).windup)
+	elif boss.attack_pose > 0:
+		power = clampf((boss.attack_pose - 0.21) / 0.21, 0.0, 1.0)
 	var back := point
 	var size := Fire.MEDIUM if guard else Fire.LARGE
 	if burning:
 		var shoulder := Vector2(-50, -114)
-		if boss.windup > 0:
-			power = 1.0 - float(boss.windup) / float(Skills.current(boss).windup)
-		elif frame >= 16:
+		if boss.windup <= 0 and frame >= 16:
 			shoulder += BELL_SWING[floori((frame - 16) / 12.0)] * BELL_RETURN[(frame - 16) % 12 - 5]
 		back += shoulder * facing_scale
 		Fire.draw(canvas, back, clock, power, size, false)
+	var phase := moon_phase(boss, power) if boss.id == "H08" else 0
 	if boss.id == "H08" and not guard and boss.attack_pose > 0 and boss.skill_index == 2:
 		for i in [3, 2, 1]:
 			var trail: Vector2 = point.lerp(boss.cast_origin, i * 0.28)
-			_draw_boss_frame(canvas, boss_sheet(boss), 33, trail, 0, facing_scale, Color(0.65, 0.38, 1.0, boss.attack_pose * (1.1 - i * 0.22)))
-	_draw_boss_frame(canvas, boss_sheet(boss), frame, point, 0, facing_scale, tint)
+			_draw_boss_frame(canvas, boss_sheet(boss), 33, trail, 0, facing_scale, Color(0.65, 0.38, 1.0, boss.attack_pose * (1.1 - i * 0.22)), 0.0, phase)
+	_draw_boss_frame(canvas, boss_sheet(boss), frame, point, 0, facing_scale, tint, power, phase)
 	if burning: Fire.draw(canvas, back, clock, power, size, true)
 
-static func _draw_boss_frame(canvas: Control, id: String, frame: int, point: Vector2, lean: float, scale: Vector2, tint: Color) -> void:
+static func boss_layers(id: String) -> Dictionary:
 	if not boss_sheets.has(id):
-		boss_sheets[id] = load("res://assets/fudi/boss-motion/%s.png" % id)
+		var path := "res://assets/fudi/boss-motion/" + id
+		var sheet: Dictionary = load(path + ".json").data
+		sheet.texture = load(path + ".png")
+		boss_sheets[id] = sheet
+	return boss_sheets[id]
+
+static func _draw_boss_frame(canvas: Control, id: String, frame: int, point: Vector2, lean: float, scale: Vector2, tint: Color, power := 0.0, phase := 0) -> void:
+	var sheet := boss_layers(id)
+	var lit: Array = SKILL_PARTS[id.left(3)][(frame - 16) / 12] if power > 0 else []
+	var highlight := tint * Color(1.0 + power * 0.54, 1.0 + power * 0.42, 1.0 + power * 0.28)
 	canvas.draw_set_transform(point, lean, scale)
-	canvas.draw_texture_rect_region(boss_sheets[id], Rect2(Vector2(-144, -250), BOSS_CELL),
-		Rect2(Vector2(frame % 8, floori(frame / 8.0)) * BOSS_CELL, BOSS_CELL), tint)
+	# Back to front. Coordinates are relative to the same planted foot in every form.
+	for layer: Array in sheet.poses[frame]:
+		var origin := Vector2(layer[1], layer[2])
+		var source := Rect2(layer[3], layer[4], layer[5], layer[6])
+		var color := highlight if layer[0] in lit else tint
+		if layer[0] in ["moon", "moon_face", "orbit"]:
+			origin += Vector2(-6, -4 - phase * 2)
+			if layer[0] == "moon_face":
+				# The phase tile extends 30 native pixels past the opaque disc on each side.
+				var tile := Rect2(phase * 101, 101 if id == "H08-eclipse" else 0, 101, 101)
+				canvas.draw_texture_rect_region(MOONS, Rect2(origin - Vector2(60, 60), tile.size * 2.0), tile, tint)
+				continue
+			if layer[0] == "orbit": color *= Color(1 + phase * 0.09, 1 + phase * 0.05, 1 + phase * 0.07)
+		elif layer[0] in ["page_l", "page_r", "crown"] or (id == "H04" and layer[0] == "halo"):
+			origin.y -= roundf(power * 5.0) * sheet.unit
+		canvas.draw_texture_rect_region(sheet.texture, Rect2(origin, source.size * sheet.unit), source, color)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 func draw(canvas: Control) -> void:
@@ -334,7 +382,7 @@ func draw(canvas: Control) -> void:
 			var foot := point + direction * recoil_distance * collapse
 			if effect.boss:
 				_draw_boss_frame(canvas, effect.id, 14 if progress < 0.12 else 15, foot, direction.x * 0.58 * collapse,
-					effect.scale * Vector2(1.0 + 0.14 * collapse, 1.0 - 0.60 * collapse), tint)
+					effect.scale * Vector2(1.0 + 0.14 * collapse, 1.0 - 0.60 * collapse), tint, 0.0, 4)
 			else:
 				_guard_frame(canvas, foot, effect.row, 24 + floori(progress * 4.0), direction.x > 0, tint)
 			PixelVFX.draw(canvas, "impact-fallen", center, progress * PixelVFX.LIFETIME, Vector2.ONE * size, 0.0, color)

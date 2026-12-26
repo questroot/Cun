@@ -193,7 +193,7 @@ def swordsman(r, skill, i):
         fy += (grip[1]+v-fy)*transfer
         dx,dy = rotate(flag, 43,78) if skill == 4 else rotate(flag, 28,51)
         ox,oy = r.origin
-        shaft = ImageDraw.Draw(r.frame)
+        shaft = r.pen("shaft")
         sx,sy = round(fx+ox), round(fy+oy)
         end = round(fx+(dx-u)*transfer+ox),round(fy+(dy-v)*transfer+oy)
         shaft.line([(sx,sy),end], "#180f12", 5)

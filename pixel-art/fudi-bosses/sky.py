@@ -118,7 +118,7 @@ def judge(r, skill, i):
         r.draw(part, angle, *attach(r,"body",part,tilt,x,y))
     stride = cos(i*pi/4) if skill == "walk" else 0
     r.draw("lining",tilt*.24,x*.6,y*.6)
-    pen = ImageDraw.Draw(r.frame)
+    pen = r.pen("thighs")
     ox, oy = r.origin
     for hip, knee, direction in [(50,48,-1),(67,84,1)]:
         a = (round(ox+hip+x*.7),round(oy+113+y))
@@ -147,7 +147,7 @@ def judge(r, skill, i):
             def point(a, b):
                 return (round(ox+25+gx+a*cos(angle)+b*sin(angle)),
                         round(oy+107+gy+b*cos(angle)-a*sin(angle)))
-            pen = ImageDraw.Draw(r.frame)
+            pen = r.pen("lance")
             length = (0,30,46,55,61,63,63,63,55,34)[i]
             pen.line([point(-length,0),point(63,0)], "#714323", 5)
             pen.line([point(-length,0),point(63,0)], "#ffeb99", 2)

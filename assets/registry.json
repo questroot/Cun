@@ -1342,14 +1342,14 @@
       "tags": [
         "fudi",
         "orchestral-music",
-        "hybrid-v3"
+        "hybrid-v4"
       ],
       "source": "Original score: tools/fudi_orchestra_scores.py; GeneralUser GS 2.0.3; see assets/audio/GENERALUSER-LICENSE.txt",
       "license": "unknown",
       "author": "Cun / Codex original composition; instrument samples: S. Christian Collins / GeneralUser GS contributors",
       "status": "draft",
-      "notes": "五拍硬摇滚; solo opener: distortion_guitar; 5/4; 72 bars; 10 instrumental parts; editable MIDI: tools/audio/scores/boss_H01.mid; human listening review pending",
-      "sha256": "f95a2d8416e641cb199e2497a773ec2e0bf764708ee1a25351db0948d86c99c9"
+      "notes": "五拍硬摇滚; band opener: distortion_guitar; 5/4; 72 bars; 12 instrumental parts; editable MIDI: tools/audio/scores/boss_H01.mid; human listening review pending",
+      "sha256": "35055c1e1aed545f1a6e4228d01fd39b12cd72f17b7a6fdf30f060bf318ff7cb"
     },
     {
       "id": "asset_41a15ce9246b8609",
@@ -1359,14 +1359,14 @@
       "tags": [
         "fudi",
         "orchestral-music",
-        "hybrid-v3"
+        "hybrid-v4"
       ],
       "source": "Original score: tools/fudi_orchestra_scores.py; GeneralUser GS 2.0.3; see assets/audio/GENERALUSER-LICENSE.txt",
       "license": "unknown",
       "author": "Cun / Codex original composition; instrument samples: S. Christian Collins / GeneralUser GS contributors",
       "status": "draft",
-      "notes": "六拍民谣摇滚; solo opener: violin; 6/8; 72 bars; 10 instrumental parts; editable MIDI: tools/audio/scores/boss_H02.mid; human listening review pending",
-      "sha256": "99b06c93eaa99849de956b2c6a9a8bbc565fa6eff26572b6ad53f253754f6483"
+      "notes": "六拍民谣摇滚; band opener: violin; 6/8; 72 bars; 11 instrumental parts; editable MIDI: tools/audio/scores/boss_H02.mid; human listening review pending",
+      "sha256": "2560c69f739cb383d457270293458056b6ebcb7203377ecca3e7a724f91baca4"
     },
     {
       "id": "asset_898eb4e2450e8b30",
@@ -1376,14 +1376,14 @@
       "tags": [
         "fudi",
         "orchestral-music",
-        "hybrid-v3"
+        "hybrid-v4"
       ],
       "source": "Original score: tools/fudi_orchestra_scores.py; GeneralUser GS 2.0.3; see assets/audio/GENERALUSER-LICENSE.txt",
       "license": "unknown",
       "author": "Cun / Codex original composition; instrument samples: S. Christian Collins / GeneralUser GS contributors",
       "status": "draft",
-      "notes": "半拍工业重摇滚; solo opener: electric_bass; 4/4; 72 bars; 9 instrumental parts; editable MIDI: tools/audio/scores/boss_H03.mid; human listening review pending",
-      "sha256": "000f2ebbbeaa462adaf9bc2fb15e40cf9d4ab0592e5fa9236f35894c5a35bf25"
+      "notes": "半拍工业重摇滚; band opener: electric_bass; 4/4; 72 bars; 11 instrumental parts; editable MIDI: tools/audio/scores/boss_H03.mid; human listening review pending",
+      "sha256": "16418db29b6653102348052a86fcece34bd45c0afeac5198885ae24b59760749"
     },
     {
       "id": "asset_74eca930013992f5",
@@ -1393,14 +1393,14 @@
       "tags": [
         "fudi",
         "orchestral-music",
-        "hybrid-v3"
+        "hybrid-v4"
       ],
       "source": "Original score: tools/fudi_orchestra_scores.py; GeneralUser GS 2.0.3; see assets/audio/GENERALUSER-LICENSE.txt",
       "license": "unknown",
       "author": "Cun / Codex original composition; instrument samples: S. Christian Collins / GeneralUser GS contributors",
       "status": "draft",
-      "notes": "钢琴交响摇滚; solo opener: piano; 4/4; 72 bars; 10 instrumental parts; editable MIDI: tools/audio/scores/boss_H04.mid; human listening review pending",
-      "sha256": "674209084fe9f7fa1a8c2ec05f247a64d7cc11359d0521da2cf57ade3835d777"
+      "notes": "钢琴交响摇滚; band opener: piano; 4/4; 72 bars; 11 instrumental parts; editable MIDI: tools/audio/scores/boss_H04.mid; human listening review pending",
+      "sha256": "949edc1527cc19ec95bf54feb50295cbd12b2babd0ab860eea62dc00352cc9aa"
     },
     {
       "id": "asset_b83189114f338419",
@@ -1410,14 +1410,14 @@
       "tags": [
         "fudi",
         "orchestral-music",
-        "hybrid-v3"
+        "hybrid-v4"
       ],
       "source": "Original score: tools/fudi_orchestra_scores.py; GeneralUser GS 2.0.3; see assets/audio/GENERALUSER-LICENSE.txt",
       "license": "unknown",
       "author": "Cun / Codex original composition; instrument samples: S. Christian Collins / GeneralUser GS contributors",
       "status": "draft",
-      "notes": "七拍前卫摇滚; solo opener: clean_guitar; 7/8; 72 bars; 12 instrumental parts; editable MIDI: tools/audio/scores/boss_H05.mid; human listening review pending",
-      "sha256": "dbfa210ddf827d18fffad8096cc078c5a67ee2c8282b64cc276d7b01e48c558a"
+      "notes": "七拍前卫摇滚; band opener: clean_guitar; 7/8; 72 bars; 12 instrumental parts; editable MIDI: tools/audio/scores/boss_H05.mid; human listening review pending",
+      "sha256": "69462c819161a0f2da9cd3af3c3b55f6588c4f90e8f5b0db7a592afe089b7278"
     },
     {
       "id": "asset_3e87ef803c98193b",
@@ -1427,14 +1427,14 @@
       "tags": [
         "fudi",
         "orchestral-music",
-        "hybrid-v3"
+        "hybrid-v4"
       ],
       "source": "Original score: tools/fudi_orchestra_scores.py; GeneralUser GS 2.0.3; see assets/audio/GENERALUSER-LICENSE.txt",
       "license": "unknown",
       "author": "Cun / Codex original composition; instrument samples: S. Christian Collins / GeneralUser GS contributors",
       "status": "draft",
-      "notes": "三拍厄运摇滚; solo opener: glock; 3/4; 72 bars; 12 instrumental parts; editable MIDI: tools/audio/scores/boss_H06.mid; human listening review pending",
-      "sha256": "8b6f148f5c1cd64ecc6b57652cda2ee87876a3ac4bb32dbf03e21a718c526453"
+      "notes": "三拍重摇滚; band opener: glock; 3/4; 72 bars; 12 instrumental parts; editable MIDI: tools/audio/scores/boss_H06.mid; human listening review pending",
+      "sha256": "3dd1d15a03bbb9204ba2579b805762cd7b78f7f05c97ecc36846d47b8432af3c"
     },
     {
       "id": "asset_99be6405247862af",
@@ -3119,7 +3119,10 @@
       "name": "stone-brick-guofeng",
       "path": "card-demo/assets/stone-court/stone-brick-guofeng.png",
       "kind": "image",
-      "tags": ["fudi", "ground"],
+      "tags": [
+        "fudi",
+        "ground"
+      ],
       "source": "User-specified stone-brick-guofeng-clean.png, SHA-256 a0c4b47043c6891bdefa480b80e55fdc3fc296fb9693aa46e72f25e2cb27fae6",
       "license": "unknown",
       "author": "unknown",
@@ -3132,7 +3135,11 @@
       "name": "stone-court-tide",
       "path": "card-demo/assets/stone-court/stone-court-tide.png",
       "kind": "image",
-      "tags": ["fudi", "pixelfx", "shore"],
+      "tags": [
+        "fudi",
+        "pixelfx",
+        "shore"
+      ],
       "source": "Baked from pixel-art/fudi-world/stone-court-tide.mjs with pixelfx.",
       "license": "unknown",
       "author": "Cun project",
@@ -3145,7 +3152,11 @@
       "name": "stone-court-phoenix",
       "path": "card-demo/assets/stone-court/stone-court-phoenix.png",
       "kind": "image",
-      "tags": ["fudi", "pixelfx", "phoenix"],
+      "tags": [
+        "fudi",
+        "pixelfx",
+        "phoenix"
+      ],
       "source": "Water effects baked from pixel-art/fudi-world/stone-court-phoenix.mjs with pixelfx.",
       "license": "unknown",
       "author": "Cun project",
@@ -3158,7 +3169,11 @@
       "name": "stone-court-phoenix-painting",
       "path": "card-demo/assets/stone-court/stone-court-phoenix-painting.png",
       "kind": "image",
-      "tags": ["fudi", "phoenix", "character"],
+      "tags": [
+        "fudi",
+        "phoenix",
+        "character"
+      ],
       "source": "User-supplied hand-painted phoenix reference, keyed and split by pixel-art/fudi-world/stone-court-phoenix-painting.py.",
       "license": "unknown",
       "author": "unknown",
@@ -3267,6 +3282,40 @@
       "status": "draft",
       "notes": "talisman_break generated offline without external samples. Listening review pending. License not assigned.",
       "sha256": "6507d62928d0b620b5a9265546b4837405364bf0ecd5d7123b42da40a9c43605"
+    },
+    {
+      "id": "asset_6dbc0f0a1bb6d193",
+      "kind": "audio",
+      "license": "unknown",
+      "status": "draft",
+      "path": "card-demo/assets/audio/music/boss_H07.ogg",
+      "sha256": "9abe5c81247f057bf40b132dee8a091133ce72aee869a5acbfd1a60d85b6f135",
+      "name": "覆潮渊君·潮汐王座",
+      "source": "Original score: tools/fudi_orchestra_scores.py; GeneralUser GS 2.0.3; see assets/audio/GENERALUSER-LICENSE.txt",
+      "author": "Cun / Codex original composition; instrument samples: S. Christian Collins / GeneralUser GS contributors",
+      "tags": [
+        "fudi",
+        "orchestral-music",
+        "hybrid-v4"
+      ],
+      "notes": "十二拍海潮交响摇滚; band opener: trumpet; 12/8; 72 bars; 13 instrumental parts; editable MIDI: tools/audio/scores/boss_H07.mid; human listening review pending"
+    },
+    {
+      "id": "asset_c4661f4c1923d75d",
+      "kind": "audio",
+      "license": "unknown",
+      "status": "draft",
+      "path": "card-demo/assets/audio/music/boss_H08.ogg",
+      "sha256": "71035cc88353d8c084d4f1f411b3dcf0ecd4721ebd3f57c41c2d038c24ad3414",
+      "name": "蚀月狩主·逐月夜奔",
+      "source": "Original score: tools/fudi_orchestra_scores.py; GeneralUser GS 2.0.3; see assets/audio/GENERALUSER-LICENSE.txt",
+      "author": "Cun / Codex original composition; instrument samples: S. Christian Collins / GeneralUser GS contributors",
+      "tags": [
+        "fudi",
+        "orchestral-music",
+        "hybrid-v4"
+      ],
+      "notes": "三味线疾速摇滚; band opener: shamisen; 4/4; 72 bars; 12 instrumental parts; editable MIDI: tools/audio/scores/boss_H08.mid; human listening review pending"
     }
   ]
 }

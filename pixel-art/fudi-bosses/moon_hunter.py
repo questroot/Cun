@@ -1,12 +1,9 @@
 """蚀月狩主。月相仪、狼首与四肢分层绘制，半血后仪环解体。"""
+from functools import cache
 from math import sin, cos, pi, tau
 from pathlib import Path
-import sys
 
 from PIL import Image, ImageDraw
-
-sys.path.insert(0, str(Path.home() / ".codex/skills/pixel-art-studio/scripts"))
-from pixelstudio import Sprite
 
 ASSETS = Path(__file__).resolve().parents[2] / "card-demo/assets"
 K, S, B, D, U, I, L, W = "#100f21", "#211833", "#362758", "#4a4180", "#686aaa", "#97aae0", "#c9dff1", "#fffbe9"
@@ -31,9 +28,60 @@ STRIKE = [
 ]
 
 
-def render(eclipse, frame):
-    sprite = Sprite(144, 140)
-    ink = ImageDraw.Draw(sprite._img())
+@cache
+def phase_disc(eclipse, phase):
+    # 五档明暗分界沿纬线推进。暗面朝右下，满月保留红色月海与金色轮廓。
+    bright = ("#bc2046", "#ec314f", "#ff6855", "#ff9b67", "#ffcd89", "#ffefd0") if eclipse else (
+        "#a65735", "#d98635", "#ffb944", "#ffdb76", "#fff1aa", "#ffffe7")
+    tile = Image.new("RGBA", (101, 101))
+    ink = ImageDraw.Draw(tile)
+    edge = (255, 48, 87) if eclipse else (255, 179, 62)
+    for y in range(-50, 51):
+        for x in range(-50, 51):
+            r = (x*x+y*y)**.5
+            if r > 20.45:
+                halo = max(0, 1 - (r-20)/(12+4*phase))
+                alpha = round((58 + 25*phase) * halo**2)
+                if alpha: ink.point((50+x, 50+y), (*edge, alpha))
+                continue
+            # 斜置月相轴，外轮廓恒定，亮面面积逐级增长。
+            across = .8*x + .6*y
+            along = .8*y - .6*x
+            width = max(0, 20.5**2 - along**2)**.5
+            terminator = (-.72, -.41, 0, .55, 1.0)[phase] * width
+            if across > terminator:
+                color = K if eclipse else S
+                if r < 18 and (x, y) in ((7, -2), (9, 10), (0, 13)): color = U
+            else:
+                depth = min(20.5-r, terminator-across+1.5)
+                shade = 0 if depth < 1 else 1 if depth < 2 else 2 if depth < 4 else 3
+                if depth >= 3 and across < -4+phase*3: shade += 1
+                if depth >= 4 and (x+6)**2+(y+7)**2 < 73: shade += 1
+                if any((x-u)**2+(y-v)**2 < s*s for u,v,s in
+                       [(-11,-4,3), (-8,-1,2), (7,6,4), (4,11,2), (-5,10,2), (12,-5,2)]):
+                    shade -= 1
+                color = bright[max(0,shade)]
+            ink.point((50+x, 50+y), color)
+    for i in range(phase*2):
+        angle = i*tau/8 - pi*.5
+        x, y = round(50+24*cos(angle)), round(50+24*sin(angle))
+        size = 1 + int(phase == 4 and i%2 == 0)
+        ink.line((x-size,y,x+size,y), bright[3])
+        ink.line((x,y-size-1,x,y+size+1), bright[4])
+        ink.point((x,y), W)
+    ink.line((36,41,40,41), bright[4])
+    ink.line((38,39,38,43), bright[5])
+    ink.point((38,41), W)
+    return tile
+
+
+def render(eclipse, frame) -> dict[str, Image.Image]:
+    parts = {}
+
+    def layer(name):
+        parts[name] = Image.new("RGBA", (144, 140))
+        return ImageDraw.Draw(parts[name])
+
     dark, flame, light = (RED, H, CORAL) if eclipse else ("#126080", "#24cbc8", "#99fff0")
     colors = dict(k=K, s=S, b=B, d=D, u=U, i=I, l=L, w=W, r=R, v=V, a=A,
                   g=G, f=F, o=dark, c=flame, m=light, p=P, q=Q, z=Z, h=H)
@@ -95,6 +143,7 @@ def render(eclipse, frame):
     fierce = W if power > .6 else light
 
     def moon():
+        nonlocal ink
         # 天球内刻月相，破环后十二块弧刃依次偏离原轨。
         cx = x-7
         cy = 51+round((dy+wave+dip)*.15)
@@ -108,22 +157,12 @@ def render(eclipse, frame):
             ink.point((u, v), Q if eclipse else I)
         for side in (-1, 1):
             line(V, 1, (cx-15, cy-13*side), (cx+15, cy+13*side))
-        if eclipse:
-            oval(cx, cy, 20, 20, RED, H, 2)
-            oval(cx-3, cy-2, 17, 17, H)
-            oval(cx-4, cy-4, 14, 13, CORAL)
-            oval(cx+5, cy+6, 16, 16, K)
-            stamp(cx-11, cy-11, "  ff  g\n ffff\n ffg")
-            for n in range(8):
-                a = tau*n/8+t*.125
-                star(cx+round(23*cos(a)), cy+round(23*sin(a)), Z)
-        else:
-            oval(cx, cy, 19, 19, A, R)
-            oval(cx, cy-1, 18, 17, G)
-            oval(cx-1, cy-3, 15, 15, F)
-            oval(cx+6, cy-4, 15, 15, S)
-            star(cx+6, cy-6, W)
-            star(cx+10, cy+2, light)
+        # 月面与活动外圈分绘，三点围猎和封途的星位始终压在月面之上。
+        ink = layer("moon_face")
+        disc = phase_disc(eclipse, 2 if eclipse else 0).crop((30, 30, 71, 71))
+        disc.putalpha(disc.getchannel("A").point(lambda a: 255 if a == 255 else 0))
+        parts["moon_face"].paste(disc, (cx-20, cy-20))
+        ink = layer("orbit")
         for n in range(12):
             a = tau*n/12 + (.5 if eclipse else .1)*t/12
             radius = r
@@ -318,10 +357,6 @@ vbbkvagkbvagkbvag
         star(u, v-2, W)
 
     def head():
-        nonlocal ink
-        face = Image.new("RGBA", (144, 140))
-        base = ink
-        ink = ImageDraw.Draw(face)
         a, b = x+22+reach, neck-25
         # 两耳前后错位，长吻后缘与颚轴衔接。
         poly(K, (a+9,b+6), (a+21,b-15), (a+23,b+5))
@@ -376,31 +411,40 @@ ilillwwllliuiuu      lw w   w  w
         else:
             line(K, 3, (a+16,b+10), (a+21,b+10))
         if angle:
-            face = face.rotate(angle, resample=Image.Resampling.NEAREST, center=(a+5, b+11))
-        ink = base
-        sprite._img().alpha_composite(face)
+            parts["head"] = parts["head"].rotate(angle, resample=Image.Resampling.NEAREST, center=(a+5, b+11))
 
+    ink = layer("moon")
     moon()
+    ink = layer("tail")
     tail()
+    ink = layer("far_hind_leg")
     leg(False, False)
+    ink = layer("far_front_leg")
     leg(True, False)
+    ink = layer("body")
     body()
+    ink = layer("near_hind_leg")
     leg(False, True)
+    ink = layer("near_front_leg")
     leg(True, True)
+    ink = layer("mane")
     mane()
+    ink = layer("head")
     head()
-    sprite.outline(K, diagonals=True)
-    return sprite.composite().resize((288, 280), Image.Resampling.NEAREST)
+    return parts
 
 
 if __name__ == "__main__":
+    from layers import save_layers, outline
+
+    phases = Image.new("RGBA", (505, 202))
+    for row in range(2):
+        for phase in range(5):
+            phases.paste(phase_disc(row, phase), (phase*101, row*101))
+    phases.save(ASSETS / "fudi/boss-motion/moon-phases.png")
     for eclipse, key in [(False, "H08"), (True, "H08-eclipse")]:
-        atlas = Image.new("RGBA", (288*8, 280*10))
-        for i in range(76):
-            image = render(eclipse, i)
-            x, y, right, bottom = image.getbbox()
-            assert x > 0 and y > 0 and right < 288 and bottom < 280, (key, i, image.getbbox())
-            atlas.paste(image, (288*(i%8), 280*(i//8)))
-            if not eclipse and i == 0:
-                image.crop(image.getbbox()).save(ASSETS / "characters/bosses/H08.png")
-        atlas.save(ASSETS / "fudi/boss-motion" / f"{key}.png")
+        frames = [render(eclipse, i) for i in range(76)]
+        save_layers(key, frames, outline_color=K)
+        if not eclipse:
+            image = outline(frames[0], K).resize((288, 280), Image.Resampling.NEAREST)
+            image.crop(image.getbbox()).save(ASSETS / "characters/bosses/H08.png")

@@ -1,7 +1,13 @@
 const $ = id => document.getElementById(id)
 const letters = ['A','B']
 const defaults = {key:'j', boss:'H03', percent:100, seconds:10, bolts:3, armorValue:0}
-let gear, settings, trial, draft
+let gear, settings, trial, draft, conditions
+const modifiers = {
+  ruins: ['泉韵印', 'K / I +12% · 回蓝 6.5/秒'],
+  kilnwood: ['阻燃印', '火伤 +20%'],
+  quarry: ['重锻印', '破防直伤再增 15%'],
+  stagger: ['开场破防', '前 3 秒直伤 ×1.5']
+}
 const fmt = value => Number(value.toFixed(2)).toLocaleString('zh-CN')
 const seconds = value => `${fmt(value)} 秒`
 const options = (pairs, selected) => pairs.map(([id,name]) =>
@@ -34,8 +40,12 @@ function kit(i, build) {
     </div>`
   }).join('')
   const effects = []
-  if (weapon) effects.push(`<li><b>武器</b>${weapons[weapon][4]}</li>`)
+  if (weapon) {
+    const description = build.kilnwood && build.weapon==='w01' ? '斩击或回旋斩命中 0.35 秒后追加 12 点火伤，共享 2 秒冷却。' : weapons[weapon][4]
+    effects.push(`<li><b>武器</b>${description}</li>`)
+  }
   for (const [id,[title,...text]] of Object.entries(series)) {
+    if (id==='s2' && build.kilnwood) text[1] = '灼烧每秒 8 点，持续 3 秒'
     ;[2,4,5].forEach((n,j) => {
       if (build.counts[id]>=n) effects.push(`<li><b>${title} ${n}</b>${text[j]}</li>`)
     })
@@ -48,6 +58,11 @@ function kit(i, build) {
       ${weapon ? `<img src="${art(weapon)}" alt="${name}">` : ''}
     </div>
     <div class="stats"><span>攻击加成<b>+${build.attack}</b></span><span>防御<b>${build.defense}</b></span><span>移速<b>${260+build.speed}</b></span></div>
+    <div class="modifiers" role="group" aria-label="${letter} 护符与破防">
+      ${Object.entries(modifiers).map(([id,[title,description]])=>`<label>
+        <input type="checkbox" data-condition="${id}" aria-label="${letter} ${title}" ${build[id] ? 'checked' : ''}>
+        <span>${title}<small>${description}</small></span></label>`).join('')}
+    </div>
     <div class="rack"><div class="item labels"><span>部位</span><span>装备</span><span>品质</span><span>融合</span></div>${rows}</div>
     <div class="effects"><h3>已激活效果</h3><ul>${effects.join('') || '<li>暂无装备效果</li>'}</ul></div>`
   $('kit'+i).querySelector('option[value="custom"]').disabled = true
@@ -94,13 +109,14 @@ const metrics = [
   ['冷却', r=>`${Number((r.delay/1000).toFixed(4))} 秒`],
   ['直接伤害', r=>fmt(r.parts.direct)],
   ['灼烧', r=>fmt(r.parts.burn)],
+  ['风火卷', r=>fmt(r.parts.whirl)],
   ['回响 / 余震', r=>fmt(r.parts.extra)]
 ]
 function compareRows(rows,runs) {
   return rows.map(([label,read])=>`<div class="compare"><span>${label}</span><b class="a">${read(runs[0])}</b><b class="b">${read(runs[1])}</b></div>`).join('')
 }
 function results() {
-  const builds = gear.map(equip)
+  const builds = gear.map((items,i)=>({...equip(items), ...conditions[i]}))
   const compute = bossFight => builds.map((build,i)=>simulate(build,settings,trial[i],bossFight))
   return {builds, runs:compute(false), fights:compute(true)}
 }
@@ -144,6 +160,7 @@ function draw() {
 
 function reset() {
   gear = [outfit('s1','w01-ashen-echo'),outfit('s2','w06-falling-crag')]
+  conditions = [{},{}]
   $('benchSkill').value = 'j'
   $('benchTrial').checked = false
   drawBenchmark()
@@ -191,13 +208,19 @@ function clearTrial() {
 $('clear').onclick = clearTrial
 $('flag').onclick = e => { if (e.target.id==='remove') clearTrial() }
 $('rulesBtn').onclick = ()=>$('rules').showModal()
-$('copy').onclick = () => {gear[1] = structuredClone(gear[0]); trial[1]=[...trial[0]]; draw()}
+$('copy').onclick = () => {
+  gear[1] = structuredClone(gear[0])
+  trial[1] = [...trial[0]]
+  conditions[1] = {...conditions[0]}
+  draw()
+}
 $('reset').onclick = reset
 for (const i of [0,1]) {
   const panel = $('kit'+i)
   panel.onchange = ({target}) => {
     const field = target.dataset.field
-    if (field==='set') gear[i] = [gear[i][0], ...outfit(target.value,'').slice(1)]
+    if (target.dataset.condition) conditions[i][target.dataset.condition] = target.checked
+    else if (field==='set') gear[i] = [gear[i][0], ...outfit(target.value,'').slice(1)]
     else {
       const item = gear[i][target.closest('.item').dataset.slot]
       if (field==='level') item.level=Number(target.value)
@@ -241,6 +264,7 @@ $('export').onclick = () => {
     return item.id ? `${item.mutated?'异变':'普通'}·${items[item.id][0]} +${item.level}` : '空'
   })]))
   rows.push(['攻击加成',...builds.map(b=>b.attack)],['防御',...builds.map(b=>b.defense)],['移速',...builds.map(b=>260+b.speed)],
+    ...Object.entries(modifiers).map(([id,[name]])=>[name, ...builds.map(b=>b[id] ? '开启' : '关闭')]),
     ['假设词条',...trial.map(allocation)],['假设护甲',settings.armorValue,settings.armorValue],
     ['招式',...builds.map(b=>skills[settings.key][0]+(['k','i'].includes(settings.key)&&b.weapon==='w03'?` ×${settings.bolts}`:''))],
     ['计时（秒）',settings.seconds,settings.seconds],['目标',...builds.map(()=>`${bosses[settings.boss][0]} ${settings.percent}%`)],

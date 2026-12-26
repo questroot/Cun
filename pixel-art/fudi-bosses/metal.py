@@ -136,7 +136,7 @@ def animate(r, skill, i):
 
     center = (dx, dy)
     # Feet stay planted when the torso pitches, with a small outward brace.
-    d = ImageDraw.Draw(r.frame)
+    d = r.pen("thighs")
     for side in (-1, 1):
         hip = rotate((base[0]+side*12,base[1]-5), base, lean, center)
         knee = ((60 if diver else 66)+side*(20+stride+step),
@@ -166,7 +166,7 @@ def animate(r, skill, i):
         draw("hammer", hammer, grip)
     draw("cuff", elbow, joint)
     if isinstance(skill, int) and 2 <= i < 10:
-        d = ImageDraw.Draw(r.frame)
+        d = r.pen("pressure" if diver else "chain")
         def coord(point, pivot, angle, move):
             x, y = rotate(point, r.pivots[pivot], angle, move)
             return round(x)+r.origin[0], round(y)+r.origin[1]

@@ -218,6 +218,7 @@ func _pay_chest(chest: Dictionary) -> void:
 		game.states[game.region].pickups.append({"item": materials[rng.randi_range(0, materials.size() - 1)], "position": chest.position + Vector2(i * 16, 0), "chest_drop": true})
 	if game.hard_mode:
 		game.states[game.region].pickups.append({"item": "crystal", "position": chest.position, "chest_drop": true})
+	game.world_events.autumn_drop(chest.position)
 
 func targets(id: String) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -264,6 +265,7 @@ func collect_defeated() -> void:
 				living += int(int(mob.hp) > 0)
 				if int(mob.hp) <= 0 and not mob.paid:
 					mob.paid = true
+					game.world_events.summer_drop(mob.position, id)
 					var item := Loot.roll_monster(id, rng)
 					if not item.is_empty():
 						game._spawn_equipment(id, item, mob.position, "chest_guard_drop")
@@ -321,7 +323,7 @@ func tick(delta: float) -> void:
 			chest.warning = maxf(0, float(chest.warning) - delta)
 			continue
 		for mob: Dictionary in chest.mobs:
-			if int(mob.hp) <= 0:
+			if int(mob.hp) <= 0 or game.equipment.effects.paralyzed(mob):
 				continue
 			mob.flash = maxf(0, float(mob.flash) - delta)
 			mob.attack_fx = maxf(0, mob.attack_fx - delta)
@@ -484,7 +486,7 @@ func _draw_health(canvas: Control, guard: Dictionary, height: float, name: Strin
 	game.draw_field_label(top + Vector2(width, -7), name, 15, Color("#e4c3f5"))
 
 func draw_minimap() -> void:
-	if not initialized:
+	if not initialized or game.companion.active == "cen-chi":
 		return
 	for chest: Dictionary in regions[game.region]:
 		if chest.state != "opened":

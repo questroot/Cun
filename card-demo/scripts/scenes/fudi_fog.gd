@@ -4,6 +4,7 @@ const Maps = preload("res://scripts/scenes/fudi_maps.gd")
 const Landscape = preload("res://scripts/scenes/fudi_landscape.gd")
 const ROOMS := ["chamber", "hoist"]
 const RANGE := 19
+var radius := RANGE
 var memory := {}
 var mask: Image
 var sight: ImageTexture
@@ -79,22 +80,25 @@ func in_sight(point: Vector2) -> bool:
 	var p := Vector2i((point / cell).floor())
 	return Rect2i(Vector2i.ZERO, mask.get_size()).has_point(p) and mask.get_pixelv(p).r > 0
 
-func explore(foot: Vector2) -> void:
+func explore(foot: Vector2, scout := false) -> void:
+	var next_radius := roundi(RANGE * 1.25) if scout else RANGE
 	material.set_shader_parameter("foot", foot / cell)
 	var tile := Vector2i((foot / cell).floor())
-	if tile == center: return
+	if tile == center and radius == next_radius: return
 	var dims := mask.get_size()
 	var bounds := Rect2i(Vector2i.ZERO, dims)
 	# Clear only the last patch, keeping the green exploration channel.
 	if center.x >= 0:
-		var patch := Rect2i(center, Vector2i.ONE).grow(RANGE).intersection(bounds)
+		var patch := Rect2i(center, Vector2i.ONE).grow(radius).intersection(bounds)
 		for y in range(patch.position.y, patch.end.y):
 			for x in range(patch.position.x, patch.end.x):
 				if mask.get_pixel(x, y).r > 0: mask.set_pixel(x, y, Color.GREEN)
 	center = tile
-	for i in 160:
-		var step := Vector2.from_angle(TAU * i / 160)
-		for d in RANGE + 1:
+	radius = next_radius
+	var rays := 8 * radius + 8
+	for i in rays:
+		var step := Vector2.from_angle(TAU * i / rays)
+		for d in radius + 1:
 			var at := center + Vector2i((step * d).round())
 			if not bounds.has_point(at): break
 			var index := at.y * dims.x + at.x
@@ -103,7 +107,7 @@ func explore(foot: Vector2) -> void:
 			if d > 1 and walls.get_pixelv(at).r > 0: break
 	# A wall blocks sight beyond it, but the roof above the doorway is still visible.
 	if roof.has_area() and roof.grow(7).has_point(center):
-		var surface := roof.intersection(bounds).intersection(Rect2i(center, Vector2i.ONE).grow(RANGE))
+		var surface := roof.intersection(bounds).intersection(Rect2i(center, Vector2i.ONE).grow(radius))
 		mask.fill_rect(surface, Color.YELLOW)
 		for y in range(surface.position.y, surface.end.y):
 			for x in range(surface.position.x, surface.end.x):

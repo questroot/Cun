@@ -108,7 +108,20 @@ func mark() -> void:
 func check_wolf() -> void:
 	await encounter("H08")
 	var weather = game.get_node("Weather")
+	check(Feedback.MOONS.get_size() == Vector2(505,202), "金月、赤月各五档")
+	for sheet: String in ["H08", "H08-eclipse"]:
+		var poses: Array = Feedback.boss_layers(sheet).poses
+		var anchored := true
+		for pose: Array in poses:
+			anchored = anchored and pose[1][0] == "moon_face" and pose[1][5] == 41 and pose[1][6] == 41 and pose[2][0] == "orbit"
+		check(anchored, "月面在底盘上方、弧刃与星位下方 " + sheet)
 	start_move(0)
+	var duration: float = boss.windup
+	for i in 5:
+		step(duration * (0.1 if i == 0 else 0.2))
+		var power: float = 1.0 - boss.windup / duration
+		check(Feedback.moon_phase(boss, power) == i, "裂爪蓄力依次盈月 " + str(i))
+		await shot("moon_" + str(i))
 	step(boss.windup)
 	check(weather.hour() == 7 and game.health == 81 and not boss.has("hunt_left"), "白天初态裂爪命中无印")
 	start_move(1, Vector2(-75, -75))
@@ -125,6 +138,7 @@ func check_wolf() -> void:
 	var previous: Vector2 = game.player_foot
 	stand(game.move_world(previous, Vector2.LEFT * 110))
 	step(0.63)
+	check(Feedback.moon_phase(boss, 0.0) == 3, "夜猎盯梢维持盈凸月")
 	await shot("mark")
 	step(boss.hunt_left - 0.01)
 	check(boss.windup == 0 and not boss.has("shadow_bite"), "猎印倒计时内跟随玩家")
@@ -132,6 +146,7 @@ func check_wolf() -> void:
 	var locked: Vector2 = boss.target
 	check(locked == game.player_foot and locked != previous and Skills.current(boss) == Skills.SHADOW_BITE and boss.windup == 1.1, "猎印结束才锁定新脚点并给足追咬预警")
 	step(0.8)
+	check(Feedback.moon_phase(boss, 0.0) == 4, "锁定追咬为满月")
 	await shot("shadow_warning")
 	stand(game.move_world(locked, Vector2.RIGHT * 110))
 	step(boss.windup)
@@ -146,6 +161,7 @@ func check_wolf() -> void:
 	step(0.35)
 	check(weather.hour() == 7 and boss.enraged and Feedback.boss_sheet(boss) == "H08-eclipse", "白天半血转蚀月")
 	await shot("phase")
+	check(Feedback.moon_phase(boss, 0.0) == 2, "半血赤月不低于半月")
 	step(1.5)
 	start_move(2, Vector2(-220, 0))
 	stand(game.move_world(game.player_foot, Vector2.DOWN * 50))
@@ -171,6 +187,13 @@ func check_wolf() -> void:
 	mark()
 	step(boss.hunt_left + 0.01)
 	check(boss.has("shadow_bite"), "击杀前狼影已锁定")
+	step(boss.windup)
+	game._damage(boss, boss.max_hp / 4)
+	step(0.2)
+	check(not boss.has("shadow_bite") and Feedback.moon_phase(boss, 0.0) == 4, "四分之一血量常驻赤色满月")
+	await shot("blood_moon")
+	mark()
+	step(boss.hunt_left + 0.01)
 	defeat("H08-eclipse")
 
 func run() -> void:

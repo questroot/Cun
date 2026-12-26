@@ -14,6 +14,7 @@ const DYES := {
 	"s3": ["#5992de", "#435eaa", "#6097df", "#84fcff", "#57dfff"],
 	"s4": ["#059f9f", "#145084", "#0c999d", "#40ffcf", "#efb22c"],
 	"s5": ["#7851bd", "#553475", "#363065", "#fe3466", "#f24aa0"],
+	"arena": ["#f4ad47", "#95404e", "#633052", "#fff1ad", "#ffe384"],
 }
 const ATTACK_ART := preload("res://assets/characters/hero/fudi-attacks.png")
 const DODGE_ART := preload("res://assets/characters/hero/fudi-dodge.png")
@@ -21,7 +22,7 @@ const GEAR := preload("res://scripts/scenes/equipment_catalog.gd")
 const DODGE_CELL := Vector2(224, 160)
 const DODGE_FOOT := Vector2(112, 136)
 const DODGE_DURATION := 0.18
-const ACTION := {"k": 3, "l": 4, "u": 5, "i": 6, "o": 7}
+const ACTION := {"k": 3, "l": 4, "u": 5, "i": 6, "o": 7, "p": 8}
 # Weapon sheets contain one idle, eight walks and five melee motions.
 const WEAPON_GRID := Vector2i(17, 18)
 const CELL := Vector2(224, 224)
@@ -35,6 +36,7 @@ const FRAME_ENDS := {
 	"u": [0.06, 0.12, 0.18, 0.24, 0.30, 0.40],
 	"i": [0.04, 0.12, 0.22, 0.30, 0.39, 0.48],
 	"o": [0.07, 0.15, 0.24, 0.39, 0.50, 0.60],
+	"p": [0.14, 0.40, 0.64, 0.84, 1.16, 1.40],
 }
 var pose_scale := BASE_SCALE
 var facing := "S"
@@ -47,17 +49,20 @@ var reward_material := ShaderMaterial.new()
 var weapon_art: Texture2D
 var dodge_row := 0
 var mantle := Sprite2D.new()
+const STANDING := [0, -90, 2]
 var cloth_time := 0.0
+var collar := STANDING
 var dressed := false
+var arena_dye := false
 var glowing := false
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	reward_material.shader = preload("res://scripts/scenes/fudi_reward_aura.gdshader")
 	mantle.texture = REGALIA
-	mantle.hframes = 6
+	mantle.hframes = 30
 	mantle.vframes = MANTLES.size()
-	mantle.offset = Vector2(0, -60)
+	mantle.offset = Vector2(0, 32)
 	mantle.show_behind_parent = true
 	mantle.hide()
 	add_child(mantle)
@@ -67,8 +72,8 @@ func dress(equipped: Dictionary) -> void:
 	var dyes := PackedColorArray()
 	dressed = false
 	for slot: String in ["top", "legs", "boots", "necklace", "ring"]:
-		if equipped.has(slot):
-			var id: String = equipped[slot].get_slice("-", 0)
+		if arena_dye or equipped.has(slot):
+			var id: String = "arena" if arena_dye else equipped[slot].get_slice("-", 0)
 			dyes.append(Color(DYES[id][dyes.size()]))
 			dressed = true
 		else:
@@ -76,7 +81,7 @@ func dress(equipped: Dictionary) -> void:
 	mantle.visible = equipped.has("top")
 	if mantle.visible:
 		mantle.frame_coords = Vector2i(0, MANTLES.find(equipped.top.get_slice("-", 0)))
-		mantle.flip_h = flip_h
+		_fit_cape(collar)
 	reward_material.set_shader_parameter("dyes", dyes)
 	material = reward_material if dressed or glowing else null
 
@@ -125,11 +130,24 @@ func _sheet(sheet: Texture2D, grid: Vector2i, foot := FOOT) -> void:
 	offset = sheet.get_size() / Vector2(grid) * 0.5 - foot
 	scale = Vector2.ONE * pose_scale
 
+func _fit_cape(anchor: Array) -> void:
+	collar = anchor
+	if not mantle.visible: return
+	var view: int = anchor[2]
+	var side := -1 if flip_h else 1
+	mantle.position = Vector2(side * anchor[0], anchor[1])
+	mantle.flip_h = (view in [3, 4, 5]) != flip_h
+	mantle.show_behind_parent = view < 5
+	# The collar holds at the neck while the hem trails behind a lunge or tucks on a dodge.
+	mantle.rotation = mantle.position.x * 0.008
+	mantle.scale.y = minf(1.0, -mantle.position.y / 84.0)
+	var column: int = [2, 1, 0, 1, 2, 3, 4, 3][view]
+	mantle.frame_coords = Vector2i(column * 6 + int(cloth_time / 0.14), mantle.frame_coords.y)
+
 func _show_attack() -> void:
 	var ends: Array = FRAME_ENDS[action]
 	var step := ends.bsearch(elapsed, false)
-	var anchor: Array = ANCHORS.data["dodge" if action == "dodge" else "attack"][first_frame + step]
-	mantle.position = Vector2(anchor[0], anchor[1])
+	_fit_cape(ANCHORS.data["dodge" if action == "dodge" else "attack"][first_frame + step])
 	if action == "dodge":
 		_sheet(DODGE_ART, Vector2i(16, 12), DODGE_FOOT)
 		frame = dodge_row * 32 + first_frame + step
@@ -137,7 +155,7 @@ func _show_attack() -> void:
 		_sheet(weapon_art, WEAPON_GRID)
 		frame = _weapon_frame(first_frame) + step
 	else:
-		_sheet(ATTACK_ART, Vector2i(16, 24))
+		_sheet(ATTACK_ART, Vector2i(16, 27))
 		frame = first_frame + step
 
 func reset_strike() -> void:
@@ -147,12 +165,11 @@ func reset_strike() -> void:
 	else:
 		_sheet(TRAVELER, Vector2i(13, 5))
 	frame = 0
-	mantle.position = Vector2.ZERO
+	_fit_cape(STANDING)
 
 func update_movement(displacement: Vector2, delta: float) -> void:
 	if mantle.visible:
 		cloth_time = fposmod(cloth_time + delta, 0.84)
-		mantle.frame_coords = Vector2i(int(cloth_time / 0.14), mantle.frame_coords.y)
 	if action != "":
 		elapsed += delta
 		var ends: Array = FRAME_ENDS[action]
@@ -164,11 +181,10 @@ func update_movement(displacement: Vector2, delta: float) -> void:
 	if not walking:
 		walk_elapsed = 0.0
 		frame = 0
-		mantle.position = Vector2.ZERO
+		_fit_cape(STANDING)
 		return
 	var sector := posmod(roundi(displacement.angle() / (PI / 4.0)), 8)
 	facing = DIRECTIONS[sector]
 	walk_elapsed = fposmod(walk_elapsed + delta, 8.0 / FPS)
 	frame = 1 + sector * 8 + int(walk_elapsed * FPS)
-	var anchor: Array = ANCHORS.data.walk[frame - 1]
-	mantle.position = Vector2(-anchor[0] if flip_h else anchor[0], anchor[1])
+	_fit_cape(ANCHORS.data.walk[frame - 1])

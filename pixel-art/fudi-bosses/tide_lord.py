@@ -1,12 +1,8 @@
-"""覆潮渊君。螺壳与潮翼两套动作，原生 144×140，整像素放大到首领帧格。"""
+"""覆潮渊君。螺壳与潮翼两套动作，按遮挡顺序绘制原生 144×140 图层。"""
 from math import cos, sin, pi, tau, radians
 from pathlib import Path
-import sys
 
 from PIL import Image, ImageDraw
-
-sys.path.insert(0, str(Path.home() / ".codex/skills/pixel-art-studio/scripts"))
-from pixelstudio import Sprite
 
 ASSETS = Path(__file__).resolve().parents[2] / "card-demo/assets"
 K, S, B, D, U, I, L = "#0d0b22", "#171634", "#232454", "#293d7b", "#3565a0", "#649fd0", "#accfee"
@@ -41,9 +37,12 @@ def bezier(a, b, c, d):
     return points
 
 
-def render(tide, frame):
-    sprite = Sprite(144, 140)
-    ink = ImageDraw.Draw(sprite._img())
+def render(tide, frame) -> dict[str, Image.Image]:
+    parts = {}
+
+    def layer(name):
+        parts[name] = Image.new("RGBA", (144, 140))
+        return ImageDraw.Draw(parts[name])
 
     def line(color, width, *points):
         ink.line(points, color, width, joint="curve")
@@ -216,16 +215,21 @@ def render(tide, frame):
         line(M, 1, *curl[-9:])
 
     for n in range(2):
+        ink = layer(f"tendril_{n}")
         tendril(n)
     if tide:
         for side in (-1, 1):
+            ink = layer("wing_left" if side < 0 else "wing_right")
             wing(side)
     else:
+        ink = layer("shell")
         shell()
 
     # 披风的三层鱼鳍和贝甲束腰。
     for n in range(4, 6):
+        ink = layer(f"tendril_{n}")
         tendril(n)
+    ink = layer("cloak")
     for j in (-2, 2, -1, 1, 0):
         tx = x+j*10+round(4*sin(phase+j))
         ty = (118 if tide else 108) - abs(j)*7 + bob
@@ -238,9 +242,11 @@ def render(tide, frame):
         jewel(tx, ty-10, 2, glow)
 
     for n in (2, 3):
+        ink = layer(f"tendril_{n}")
         tendril(n)
 
     # 外盘在头盔后旋转，盘缘每三格一颗螺钿。
+    ink = layer("halo")
     cy = y-20
     radius = 25 if tide else 18
     oval(x, cy, radius, radius, S, V, 3)
@@ -257,6 +263,7 @@ def render(tide, frame):
     orbit(x, cy, radius+8, 9, -.34, False)
 
     # 胸甲
+    ink = layer("breastplate")
     stamp(x-17, y-12, """        ss     sssssss
     suuubbbs  ssuuddbbbs     uu
   uudduiilluuuddddddduiiiilluuusb
@@ -310,6 +317,8 @@ def render(tide, frame):
         jewel(*at(-25, 0), 2, glow)
 
     for side in (1, -1):
+        hand = "right" if side == 1 else "left"
+        ink = layer(f"arm_{hand}")
         shoulder = (x+side*16, y-6)
         reach = 30 if tide else 16
         u = min(102 if tide else 110, x+side*reach+(ax if side == 1 else bx))
@@ -322,7 +331,9 @@ def render(tide, frame):
         oval(*elbow, 5, 5, D, V, 2)
         oval(*elbow, 4, 4, None, G)
         if side == 1 and (tide or strength > .1):
+            ink = layer("trident")
             trident(u, v, .88 if tide else .60)
+        ink = layer(f"glove_{hand}")
         oval(u, v, 7, 6, K)
         stamp(u-5, v-5, """  aagggga
  vguuuuuugv
@@ -334,7 +345,9 @@ kbbdbdudbsk
   kvgggak
    krrrk""")
         if side < 0 and strength > .15:
+            ink = layer("pearl")
             jewel(u, v-8, 2+round(4*strength), glow)
+        ink = layer(f"pauldron_{hand}")
         p, q = shoulder
         poly(K, (p-side*7, q), (p+side*13, q-14), (p+side*11, q+6), (p, q+10))
         for k in (2, 1, 0):
@@ -345,8 +358,10 @@ kbbdbdudbsk
             line(I, 2, (p-side*2, level-2), (p+side*10, level-10))
         jewel(p+side*3, q, 3, glow)
 
+    ink = layer("orbit_front")
     orbit(x, cy, radius+8, 9, -.34, True)
     # 右转的鳍面盔，玄蓝面甲下只有一道潮光。
+    ink = layer("helmet")
     stamp(x-10, cy-11, """        g    f
    u   agv  fg    i
    iu  agv afg   iu
@@ -373,6 +388,7 @@ iuuubbdssbsbdagvugd
         line(M, 1, (x+4, cy), (x+10, cy))
     if tide:
         # 与头盔留出负空间的浮冠。
+        ink = layer("crown")
         h = cy-17+round(2*cos(phase))
         for i in (-2, -1, 0, 1, 2):
             p = x+i*6
@@ -383,18 +399,15 @@ iuuubbdssbsbdagvugd
         line(A, 4, (x-15, h-1), (x, h+2), (x+15, h-1))
         line(F, 1, (x-15, h-2), (x, h+1), (x+15, h-2))
         jewel(x, h-1, 3, glow)
-    sprite.outline(K, diagonals=True)
-    return sprite.composite().resize((288, 280), Image.Resampling.NEAREST)
+    return parts
 
 
 if __name__ == "__main__":
+    from layers import save_layers, outline
+
     for tide, key in [(False, "H07"), (True, "H07-tide")]:
-        atlas = Image.new("RGBA", (288*8, 280*10))
-        for i in range(76):
-            image = render(tide, i)
-            x, y, right, bottom = image.getbbox()
-            assert x > 0 and y > 0 and right < 288 and bottom < 280, (key, i, image.getbbox())
-            atlas.paste(image, (288*(i%8), 280*(i//8)))
-            if not tide and i == 0:
-                image.crop(image.getbbox()).save(ASSETS / "characters/bosses/H07.png")
-        atlas.save(ASSETS / "fudi/boss-motion" / f"{key}.png")
+        frames = [render(tide, i) for i in range(76)]
+        save_layers(key, frames, outline_color=K)
+        if not tide:
+            image = outline(frames[0], K).resize((288, 280), Image.Resampling.NEAREST)
+            image.crop(image.getbbox()).save(ASSETS / "characters/bosses/H07.png")

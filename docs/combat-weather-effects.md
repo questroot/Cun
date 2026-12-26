@@ -58,13 +58,15 @@ python -B pixel-art/fudi-bosses/moon_fx.py
 
 空格沿 WASD 方向闪身，松开方向键时沿面朝方向。闪身持续 0.18 秒，前 0.14 秒可避开来袭，最多移动 156 世界单位，受地形限制，冷却 0.90 秒。闪身收势或 J 冷却的最后 0.14 秒可提前按一次 J。三段命中的停顿和冲击逐段加重，末段交叉震击，空挥不顿帧。伤害沿用原数值。
 
-空手与五把武器均有八向闪身图，每向四帧。[角色投影](../card-demo/scripts/scenes/fudi_hero_shadow.gd)按当天光照压扁当前动作帧，进入建筑或树荫时淡出，树后保留轮廓与脚底接触影。
+[福地动作脚本](../pixel-art/fudi-hero/bake_traveler.py)生成空手与五把武器的闪身图，每种八向、每向四帧。运行 `python -B pixel-art/fudi-hero/bake_traveler.py` 可重建行走、攻击和闪身。[角色投影](../card-demo/scripts/scenes/fudi_hero_shadow.gd)按当天光照压扁当前动作帧，进入建筑或树荫时淡出，树后保留轮廓与脚底接触影。
 
-[主角动作](../card-demo/scripts/scenes/fudi_hero.gd)使用八组八方向攻击动作，每个方向六帧。J 连按依次横斩、逆挑、交叉斩，间隔达到 0.90 秒或切图时重置。J、L、U 随装备切换[手持外观](fudi-equipment.md#手持外观)，K 和 O 保留施法手势，I 保留弓箭。
+[主角动作](../card-demo/scripts/scenes/fudi_hero.gd)为七招绘制九组攻击动作，每组八方向，每个方向六帧。J 连按依次横斩、逆挑、交叉斩，间隔达到 0.90 秒或切图时重置。J、L、U 随装备切换[手持外观](fudi-equipment.md#手持外观)，K、O、P 各有施法手势，I 保留弓箭。
 
-K 侧身伸手打出带螺旋彗尾的灵弹，装备棱光长刀时改为三发。L 俯身砸地，脚下向外扩散波纹与晶刺。坠岩重锤的 L 使用金色地裂，0.45 秒后随余震再扩散一波。可在[武学页](fudi-refinements.md)学习 U 旋身环斩、I 拉弓贯穿、O 举手引雷。飞弹和攻击短暂照亮附近地面。
+K 侧身伸手打出带螺旋彗尾的灵弹，装备棱光长刀时改为三发。L 俯身砸地，脚下向外扩散波纹与晶刺。坠岩重锤的 L 使用金色地裂，0.45 秒后随余震再扩散一波。可在[武学页](fudi-refinements.md#学习武学)学习 U 回旋斩、I 穿云箭、O 引雷诀和 P 万影化龙。飞弹和攻击短暂照亮附近地面。
 
 U 回旋斩的[旋风](../card-demo/scripts/scenes/fudi_player_vfx.gd)分身前、身后两层，各 16 帧，与原有斩弧一起播放。出手时判伤一次，默认半径 144，持骨枝长戟时为 180。移步后余风留在原地。武学页同步展示当前武器和旋风。运行 `node pixel-art/combat-weather/whirl.mjs ../pixelfx` 可[重建图集](../pixel-art/combat-weather/whirl.mjs)。
+
+P 万影化龙起手时，24 道暗影分前后两层，绕主角盘旋 0.84 秒，汇成黑色核心。主角出指时锁定落点，墨龙扑出 0.32 秒，合颌时判伤一次并震开地面波纹。运行 `node pixel-art/combat-weather/ink-vortex.mjs ../pixelfx` 重建[聚影图集](../pixel-art/combat-weather/ink-vortex.mjs)，运行 `python -B pixel-art/combat-weather/ink_dragon.py` 重建[龙首与咬合动画](../pixel-art/combat-weather/ink_dragon.py)。
 
 命中时短暂停住动作和特效，镜头按受力方向回弹，敌人闪亮并播放受击动作。普通目标受 J、K、L 攻击分别停顿约 42、24、60 毫秒。空挥不触发，群体命中共用一次震动。角色碰撞坐标、基础招式的伤害和战斗计时保持原有规则。
 

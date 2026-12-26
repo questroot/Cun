@@ -10,6 +10,8 @@ signal closed
 var current_region := "city"
 var selected_region := "city"
 var wander_region := ""
+var bounty := {}
+const BOUNTY_COLOR := Color("#ff99d8")
 var resource_provider: Callable
 var can_travel := false
 var map_surface: Control
@@ -146,6 +148,11 @@ func _draw_map() -> void:
 	if not wander_region.is_empty():
 		_diamond(_map_position(wander_region) + Vector2(0, -23), Color("#73caff"))
 		map_surface.draw_string(ThemeDB.fallback_font, Vector2(8, map_surface.size.y - 36), "◆ 长祷者", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#73caff"))
+	if not bounty.is_empty():
+		var box: Rect2 = region_buttons[bounty.region].get_rect()
+		_diamond(box.position + Vector2(-9, box.size.y * 0.5), BOUNTY_COLOR)
+		map_surface.draw_rect(box.grow(3), BOUNTY_COLOR, false, 2)
+		map_surface.draw_string(ThemeDB.fallback_font, Vector2(8, map_surface.size.y - 60), "◆ 精英悬赏", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, BOUNTY_COLOR)
 	if has_meta("task_provider"):
 		var goal: Dictionary = get_meta("task_provider").call()
 		if not goal.is_empty():
@@ -160,6 +167,8 @@ func _draw_map() -> void:
 
 func open(region: String) -> void:
 	current_region = region
+	if has_meta("bounty_provider"):
+		bounty = get_meta("bounty_provider").call()
 	if has_meta("wander_provider"):
 		wander_region = get_meta("wander_provider").call()
 	for id: String in region_buttons:
@@ -202,6 +211,9 @@ func select_region(id: String) -> void:
 	_line(str(data.name), 28, Color("#f0d69a"))
 	_line(str(data.game) + ("  ·  当前位置" if id == current_region else "  ·  资源概览"), 16)
 	if id in Maps.IDS:
+		if not bounty.is_empty():
+			_line("精英悬赏 · %s · %s头目" % [Catalog.REGIONS[bounty.region].name, bounty.affix], 18, BOUNTY_COLOR)
+			if id == bounty.region: _line("击败可获一件异变装备，或玄铁 ×4 与灵晶 ×3。", 16)
 		if travel_button.disabled:
 			_line("请先经辐射传送门探索一次后解锁快传", 17, Color("#ffd39a"))
 		if not wander_region.is_empty():

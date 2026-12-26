@@ -48,6 +48,7 @@ func smash(game, pot: Dictionary, direction: Vector2) -> void:
 	breaks.append({"foot": foot, "direction": direction, "age": 0.0})
 	game.enemy_feedback.strike(foot - CENTER, direction, 2.4)
 	game.sound_requested.emit("pot_break")
+	game.world_events.autumn_drop(foot)
 	game.persistence.request_save()
 
 func tick(delta: float) -> void:

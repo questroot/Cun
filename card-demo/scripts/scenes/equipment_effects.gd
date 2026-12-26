@@ -10,11 +10,12 @@ var heal_ready := 0.0
 var heal_glow := 0.0
 var flame_left := 0.0
 var echo_ready := 0.0
+var fire_ready := 0.0
 var shield_charge := 0.0
 var shield_points := 0
 var pending: Array[Dictionary] = []
 var burns: Array[Dictionary] = []
-var slowed: Array[Dictionary] = []
+var impaired: Array[Dictionary] = []
 var visuals: Array[Dictionary] = []
 var banner: Label
 var notice := ""
@@ -81,7 +82,7 @@ func incoming_damage(amount: int) -> int:
 static func armor_damage(amount: int, defense: int) -> int:
 	return maxi(1, ceili(amount * maxf(0.30, 40.0 / (float(maxi(0, defense)) + 40.0))))
 
-func after_hit(target: Dictionary, kind: String, hp_before: int) -> void:
+func after_hit(target: Dictionary, kind: String, hp_before: int, direct: int) -> void:
 	if kind == "" or game.health <= 0:
 		return
 	if count("s1") >= 5 and elapsed + 0.000001 >= heal_ready and game.health < 100:
@@ -94,27 +95,77 @@ func after_hit(target: Dictionary, kind: String, hp_before: int) -> void:
 		if _executes(target, hp_before):
 			game.mana = minf(game.MAX_MANA, game.mana + 8)
 		return
+	if kind == "l":
+		_shatter(target, direct)
+		if target.hp <= 0: return
+	if kind in ["l", "o"] and game.world_events.chilling():
+		_impair(target, "chill_until", 1.5)
 	if count("s2") >= 4:
-		var found := false
-		for burn: Dictionary in burns:
-			if is_same(burn.target, target):
-				# Refresh duration without postponing the next damage tick.
-				burn.until = elapsed + 3.0
-				found = true
-		if not found:
-			burns.append({"target": target, "next": elapsed + 1.0, "until": elapsed + 3.0})
+		var burning := _ignite(target)
+		if (kind == "u" and burning) or game.get_node("Weather").current_weather(game.region) == "wind":
+			_fire_whirl(target)
+	elif kind == "u" and burns.any(func(burn): return is_same(burn.target, target)):
+		_fire_whirl(target)
+	if target.hp <= 0: return
 	if kind in ["j", "u"] and weapon() == "w01-ashen-echo" and elapsed + 0.000001 >= echo_ready:
 		echo_ready = elapsed + 2.0
 		flame_left = 0.58
 		pending.append({"kind": "echo", "target": target, "at": elapsed + 0.35})
 	if kind in ["j", "u"] and weapon() == "w05-bone-halberd":
-		target["gear_slow_until"] = elapsed + 2.0
-		var found := false
-		for other: Dictionary in slowed:
-			found = found or is_same(other, target)
-		if not found:
-			slowed.append(target)
+		_impair(target, "gear_slow_until", 2.0)
 		pulse(target.position, "骨枝缚根", Color("#a9db9a"), "H02-grove")
+
+func _impair(target: Dictionary, key: String, duration: float) -> void:
+	target[key] = elapsed + duration
+	if not impaired.any(func(other): return is_same(other, target)): impaired.append(target)
+
+func paralyzed(target: Dictionary) -> bool:
+	return target.get("shock_until", 0.0) > elapsed
+
+func chain_lightning(primary: Dictionary) -> void:
+	var source: Vector2 = primary.position
+	if not game.get_node("Weather").is_wet_combat(game.region, source): return
+	var candidates: Array[Dictionary] = []
+	for enemy: Dictionary in game.combat_targets():
+		if enemy.hp > 0 and not is_same(enemy, primary) and source.distance_to(enemy.position) <= 220:
+			candidates.append(enemy)
+	candidates.sort_custom(func(a, b): return source.distance_squared_to(a.position) < source.distance_squared_to(b.position))
+	var limit := 3 if game.charms.has("wetland") else 2
+	for i in mini(limit, candidates.size()):
+		var enemy := candidates[i]
+		secondary_damage(enemy, 28, "感电连锁", Color("#9cdfff"), "", "impact-bolt")
+		visuals.back()["arc_from"] = source
+		if enemy.has("skill_index"):
+			game.get_node("Bosses").damage_poise(enemy, 18)
+		elif enemy.hp > 0:
+			_impair(enemy, "shock_until", 0.8)
+
+func _ignite(target: Dictionary) -> bool:
+	for burn: Dictionary in burns:
+		if is_same(burn.target, target):
+			# Refresh duration without postponing the next damage tick.
+			burn.until = elapsed + 3.0
+			return true
+	burns.append({"target": target, "next": elapsed + 1.0, "until": elapsed + 3.0})
+	return false
+
+func _fire_damage(amount: int) -> int:
+	return ceili(amount * 1.2) if game.charms.has("kilnwood") else amount
+
+func _fire_whirl(target: Dictionary) -> void:
+	if elapsed < fire_ready: return
+	fire_ready = elapsed + 1.5
+	pulse(target.position, "风火卷", Color("#ffb46a"), "fire-whirl", 165)
+	for enemy: Dictionary in game.combat_targets():
+		if enemy.hp <= 0 or target.position.distance_to(enemy.position) > 165: continue
+		_ignite(enemy)
+		secondary_damage(enemy, _fire_damage(24), "爆燃", Color("#ff9760"), "status-burn", "proc-echo")
+
+func _shatter(target: Dictionary, amount: int) -> void:
+	if amount <= 0 or target.hp <= 0: return
+	if enemy_speed_scale(target) == 1.0 and game.get_node("Weather").current_weather(game.region) != "snow": return
+	var bonus := ceili(amount * 0.35 * (1.15 if game.charms.has("snowridge") else 1.0))
+	secondary_damage(target, mini(35, bonus), "碎冰重击", Color("#acebff"), "status-freeze", "status-freeze")
 
 func after_attack(kind: String, radius: float, windup: float) -> void:
 	if count("s2") >= 4:
@@ -126,7 +177,8 @@ func queue_quake(point: Vector2, radius: float, damage: int) -> void:
 	pending.append({"kind": "quake", "position": point, "radius": radius, "damage": damage, "at": elapsed + 0.45})
 
 func enemy_speed_scale(target: Dictionary) -> float:
-	return 0.65 if float(target.get("gear_slow_until", 0.0)) > elapsed else 1.0
+	if target.get("gear_slow_until", 0.0) > elapsed: return 0.65
+	return 0.85 if target.get("chill_until", 0.0) > elapsed else 1.0
 
 func loadout_changed() -> void:
 	clear_transients()
@@ -138,9 +190,12 @@ func loadout_changed() -> void:
 func clear_transients() -> void:
 	pending.clear()
 	burns.clear()
-	for target: Dictionary in slowed:
+	fire_ready = 0.0
+	for target: Dictionary in impaired:
 		target.erase("gear_slow_until")
-	slowed.clear()
+		target.erase("chill_until")
+		target.erase("shock_until")
+	impaired.clear()
 	visuals.clear()
 	heal_glow = 0.0
 	flame_left = 0.0
@@ -152,6 +207,10 @@ func tick(delta: float) -> void:
 	if delta <= 0 or game.finished or game._paused():
 		return
 	elapsed += delta
+	for i in range(impaired.size() - 1, -1, -1):
+		var enemy := impaired[i]
+		if enemy.hp <= 0 or (not paralyzed(enemy) and enemy_speed_scale(enemy) == 1.0):
+			impaired.remove_at(i)
 	if count("s3") >= 5:
 		shield_charge += delta
 		if shield_charge + 0.000001 >= 8.0:
@@ -163,18 +222,22 @@ func tick(delta: float) -> void:
 		if elapsed + 0.000001 < float(effect.at):
 			continue
 		if effect.kind == "echo":
-			secondary_damage(effect.target, 10, "余烬回响", Color("#f6b576"), "", "proc-echo")
+			if effect.target.hp > 0:
+				secondary_damage(effect.target, _fire_damage(10), "余烬回响", Color("#f6b576"), "", "proc-echo")
+				if game.get_node("Weather").current_weather(game.region) == "wind": _fire_whirl(effect.target)
 		else:
 			pulse(effect.position, "坠岩余震", Color("#e8bf87"), "attack-quake-wave", effect.radius)
 			for target: Dictionary in game.combat_targets():
 				if Vector2(target.position).distance_to(effect.position) <= float(effect.radius):
+					var before: int = target.hp
 					secondary_damage(target, effect.damage, "余震", Color("#e8bf87"))
+					_shatter(target, before - target.hp)
 		pending.remove_at(i)
 	for i in range(burns.size() - 1, -1, -1):
 		var burn: Dictionary = burns[i]
 		# Catch up all due ticks, including the final one at exactly three seconds.
 		while float(burn.next) <= elapsed + 0.00001 and float(burn.next) <= float(burn.until) + 0.00001 and int(burn.target.hp) > 0:
-			secondary_damage(burn.target, 6, "烽炉灼烧", Color("#ff9e67"), "status-burn")
+			secondary_damage(burn.target, _fire_damage(6), "烽炉灼烧", Color("#ff9e67"), "status-burn")
 			burn.next += 1.0
 		if elapsed >= float(burn.until) or int(burn.target.hp) <= 0:
 			burns.remove_at(i)
@@ -221,8 +284,12 @@ func draw_world() -> void:
 		var color: Color = effect.color
 		color.a = clampf(float(effect.life) / 0.75, 0, 1)
 		var age := 0.75 - float(effect.life)
+		if effect.has("arc_from"):
+			PixelVFX.draw_chain(game.world_canvas, effect.arc_from, effect.position, age)
 		if effect.fx == "attack-quake-wave":
 			PixelVFX.draw_quake_wave(game.world_canvas, effect.position, age, effect.radius, color)
+		elif effect.fx == "fire-whirl":
+			PixelVFX.draw_fire_whirl(game.world_canvas, effect.position, effect.radius, age)
 		else:
 			var tint := color if effect.fx == "pickup-flash" else Color(1, 1, 1, color.a)
 			var center: Vector2 = effect.position if effect.fx == "H02-grove" else effect.position - Vector2(0, 22)
@@ -233,9 +300,11 @@ func draw_ailments() -> void:
 	for burn: Dictionary in burns:
 		if int(burn.target.hp) > 0:
 			draw_target_ailment(burn.target, "status-burn", burn.until - elapsed)
-	for target: Dictionary in slowed:
-		if float(target.gear_slow_until) > elapsed and int(target.hp) > 0:
-			draw_target_ailment(target, "status-freeze", float(target.gear_slow_until) - elapsed)
+	for target: Dictionary in impaired:
+		if target.hp <= 0: continue
+		if paralyzed(target): draw_target_ailment(target, "status-stun", target.shock_until - elapsed)
+		var slow_end := maxf(target.get("gear_slow_until", 0.0), target.get("chill_until", 0.0))
+		if slow_end > elapsed: draw_target_ailment(target, "status-freeze", slow_end - elapsed)
 
 func draw_target_ailment(target: Dictionary, key: String, time_left: float) -> void:
 	var size := 2.0 if target.has("skill_index") else 1.0

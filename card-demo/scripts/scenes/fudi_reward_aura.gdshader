@@ -40,14 +40,13 @@ vec3 silk(float phase) {
 
 void fragment() {
 	vec4 body = COLOR;
-	// The lossless sprites encode the equipped slot in the blue channel of neutral cloth.
-	vec3 ink = texture(TEXTURE, UV).rgb;
-	int slot = int(round((ink.b - ink.r) * 255.0)) - 1;
-	int edge = int(round((ink.r - ink.g) * 255.0));
-	if (slot >= 0 && slot < 5 && edge >= 0 && edge <= 1 && dyes[slot].a > 0.0) {
-		float value = ink.r;
+	// Low bits of the lossless clothing palette store slot, material and shade.
+	ivec3 ink = ivec3(round(texture(TEXTURE, UV).rgb * 255.0));
+	int slot = ink.r & 7;
+	if (slot < 5 && (ink.g & 7) == 3 && dyes[slot].a > 0.0) {
+		float value = (58.0 + 32.0 * float(ink.b & 7)) / 255.0;
 		vec3 dye = dyes[slot].rgb;
-		if (edge == 1) {
+		if ((ink.g & 8) != 0) {
 			dye = dye.b > dye.g ? vec3(0.77, 0.8, 1.0) : vec3(1.0, 0.69, 0.23);
 		}
 		vec3 dyed = dye * (value * value * 1.52 + 0.05);

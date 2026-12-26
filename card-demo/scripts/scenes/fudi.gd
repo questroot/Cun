@@ -63,8 +63,9 @@ const ATTACKS := {
 	"u": {"damage": 32, "cooldown": 1.8, "radius": 144.0, "name": "回旋斩", "mana": 10, "force": 4.0, "sound": "slash"},
 	"i": {"damage": 36, "cooldown": 2.4, "radius": 0.0, "name": "穿云箭", "mana": 12, "force": 3.0, "sound": "cast"},
 	"o": {"damage": 56, "cooldown": 5.0, "radius": 130.0, "name": "引雷诀", "mana": 24, "force": 5.5, "sound": "slam"},
+	"p": {"damage": 108, "cooldown": 8.0, "radius": 150.0, "name": "万影化龙", "mana": 32, "force": 7.5, "sound": "slam"},
 }
-const ATTACK_KEYS := {KEY_J: "j", KEY_K: "k", KEY_L: "l", KEY_U: "u", KEY_I: "i", KEY_O: "o"}
+const ATTACK_KEYS := {KEY_J: "j", KEY_K: "k", KEY_L: "l", KEY_U: "u", KEY_I: "i", KEY_O: "o", KEY_P: "p"}
 var region := "grove"
 var states: Dictionary = {}
 var inventory: Dictionary = {"wood": 0, "herb": 0, "ore": 0, "crystal": 0}
@@ -125,6 +126,10 @@ var camera_pixels := Vector2.ONE
 var dialogue: PanelContainer
 var dialogue_text: Label
 var camp_games := CampGames.new()
+var charms := preload("res://scripts/scenes/fudi_charms.gd").new()
+var arena := preload("res://scripts/scenes/fudi_arena.gd").new()
+var companion := preload("res://scripts/scenes/fudi_companion.gd").new()
+var world_events := preload("res://scripts/scenes/fudi_world_events.gd").new()
 var play_button: Button
 var journal: PanelContainer
 var journal_text: RichTextLabel
@@ -168,6 +173,7 @@ var supplies: Node
 
 ## Fixed observation provider: only painted targets intersecting the clipped world view.
 func play_visible() -> Dictionary:
+	if arena.match_game != null: return arena.match_game.play_visible()
 	if interiors.active: return interiors.play_visible()
 	if not states.has(region) or world_view == null: return {}
 	var result := {"location":Catalog.REGIONS[region].name,"controls":"WASD移动，E附近交互，M地图，B行囊，V学武，" + skills.text,"world_view":{"x":ARENA.position.x,"y":ARENA.position.y,"width":ARENA.size.x,"height":ARENA.size.y}}
@@ -175,6 +181,10 @@ func play_visible() -> Dictionary:
 		result["world_occluded"] = true
 		return result
 	var targets: Array = []
+	if region == "grove": _visible_target(targets, arena.MONUMENT, "演武碑", "arena", 48)
+	if charms.mirror_left > 0: _visible_target(targets, charms.mirror_foot, "镜影", "mirror", 32)
+	companion.describe(targets)
+	result["visible_world_events"] = world_events.play_visible()
 	var data: Dictionary = Maps.MAPS[region]
 	for i in range(data.sites.size()):
 		var site: Array = data.sites[i]
@@ -185,6 +195,7 @@ func play_visible() -> Dictionary:
 	for pot: Dictionary in pots.targets:
 		_visible_target(targets, pot.position - Pots.CENTER, "陶罐", "pot", 23)
 	for enemy: Dictionary in current_guards():
+		if enemy.has("affix"): continue
 		if not fog.in_sight(enemy.position): continue
 		if not _visible_target(targets,enemy.position-Vector2(0,38),Guards.NAMES[enemy.behavior],"enemy",46): continue
 		if not Guards.show_health(enemy, player_foot): continue
@@ -254,31 +265,7 @@ func _ready() -> void:
 		inventory[item] = 0
 	for id: String in Maps.IDS:
 		states[id] = _create_region(id)
-	world_view = Control.new()
-	world_view.position = ARENA.position
-	world_view.size = ARENA.size
-	world_view.clip_contents = true
-	world_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(world_view)
-	world_canvas = Control.new()
-	world_canvas.scale = Vector2.ONE * WORLD_ZOOM
-	world_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	world_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	world_canvas.draw.connect(_draw_world)
-	world_view.add_child(world_canvas)
-	world_canvas.add_child(ground)
-	fog.z_index = 4
-	world_canvas.add_child(fog)
-	world_canvas.add_child(Lighting.new(self))
-	model = Hero.new()
-	world_canvas.add_child(model)
-	status_canvas = Node2D.new()
-	status_canvas.z_index = 2 # Draw contact sparks over the hero on the same layer.
-	status_canvas.draw.connect(_draw_player_feedback)
-	world_canvas.draw.connect(status_canvas.queue_redraw)
-	world_canvas.add_child(status_canvas)
-	rewards.z_index = 3
-	world_view.add_child(rewards)
+	_build_world_view()
 	_build_hud()
 	tools = Tools.new()
 	tools.region = region
@@ -289,7 +276,7 @@ func _ready() -> void:
 	tools.atlas.set_meta("travel_provider", can_fast_travel)
 	tools.atlas.travel_requested.connect(func(id: String) -> void:
 		if can_fast_travel(id): enter_region(id))
-	tools.modal_blocker = func() -> bool: return interiors.active or camp_games.visible or menu.visible or get_meta("audio_settings_open", false) or get_meta("fudi_gm_open", false) or dialogue.visible or journal.visible or outcome.visible or (equipment != null and equipment.is_open())
+	tools.modal_blocker = func() -> bool: return arena.busy() or interiors.active or camp_games.visible or menu.visible or get_meta("audio_settings_open", false) or get_meta("fudi_gm_open", false) or dialogue.visible or journal.visible or outcome.visible or (equipment != null and equipment.is_open())
 	enter_region(region)
 	var bosses := Bosses.new()
 	bosses.name = "Bosses"
@@ -346,6 +333,9 @@ func _ready() -> void:
 	add_child(field_events)
 	add_child(routes)
 	add_child(camp_games)
+	add_child(companion)
+	add_child(world_events)
+	add_child(arena)
 	persistence = Save.new()
 	persistence.name = "ExpeditionSave"
 	add_child(persistence)
@@ -354,12 +344,14 @@ func _ready() -> void:
 
 func current_guards() -> Array:
 	var enemies: Array = states[region].enemies
+	if world_events.elite_here(): enemies = enemies + [world_events.elite]
 	return enemies if routes.ambushers.is_empty() else enemies + routes.ambushers
 
 func combat_targets() -> Array[Dictionary]:
 	var targets: Array[Dictionary] = []
 	targets.assign(current_guards())
 	targets.append_array(field_events.targets())
+	if not world_events.spirit.is_empty(): targets.append(world_events.spirit)
 	var bosses := get_node_or_null("Bosses")
 	if bosses != null:
 		targets.append_array(bosses.targets(region))
@@ -410,6 +402,33 @@ func _free_point(id: String, rng: RandomNumberGenerator, occupied: Array) -> Vec
 			return point
 	# A deterministic safe road point; normal configured densities never exhaust the attempts.
 	return Maps.MAPS[id].spawn * extent
+
+func _build_world_view() -> void:
+	world_view = Control.new()
+	world_view.position = ARENA.position
+	world_view.size = ARENA.size
+	world_view.clip_contents = true
+	world_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(world_view)
+	world_canvas = Control.new()
+	world_canvas.scale = Vector2.ONE * WORLD_ZOOM
+	world_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	world_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	world_canvas.draw.connect(_draw_world)
+	world_view.add_child(world_canvas)
+	world_canvas.add_child(ground)
+	fog.z_index = 4
+	world_canvas.add_child(fog)
+	if not arena.active: world_canvas.add_child(Lighting.new(self))
+	model = Hero.new()
+	world_canvas.add_child(model)
+	status_canvas = Node2D.new()
+	status_canvas.z_index = 2 # Draw contact sparks over the hero on the same layer.
+	status_canvas.draw.connect(_draw_player_feedback)
+	world_canvas.draw.connect(status_canvas.queue_redraw)
+	world_canvas.add_child(status_canvas)
+	rewards.z_index = 3
+	world_view.add_child(rewards)
 
 func _build_hud() -> void:
 	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -485,6 +504,7 @@ func _build_hud() -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	add_child(hint)
+	if arena.active: return
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)
@@ -525,8 +545,14 @@ func _build_hud() -> void:
 	talk_layout.add_child(dialogue_text)
 	talk_layout.add_child(UI.button("收起记录  E / Esc", func() -> void: dialogue.hide()))
 	play_button = UI.button("休息点小游戏   F", camp_games.open)
-	talk_layout.add_child(play_button)
+	var camp_row := HBoxContainer.new()
+	talk_layout.add_child(camp_row)
+	camp_row.add_child(play_button)
+	companion.build(camp_row, dialogue_text)
+	camp_row.hide()
 	play_button.hide()
+	dialogue.hidden.connect(camp_row.hide)
+	dialogue.hidden.connect(companion.description.hide)
 	dialogue.hidden.connect(play_button.hide)
 	dialogue.hide()
 	journal = PanelContainer.new()
@@ -709,10 +735,13 @@ func enter_region(id: String, via_gate: bool = false) -> void:
 	player_foot = states[id].foot
 	if via_gate:
 		player_foot = Maps.arrival_point(id, previous)
-		gate_boost_left = 12.0
+		gate_boost_left = 24.0 if charms.has("post") else 12.0
+	charms.mirror_left = 0
 	if routes.is_inside_tree():
 		routes.enter_region()
 		field_events.enter_region()
+		companion.enter_region()
+		world_events.enter_region()
 	world_canvas.size = Maps.MAPS[id].size
 	Landscape.set_ground(ground, id)
 	get_node("Weather").reset_tracks()
@@ -885,8 +914,14 @@ func _casting() -> bool:
 func _movement_direction() -> Vector2:
 	return Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).normalized()
 
+func dodge_cooldown() -> float:
+	return DODGE_COOLDOWN - (0.18 if charms.has("post") else 0.0)
+
 func _dodge() -> void:
-	if dodge_age < DODGE_COOLDOWN or _casting(): return
+	if dodge_age < dodge_cooldown() or _casting(): return
+	if charms.has("archive"):
+		charms.mirror_left = 2.0
+		charms.mirror_foot = player_foot
 	_finish_hint(Hint.EVADE)
 	var direction := _movement_direction()
 	if direction != Vector2.ZERO: facing = direction
@@ -931,7 +966,7 @@ func attack(kind: String) -> bool:
 		return false
 	slash_queued = false
 	mana -= config.mana
-	if kind not in ["i", "o"]: sound_requested.emit(config.sound)
+	if kind not in ["i", "o", "p"]: sound_requested.emit(config.sound)
 	cooldowns[kind] = config.cooldown * (equipment.effects.cooldown_scale() if equipment != null else 1.0)
 	if buildings != null:
 		cooldowns[kind] *= buildings.multiplier("cooldown")
@@ -957,6 +992,10 @@ func attack(kind: String) -> bool:
 	elif kind == "i":
 		art = "attack-arrow"
 		windup = Hero.FRAME_ENDS.i[1]
+	elif kind == "p":
+		art = "ink-dragon"
+		windup = Hero.FRAME_ENDS.p[4]
+		sound_requested.emit("cast")
 	elif kind == "o":
 		art = "attack-thunder"
 		windup = Hero.FRAME_ENDS.o[2]
@@ -997,6 +1036,28 @@ func _slash_art(weapon: String) -> String:
 		return "player-" + weapon.get_slice("-", 0)
 	return UNARMED_SLASHES[slash_step]
 
+# Choose the bite point on the thrust frame. The remaining flight never homes.
+func _launch_dragon(effect: Dictionary) -> void:
+	var bosses := get_node("Bosses")
+	var aim: Vector2 = effect.facing
+	var nearest := 520.0
+	effect.origin = player_foot
+	effect.position = player_foot
+	for enemy: Dictionary in combat_targets():
+		var offset: Vector2 = enemy.position - player_foot
+		if offset.length() >= nearest or offset.dot(aim) < 0: continue
+		if not bosses.visible_path(player_foot, enemy.position): continue
+		effect.position = enemy.position
+		nearest = offset.length()
+	if nearest == 520.0:
+		for i in range(1, 21):
+			var point := player_foot + aim * (16 * i)
+			if not arena.active and not Maps.walkable(region, point, 0): break
+			effect.position = point
+	elif nearest > 0:
+		effect.facing = player_foot.direction_to(effect.position)
+	sound_requested.emit("slash")
+
 func _release_spell(effect: Dictionary) -> void:
 	sound_requested.emit(ATTACKS[effect.kind].sound)
 	if effect.kind == "i":
@@ -1007,12 +1068,26 @@ func _release_spell(effect: Dictionary) -> void:
 			projectiles.append({"position": player_foot - Vector2(0, 30), "velocity": effect.facing.rotated(angle) * 920.0,
 				"damage": ATTACKS.i.damage if angle == 0 else ceili(ATTACKS.i.damage * 0.5),
 				"life": PROJECTILE_LIFETIME, "fx": effect.fx, "pierced": []})
+	elif effect.kind == "p":
+		var bosses := get_node("Bosses")
+		for enemy: Dictionary in _attack_targets():
+			if effect.position.distance_to(enemy.position) > effect.radius: continue
+			if not bosses.visible_path(effect.position, enemy.position): continue
+			_damage(enemy, ATTACKS.p.damage, "p", effect.facing, "impact-quake")
+		_remove_dead()
 	else:
 		if equipment.effects.weapon() == "w06-falling-crag":
 			equipment.effects.queue_quake(effect.position, 110.0, 14)
+		var primary: Dictionary = {}
+		var nearest: float = INF
 		for enemy: Dictionary in _attack_targets():
-			if effect.position.distance_to(enemy.position) <= effect.radius:
-				_damage(enemy, ATTACKS.o.damage, "o", Vector2.DOWN, "impact-bolt")
+			var distance: float = effect.position.distance_to(enemy.position)
+			if distance > effect.radius: continue
+			if not enemy.has("pot_bit") and enemy.hp > 0 and distance < nearest:
+				primary = enemy
+				nearest = distance
+			_damage(enemy, ATTACKS.o.damage, "o", Vector2.DOWN, "impact-bolt")
+		if not primary.is_empty(): equipment.effects.chain_lightning(primary)
 		_remove_dead()
 
 func _damage(enemy: Dictionary, amount: int, kind: String = "", direction: Vector2 = Vector2.ZERO, impact: String = "impact-enemy") -> void:
@@ -1025,16 +1100,27 @@ func _damage(enemy: Dictionary, amount: int, kind: String = "", direction: Vecto
 	if equipment != null:
 		amount += int(equipment.bonuses().attack)
 		amount = equipment.effects.direct_damage(enemy, amount, kind)
-	amount = ceili(amount * buildings.multiplier("attack") * supplies.multiplier("attack"))
+	amount = ceili(amount * (1.0 if arena.active else buildings.multiplier("attack")) * supplies.multiplier("attack"))
 	var counter := counter_left > 0.0 and kind in ["j", "u"]
 	if counter:
 		counter_left = 0.0
 		cooldowns.j = 0.0
 		amount = ceili(amount * COUNTER_SCALE)
 		equipment.effects.pulse(enemy.position, "看破反击", Color("#ffdb78"))
+	if kind in ["k", "i"] and charms.has("ruins"):
+		amount = ceili(amount * 1.12)
+	if kind != "" and enemy.get("stagger_left", 0.0) > 0:
+		amount = ceili(amount * 1.5 * (1.15 if charms.has("quarry") else 1.0))
 	var hp_before: int = enemy.hp
 	_apply_enemy_damage(enemy, amount, "", direction, impact)
+	var direct: int = hp_before - enemy.hp
 	if kind != "":
+		var broke := false
+		if enemy.has("poise") and Bosses.POISE_DAMAGE.has(kind):
+			var loss: int = Bosses.POISE_DAMAGE[kind]
+			if kind in ["l", "o"] and charms.has("quarry"): loss = ceili(loss * 1.3)
+			broke = get_node("Bosses").damage_poise(enemy, loss + (30 if counter else 0))
+		if counter and not broke and enemy.hp > 0: companion.hammer(enemy)
 		var strength: float = ATTACKS[kind].force
 		if counter: strength += 3.0
 		if kind == "j": strength += [0.0, 0.6, 2.0][slash_step]
@@ -1045,9 +1131,10 @@ func _damage(enemy: Dictionary, amount: int, kind: String = "", direction: Vecto
 		enemy.flash += enemy_feedback.hitstop
 	sound_requested.emit("hit")
 	if equipment != null:
-		equipment.effects.after_hit(enemy, kind, hp_before)
+		equipment.effects.after_hit(enemy, kind, hp_before, direct)
 
 func _apply_enemy_damage(enemy: Dictionary, amount: int, ailment: String = "", direction: Vector2 = Vector2.ZERO, impact: String = "impact-enemy") -> void:
+	if enemy.has("affix"): amount = world_events.absorb_hit(amount)
 	var before := int(enemy.hp)
 	enemy.hp = maxi(0, before - amount)
 	if enemy.has("skill_index") and enemy.hp < before:
@@ -1061,11 +1148,11 @@ func _apply_enemy_damage(enemy: Dictionary, amount: int, ailment: String = "", d
 func take_enemy_hit(amount: int, ailment: String = "", direction: Vector2 = Vector2.ZERO) -> int:
 	if hurt_timer > 0:
 		return 0
-	if dodge_age < DODGE_SAFE:
+	if dodge_age < DODGE_SAFE + (0.03 if charms.has("causeway") else 0.0):
 		if not dodge_success:
 			dodge_success = true
-			mana = minf(MAX_MANA, mana + COUNTER_MANA)
-			counter_left = COUNTER_WINDOW
+			mana = minf(MAX_MANA, mana + COUNTER_MANA + (10 if charms.has("refuge") else 0))
+			counter_left = 2.0 if charms.has("refuge") else COUNTER_WINDOW
 			sound_requested.emit("evade_counter")
 		return 0
 	var damage := incoming_damage(amount)
@@ -1134,11 +1221,13 @@ func incoming_damage(amount: int) -> int:
 	return supplies.absorb(equipment.effects.incoming_damage(amount))
 
 func _remove_dead() -> void:
+	world_events.collect_defeated()
 	routes.collect_defeated()
 	field_events.collect_defeated()
 	var enemies: Array = states[region].enemies
 	for i in range(enemies.size() - 1, -1, -1):
 		if int(enemies[i].hp) <= 0:
+			world_events.summer_drop(enemies[i].position)
 			var item := Loot.roll_monster(region, loot_rng)
 			if not item.is_empty():
 				_spawn_equipment(region, item, enemies[i].position, "monster_drop")
@@ -1182,7 +1271,7 @@ func _collect_nearby() -> void:
 	var pickups: Array = states[region].pickups
 	var rare := PackedStringArray()
 	for i in range(pickups.size() - 1, -1, -1):
-		if player_foot.distance_to(pickups[i].position) <= 32:
+		if player_foot.distance_to(pickups[i].position) <= (96 if companion.active == "cat" else 32):
 			var item: String = pickups[i].item
 			inventory[item] += 1
 			if not hints_seen & Hint.EQUIPMENT and Loot.ITEMS.has(item): gear_hint = true
@@ -1260,7 +1349,8 @@ func _process(delta: float) -> void:
 	counter_left = maxf(0, counter_left - delta)
 	loot_glint_time = fmod(loot_glint_time + delta, 1.25)
 	slash_chain_left = maxf(0.0, slash_chain_left - delta)
-	var recovery := MANA_RECOVERY * buildings.multiplier("mana")
+	charms.mirror_left = maxf(0, charms.mirror_left - delta)
+	var recovery := MANA_RECOVERY * (1.0 if arena.active else buildings.multiplier("mana")) + (2.5 if charms.has("ruins") else 0.0)
 	mana = minf(MAX_MANA, mana + delta * recovery + supplies.mana_bonus(delta) + 4.0 * minf(delta, gate_boost_left))
 	supplies.tick(delta)
 	if equipment != null:
@@ -1275,6 +1365,8 @@ func _process(delta: float) -> void:
 	if buildings != null:
 		move_speed *= buildings.multiplier("speed")
 	move_speed *= gm.speed_multiplier() if gm != null else 1.0
+	if charms.has("wetland") and (region == "wetland" or get_node("Weather").current_weather(region) in ["rain", "storm"]):
+		move_speed *= 1.1
 	if gate_boost_left > 0:
 		move_speed *= 1.15
 		gate_boost_left = maxf(0.0, gate_boost_left - delta)
@@ -1283,7 +1375,7 @@ func _process(delta: float) -> void:
 		# Integrate an ease-out over the exact portion of the dash in this frame.
 		var start := 1.0 - dodge_age / Hero.DODGE_DURATION
 		var end := maxf(0, start - delta / Hero.DODGE_DURATION)
-		player_foot = move_world(player_foot, facing * DODGE_DISTANCE * (start * start - end * end))
+		player_foot = move_world(player_foot, facing * DODGE_DISTANCE * (1.24 if charms.has("causeway") else 1.0) * (start * start - end * end))
 	else:
 		var single_axis := absf(direction.x) == 1.0 or absf(direction.y) == 1.0
 		player_foot = move_world(player_foot, direction * move_speed * movement_scale * minf(delta, 0.1), single_axis)
@@ -1304,22 +1396,31 @@ func _process(delta: float) -> void:
 	hurt_timer = maxf(0, hurt_timer - delta)
 	for key: String in cooldowns:
 		cooldowns[key] = maxf(0, float(cooldowns[key]) - delta)
-	routes.tick(delta)
-	field_events.tick(delta)
-	if finished: return
-	guards.tick(minf(delta, 0.1))
-	if finished: return
+	if not arena.active:
+		routes.tick(delta)
+		field_events.tick(delta)
+		if finished: return
+		guards.tick(minf(delta, 0.1))
+		if finished: return
+		world_events.tick(delta)
+		if health <= 0:
+			_end_round(false)
+			return
+		companion.tick(delta)
 	_tick_projectiles(delta)
 	for i in range(effects.size() - 1, -1, -1):
 		var effect := effects[i]
 		var casting: bool = effect.life > PixelVFX.LIFETIME
 		effect.life -= visual_delta
+		if effect.kind == "p" and not effect.has("origin") and effect.life <= PixelVFX.LIFETIME + PlayerVFX.FLIGHT:
+			_launch_dragon(effect)
 		if casting and effect.life <= PixelVFX.LIFETIME:
 			_release_spell(effect)
 		if effect.life <= 0:
 			effects.remove_at(i)
-	_collect_nearby()
-	mailbox.tick(self, delta)
+	if not arena.active:
+		_collect_nearby()
+		mailbox.tick(self, delta)
 	if health <= 0:
 		_end_round(false)
 	if slash_queued and cooldowns.j == 0 and dodge_age >= Hero.DODGE_DURATION:
@@ -1341,7 +1442,7 @@ func _tick_projectiles(delta: float) -> void:
 		var blocked := false
 		for sample in range(1, maxi(1, ceili(start.distance_to(shot.position) / 12.0)) + 1):
 			var count := maxi(1, ceili(start.distance_to(shot.position) / 12.0))
-			if not Maps.walkable(region, start.lerp(shot.position, float(sample) / count), 0):
+			if not arena.active and not Maps.walkable(region, start.lerp(shot.position, float(sample) / count), 0):
 				shot.position = start.lerp(shot.position, float(sample - 1) / count)
 				blocked = true
 				break
@@ -1362,7 +1463,7 @@ func _tick_projectiles(delta: float) -> void:
 			var impact := "impact-bolt-prism" if shot.fx == "attack-bolt-prism" else "impact-bolt"
 			_damage(hit, int(ATTACKS.k.damage), "k", shot.velocity.normalized(), impact)
 			shot.life = 0.0
-		if blocked or float(shot.life) <= 0 or not Maps.walkable(region, shot.position, 0):
+		if blocked or float(shot.life) <= 0 or (not arena.active and not Maps.walkable(region, shot.position, 0)):
 			projectiles.remove_at(i)
 	_remove_dead()
 
@@ -1436,10 +1537,12 @@ func _refresh_ui() -> void:
 		elif mana < cost:
 			label = "法力不足"
 		parts.append("%s %s" % [key.to_upper(), label])
-	var points := MartialArts.points(_visited_total(), cooldowns.size())
-	parts.append("V 可学 %d 招" % points if points > 0 else "V 武学")
-	parts.append("空格 闪避" if dodge_age >= DODGE_COOLDOWN else "空格 %.1fs" % (DODGE_COOLDOWN - dodge_age))
-	skills.text = " · ".join(parts)
+	if not arena.active:
+		var points := MartialArts.points(_visited_total(), cooldowns.size())
+		parts.append("V 可学 %d 招" % points if points > 0 else "V 武学")
+	parts.append("空格 闪避" if dodge_age >= dodge_cooldown() else "空格 %.1fs" % (dodge_cooldown() - dodge_age))
+	skills.text = ("  " if cooldowns.size() == 7 else " · ").join(parts)
+	if arena.active: return
 	var target := interaction_target()
 	var next: int = states[region].visited.find(false)
 	bag.text = "%s · %s" % [Maps.MAPS[region].npc, "本地见闻已齐" if next < 0 else "寻找" + str(Maps.MAPS[region].sites[next][0])]
@@ -1462,6 +1565,8 @@ func _draw_world() -> void:
 	var canvas := world_canvas
 	var data: Dictionary = Maps.MAPS[region]
 	routes.draw_world()
+	charms.draw_mirror(self)
+	companion.draw()
 	enemy_feedback.draw_stains(canvas)
 	HeroShadow.draw(self)
 	for pot: Dictionary in pots.targets:
@@ -1513,6 +1618,10 @@ func _draw_world() -> void:
 			var top: Vector2 = enemy.position - Guards.BAR_OFFSET - Vector2(0, Guards.lift(enemy))
 			canvas.draw_rect(Rect2(top, Vector2(56, 5)), Color("#18212b"))
 			canvas.draw_rect(Rect2(top, Vector2(56.0 * enemy.hp / enemy.max_hp, 5)), Color("#dc947e"))
+	_draw_combat()
+
+func _draw_combat() -> void:
+	var canvas := world_canvas
 	var origin := player_foot - Vector2(0, 30)
 	if dodge_age < 0.36:
 		PlayerVFX.draw_dash(canvas, player_foot, dodge_trail, dodge_age, dodge_success)
@@ -1521,10 +1630,10 @@ func _draw_world() -> void:
 	for shot: Dictionary in projectiles:
 		PlayerVFX.draw_shot(canvas, shot, PROJECTILE_LIFETIME - float(shot.life))
 	for effect: Dictionary in effects:
-		PlayerVFX.draw_ground(canvas, effect)
+		PlayerVFX.draw_ground(canvas, effect, player_foot)
 
 func _paused() -> bool:
-	return interiors.active or camp_games.visible or (unsaved_confirm != null and unsaved_confirm.visible) or (restart_confirm != null and restart_confirm.visible) or (persistence != null and persistence.blocked) or menu.visible or get_meta("audio_settings_open", false) or get_meta("fudi_gm_open", false) or tools.is_open() or dialogue.visible or journal.visible or (equipment != null and equipment.is_open())
+	return arena.busy() or interiors.active or camp_games.visible or (unsaved_confirm != null and unsaved_confirm.visible) or (restart_confirm != null and restart_confirm.visible) or (persistence != null and persistence.blocked) or menu.visible or get_meta("audio_settings_open", false) or get_meta("fudi_gm_open", false) or tools.is_open() or dialogue.visible or journal.visible or (equipment != null and equipment.is_open())
 
 func move_world(origin: Vector2, displacement: Vector2, slide: bool = false) -> Vector2:
 	var point := origin
@@ -1565,7 +1674,7 @@ func _update_camera(delta: float = 0.0) -> void:
 	var limit: Vector2 = Maps.MAPS[region].size - VIEW_SIZE
 	var target := (player_foot - VIEW_SIZE * Vector2(0.5, headroom)).clamp(Vector2.ZERO, limit)
 	camera_origin = camera_origin.lerp(target, 1.0 - exp(-12.0 * delta)) if delta > 0.0 else target
-	fog.explore(player_foot)
+	fog.explore(player_foot, companion.active == "cen-chi")
 	_apply_kick()
 	minimap.queue_redraw()
 
@@ -1597,7 +1706,7 @@ func interaction_target() -> Dictionary:
 			nearest = distance
 			target = {"kind": "exit", "destination": exit[0], "name": "前往" + str(Catalog.REGIONS[exit[0]].name)}
 	if not routes.is_inside_tree(): return target
-	for candidate: Dictionary in [npcs.interaction_target(), get_node("Chests").interaction_target(), interiors.target(), buildings.target(), field_events.target(), routes.target()]:
+	for candidate: Dictionary in [npcs.interaction_target(), get_node("Chests").interaction_target(), interiors.target(), buildings.target(), field_events.target(), routes.target(), arena.target()]:
 		if not candidate.is_empty() and candidate.distance < nearest:
 			nearest = candidate.distance
 			target = candidate
@@ -1613,6 +1722,9 @@ func interact() -> void:
 		sound_requested.emit("discovery")
 	var data: Dictionary = Maps.MAPS[region]
 	match target.kind:
+		"arena":
+			arena.open()
+			return
 		"contract":
 			buildings.interact()
 			return
@@ -1636,7 +1748,9 @@ func interact() -> void:
 			enter_region(target.destination, true)
 			return
 		"rest":
+			play_button.get_parent().show()
 			play_button.show()
+			companion.refresh()
 			if states[region].rested:
 				dialogue_text.text = "这里的恢复物资已经用过。在附近打开B物品页，可消耗木料3和松脂1修补，再休息一次。"
 			elif health >= 100:
@@ -1679,7 +1793,7 @@ func open_journal() -> void:
 	book.open()
 
 func journal_help() -> String:
-	var lines: Array[String] = ["帮助 · WASD移动，J/K/L攻击，E交互，M地图，B行囊，C装备。\nJ斩击免费，K灵弹8法力，L震荡16法力。法力每秒恢复4点。\n蓄力守卫：走出黄圈；投石守卫：横移躲开锁定射线；冲锋守卫：避开预警直道，等出招后反击。\nB物品页用植物制作回血与回蓝补给，顶部按钮可在战斗中快速使用。木料3与松脂1可修补已用过的休息点。\nEsc保存或确认重新开始；进度独立保存，离线不推进。"]
+	var lines: Array[String] = ["帮助 · WASD移动，J/K/L攻击，E交互，M地图，B行囊，C装备，V学武。\nJ斩击免费，K灵弹8法力，L震荡16法力。法力每秒恢复4点。\n蓄力守卫：走出黄圈；投石守卫：横移躲开锁定射线；冲锋守卫：避开预警直道，等出招后反击。\nB物品页用植物制作回血与回蓝补给，顶部按钮可在战斗中快速使用。木料3与松脂1可修补已用过的休息点。\nEsc保存或确认重新开始；进度独立保存，离线不推进。"]
 	lines.append("旧灶台找祝婶接取《第十一双筷子》，B 委托页追踪和回看。\nV 打开武学，开局可学一招，调查 3、6 处地标各解锁一次学习机会。按 U / I / O 施展已学招式。")
 	lines.append("重伤后可消耗至多 2 灵晶回本区休息点重整，保留装备与探索进度。携带凝灵替身符会自动抵挡一次致命伤。\n秘药在物品页制作和使用，同种效果刷新。找商人回收材料或拆解未穿戴、未融合的装备可得到灵晶。")
 	lines.append("花妖锁定脚下，妖蛾齐射三弹。绕到岩蟹身后，贴近水母避开电环。霜牙狼落地时才判伤，炭火蜥吐火时横移。\n伤害飘字按实际扣血显示。白色为普通命中，金色为重击或击败，橙色为灼烧，红色为自己受伤。")

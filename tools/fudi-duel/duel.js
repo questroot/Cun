@@ -2,10 +2,10 @@
 const slots = ['weapon', 'top', 'legs', 'boots', 'necklace', 'ring']
 const slotNames = ['武器', '上衣', '护腿', '战靴', '项链', '戒指']
 const series = {
-  s1: ['追归', '移速 +20', '六招冷却缩短 15%', '命中回复 4 生命，间隔 1 秒'],
+  s1: ['追归', '移速 +20', '全招式冷却缩短 15%', '命中回复 4 生命，间隔 1 秒'],
   s2: ['烽炉', '伤害 +6', '灼烧每秒 6 点，持续 3 秒', '震荡伤害 +12、半径 +50，回旋斩伤害 +8'],
   s3: ['镜潮', '防御 +3', '防御结算后再减伤 20%', '每 8 秒补充 18 护盾'],
-  s4: ['覆潮', '防御 +4', '六招冷却缩短 12%', '灵弹、穿云箭与引雷诀伤害 +10'],
+  s4: ['覆潮', '防御 +4', '全招式冷却缩短 12%', '灵弹、穿云箭与引雷诀伤害 +10'],
   s5: ['蚀月', '移速 +18', '伤害 +6', '斩击、震荡与回旋斩伤害 +10']
 }
 const weapons = {
@@ -34,7 +34,8 @@ for (const [id, [name]] of Object.entries(series)) {
 // Cooldown and windup are in milliseconds.
 const skills = {
   j: ['斩击',26,320,0,0], k: ['灵弹',20,850,8,0], l: ['震荡',42,3500,16,0],
-  u: ['回旋斩',32,1800,10,0], i: ['穿云箭',36,2400,12,120], o: ['引雷诀',56,5000,24,240]
+  u: ['回旋斩',32,1800,10,0], i: ['穿云箭',36,2400,12,120], o: ['引雷诀',56,5000,24,240],
+  p: ['万影化龙',108,8000,32,1160]
 }
 const bosses = {
   H01: ['残旗剑士',2900,18], H02: ['荆冠鹿骑',1900,16], H03: ['沉潜重装',2200,20],
@@ -81,7 +82,10 @@ function direct(build, key, low, base = skills[key][1]) {
   if (key === 'u' && build.counts.s2 === 5) hit += 8
   if (build.counts.s4 === 5 && ['k','i','o'].includes(key)) hit += 10
   if (build.counts.s5 === 5 && ['j','l','u'].includes(key)) hit += 10
-  return low && build.weapon === 'w02' ? Math.ceil(hit*1.6) : hit
+  if (low && build.weapon === 'w02') hit = Math.ceil(hit*1.6)
+  if (build.ruins && (key === 'k' || key === 'i')) hit = Math.ceil(hit*1.12)
+  if (build.stagger) hit = Math.ceil(hit*1.5*(build.quarry ? 1.15 : 1))
+  return hit
 }
 function cooldown(build, key) {
   if (build.counts.s4 >= 4) return skills[key][2] * 0.88
@@ -109,15 +113,18 @@ function simulate(build, settings, trial, bossFight) {
   const [ ,baseHP,raw] = bosses[boss]
   const maxHP = settings.hardMode ? Math.ceil(baseHP * 1.25) : baseHP
   const [, , ,cost,windup] = skills[key]
-  const {normal,execute,sideArrow,delay} = forecast(build,key,trial,armorValue)
+  const opening = forecast(build,key,trial,armorValue)
+  const regular = build.stagger ? forecast({...build,stagger:false},key,trial,armorValue) : opening
+  const {delay} = opening
+  const manaRate = build.ruins ? 6.5 : 4
+  const fire = damage => build.kilnwood ? Math.ceil(damage*1.2) : damage
   const shots = (key === 'k' || key === 'i') && build.weapon === 'w03' ? bolts : 1
-  const sideHit = key === 'i' ? sideArrow : normal
   const threshold = maxHP * 35 / 100
   const hp = Math.ceil(maxHP * percent / 100)
   const stop = bossFight ? Infinity : seconds * 1000
   const hits = []
-  const parts = {direct:0, burn:0, extra:0}
-  let casts = 0, total = 0, nextCast = 0
+  const parts = {direct:0, burn:0, extra:0, whirl:0}
+  let casts = 0, total = 0, nextCast = 0, first = 0
   let extra = Infinity, echoReady = 0, burn = Infinity, burnUntil = -1
   const health = () => hp - (bossFight ? total : 0)
   function land(time, kind, amount) {
@@ -130,20 +137,23 @@ function simulate(build, settings, trial, bossFight) {
     const time = Math.min(nextCast + windup, extra, tick)
     if (time >= stop) break
     if (time === extra) {
-      land(time, 'extra', build.weapon === 'w01' ? 10 : key === 'o' ? 14 : 18)
+      land(time, 'extra', build.weapon === 'w01' ? fire(10) : key === 'o' ? 14 : 18)
       extra = Infinity
     } else if (time === tick) {
-      land(time,'burn',6)
+      land(time,'burn',fire(6))
       burn += 1000
     } else {
       casts++
-      // Each paid skill costs more than it regenerates per cooldown.
-      const manaReady = ((casts + 1) * cost - 100) * 250
+      const manaReady = ((casts + 1) * cost - 100) * 1000 / manaRate
       // Round the absolute time to microseconds so an exact boundary stays exact.
       nextCast = Math.max(Math.round(casts * delay * 1000) / 1000, manaReady)
-      land(time,'direct',health() <= threshold ? execute : normal)
-      for (let j=1; j<shots && health()>0; j++) land(time,'direct',sideHit)
+      const hit = time < 3000 ? opening : regular
+      land(time,'direct',health() <= threshold ? hit.execute : hit.normal)
+      for (let j=1; j<shots && health()>0; j++) land(time,'direct',key === 'i' ? hit.sideArrow : hit.normal)
+      if (casts === 1) first = parts.direct
       if (build.counts.s2 >= 4) {
+        // A repeated U on a burning target triggers the single-target fire whirl.
+        if (key === 'u' && time < burnUntil && health() > 0) land(time,'whirl',fire(24))
         if (time > burnUntil) burn = time+1000
         burnUntil = time+3000
       }
@@ -154,7 +164,7 @@ function simulate(build, settings, trial, bossFight) {
       if (build.weapon === 'w06' && (key === 'l' || key === 'o')) extra = time + 450
     }
   }
-  return {total, parts, hits, casts, delay, first:(hp <= threshold ? execute : normal)+(shots-1)*sideHit,
+  return {total, parts, hits, casts, delay, first,
     taken:incoming(build,raw), last:hits.at(-1).time/1000}
 }
 

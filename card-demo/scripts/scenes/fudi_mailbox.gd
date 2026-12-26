@@ -38,6 +38,11 @@ func tick(game: Control, delta: float) -> void:
 	var burning: bool = game.region == "post" and stage(game.states.post.visited) == Stage.BURNING
 	if burning:
 		wave_time = fmod(wave_time + delta, WAVE_PERIOD)
+	if game.charms.has("kilnwood"):
+		exposure = 0.0
+		burn_left = 0.0
+		game.player_ailments.erase(BURN_EFFECT)
+		return
 	var near_fire: bool = burning and game.player_foot.distance_squared_to(Maps.site_position("post", 0)) <= RADIUS * RADIUS
 	if not near_fire:
 		exposure = 0.0

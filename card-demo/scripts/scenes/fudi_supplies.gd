@@ -66,7 +66,9 @@ func consume(id: String) -> void:
 	var recipe: Dictionary = Items.SUPPLIES[id]
 	game.inventory[id] -= 1
 	match recipe.resource:
-		"health": game.health = mini(100, game.health + recipe.restore)
+		"health":
+			game.health = mini(100, game.health + recipe.restore)
+			if game.charms.has("grove"): game.mana = minf(game.MAX_MANA, game.mana + 20)
 		"mana": game.mana = minf(game.MAX_MANA, game.mana + recipe.restore)
 		"buff":
 			buffs[id] = {"left": recipe.duration}

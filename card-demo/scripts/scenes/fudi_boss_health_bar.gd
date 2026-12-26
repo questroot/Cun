@@ -103,6 +103,14 @@ static func draw_meter(panel: Control, boss: Dictionary) -> void:
 	panel.modulate.a = 1.0 - smoothstep(0.43, HIT_DURATION, boss.bar_hit.age) if boss.hp == 0 else 1.0
 	panel.draw_rect(Rect2(4, 0, 512, 51), Color("#100f1de3"))
 	draw(panel, Rect2(10, 29, 500, 16), boss, color)
+	if not chest and boss.hp > 0:
+		var width := roundf(500.0 * boss.poise / boss.max_poise)
+		var tint := Color("#9bcbe7") if boss.poise_immune > 0 else IVORY
+		if boss.stagger_left > 0:
+			width = 500
+			tint = GOLD.lerp(IVORY, 0.5 + 0.5 * sin(boss.stagger_left * TAU * 3.0))
+		panel.draw_rect(Rect2(8, 49, 504, 9), INK)
+		panel.draw_rect(Rect2(10, 51, width, 5), tint)
 	var hp := "%d / %d" % [boss.hp, boss.max_hp]
 	panel.draw_string_outline(ThemeDB.fallback_font, Vector2(388, 20), hp, HORIZONTAL_ALIGNMENT_RIGHT, 116, 16, 4, INK)
 	panel.draw_string(ThemeDB.fallback_font, Vector2(388, 20), hp, HORIZONTAL_ALIGNMENT_RIGHT, 116, 16, IVORY)

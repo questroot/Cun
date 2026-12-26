@@ -56,7 +56,7 @@ func run() -> void:
 	game.get_node("Traps").set_process(false)
 	game.get_node("Chests").set_process(false)
 	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/audio/manifest.json"))
-	check(manifest.assets.size() == 44, "16 scores, 5 ambience loops and 23 action cues")
+	check(manifest.assets.size() == 46, "18 scores, 5 ambience loops and 23 action cues")
 	for asset: Dictionary in manifest.assets:
 		var sound = audio.stream(str(asset.path).get_basename(), asset.loop)
 		check(sound != null and absf(sound.get_length() - float(asset.seconds)) < 0.002, "load/duration " + asset.id)
@@ -65,20 +65,22 @@ func run() -> void:
 			if sound is AudioStreamWAV:
 				looping = sound.loop_mode == AudioStreamWAV.LOOP_FORWARD and sound.loop_end > 0
 			check(looping, "loop metadata " + asset.id)
-	check(manifest.version == 2 and manifest.music_revision == "hybrid-v3", "hybrid V3 revision is active")
+	check(manifest.version == 2 and manifest.music_revision == "hybrid-v4", "hybrid V4 revision is active")
 	var signatures := {}
 	var openers := {}
 	for asset: Dictionary in manifest.assets:
 		if not str(asset.path).begins_with("music/"):
 			continue
-		check(asset.seconds > 100 and asset.sections.size() == 6 and asset.instruments.size() >= 8, "developed orchestral arrangement " + asset.id)
-		check(asset.solo_opening_bars == 4 and asset.instruments.has(asset.opener), "exposed solo opener " + asset.id)
+		var battle := str(asset.id).begins_with("boss_")
+		check(asset.seconds > (90 if battle else 100) and asset.sections.size() == 6 and asset.instruments.size() >= (11 if battle else 8), "developed orchestral arrangement " + asset.id)
+		check(asset.solo_opening_bars == (0 if battle else 4) and asset.instruments.has(asset.opener), "opening arrangement " + asset.id)
 		openers[asset.opener] = true
-		if str(asset.id).begins_with("boss_"):
+		if battle:
+			check(asset.sections[4].bar == 48 and audio.climax_at[asset.id] == asset.sections[4].seconds, "phase entry " + asset.id)
 			check(asset.instruments.has("electric_bass") and asset.instruments.has("percussion"), "Boss electric bass and drum kit " + asset.id)
 		signatures[asset.texture] = true
-	check(signatures.size() == 16, "sixteen distinct authored arrangement identities")
-	check(openers.size() == 16, "sixteen different opening instruments")
+	check(signatures.size() == 18, "eighteen distinct authored arrangement identities")
+	check(openers.size() == 18, "eighteen different opening instruments")
 	game.set_process(true)
 	# Manual updates happen within this turn, before the engine processes gameplay.
 	for id: String in Maps.IDS:
@@ -92,10 +94,17 @@ func run() -> void:
 		var b: Dictionary = game.get_node("Bosses").bosses[id]
 		game.player_foot = b.position + Vector2(-100, 0)
 		settle()
-		var theme: String = "boss_" + {"H07": "H03", "H08": "H02"}.get(id, id)
+		var theme := "boss_" + id
 		var player: AudioStreamPlayer = audio.music[audio.active_slot]
 		check(audio.engaged == id and audio.current_track == "boss_" + id and player.playing, "engagement " + id)
-		check(player.stream == audio.cache["music/" + theme] and is_equal_approx(player.pitch_scale, {"H07": .89, "H08": 1.12}.get(id, 1.0)), "battle recording and pitch " + id)
+		check(player.stream == audio.cache["music/" + theme] and player.pitch_scale == 1.0, "battle recording and pitch " + id)
+		b.enraged = true
+		settle()
+		check(audio.active_start == audio.climax_at[theme] and audio.music[audio.active_slot] != player and not player.playing, "crossfade to scored climax " + id)
+		var phase_slot: int = audio.active_slot
+		settle()
+		check(audio.active_slot == phase_slot and audio.fade_left == 0.0, "one transition per phase " + id)
+		b.enraged = false
 		game.player_foot = Maps.MAPS[game.region].spawn * Maps.MAPS[game.region].size
 		settle()
 		settle()
@@ -106,6 +115,10 @@ func run() -> void:
 	settle()
 	game._damage(boss, boss.max_hp / 2)
 	check(audio.last_sfx.has("boss_phase"), "half-health phase shock")
+	audio.update_audio(0.01)
+	check(audio.active_start == audio.climax_at.boss_H02 and audio.duck_left > 0.0, "phase cue over the new score section")
+	settle()
+	check(audio.duck_left == 0.0 and audio.fade_left == 0.0, "music recovers after the cue")
 	boss.hp = 0
 	audio.update_audio(0.1)
 	check(audio.last_sfx.has("boss_down"), "boss death fanfare")
@@ -117,7 +130,7 @@ func run() -> void:
 	chest.state = "guarding"
 	chest.boss = {"art": "H05", "position": game.player_foot, "home": game.player_foot, "hp": 100, "windup": 0.0, "flash": 0.0}
 	settle()
-	check(audio.current_track == "boss_H05", "mutated chest boss soundtrack")
+	check(audio.current_track == "boss_H05" and audio.active_start == 0.0, "mutated chest boss soundtrack")
 	chest.boss.hp = 0
 	settle()
 	check(audio.current_track == "map_grove", "chest boss death restores map")

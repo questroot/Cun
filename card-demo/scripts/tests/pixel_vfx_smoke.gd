@@ -34,6 +34,26 @@ func capture(label: String) -> void:
 	check(root.get_texture().get_image().save_png("user://vfx_"+label+".png")==OK,"capture "+label)
 	print("VFX_CAPTURE: "+ProjectSettings.globalize_path("user://vfx_"+label+".png"))
 
+func check_boss_layers(id: String) -> void:
+	var art: Dictionary = game.EnemyFeedback.boss_layers(id)
+	var atlas := Rect2(Vector2.ZERO, art.texture.get_size())
+	var complete: bool = art.poses.size() == 76
+	for pose: Array in art.poses:
+		complete = complete and pose.size() >= 9
+		for part: Array in pose:
+			var region := Rect2(part[3], part[4], part[5], part[6])
+			complete = complete and region.has_area() and atlas.encloses(region)
+	check(complete, "all 76 layered poses within the atlas " + id)
+	for i in 5:
+		var charge: Array = art.poses[20 + i * 12]
+		var release: Array = art.poses[21 + i * 12]
+		var parts := {}
+		for part: Array in charge: parts[part[0]] = part.slice(1)
+		var changed := false
+		for part: Array in release:
+			if part[0] in parts and parts[part[0]] != part.slice(1): changed = true
+		check(parts.has_all(game.EnemyFeedback.SKILL_PARTS[id.left(3)][i]) and changed, "active parts and new release pose %s/%d" % [id, i])
+
 func check_storm_arc() -> void:
 	var view := SubViewport.new()
 	view.transparent_bg = true
@@ -169,8 +189,11 @@ func run() -> void:
 		check(VFX.texture(key, false).resource_path == VFX.ORIGINAL_ATLAS % key, "turn-based battle plays original aura " + key)
 	check(VFX.frame_at(.0)==0 and VFX.frame_at(.17)==2 and VFX.frame_at(.22)==3 and VFX.frame_at(.699)==7,"nonuniform frame timings")
 	check(Skills.SIGILS.get_size() == Vector2(192,32) and Skills.TIDE_SIGIL.get_size() == Vector2(32,32) and Skills.MOON_SIGIL.get_size() == Vector2(32,32), "eight boss seals")
+	check_boss_layers("H07-tide")
+	check_boss_layers("H08-eclipse")
 	var names := {}
 	for id: String in Skills.MOVES:
+		check_boss_layers(id)
 		check(Skills.ERUPTIONS[id].get_size() == Vector2(512,80), "eight impact frames "+id)
 		var config: Dictionary = Catalog.DEFINITIONS[id]
 		game.enter_region(config.region)
@@ -214,6 +237,9 @@ func run() -> void:
 			game.menu.hide()
 			bosses.tick(float(boss.windup)-.02)
 			check(game.EnemyFeedback.boss_frame(boss,0)==first+4,"fully charged pose "+s.name)
+			boss.flash = game.EnemyFeedback.HIT_FLASH
+			check(game.EnemyFeedback.boss_frame(boss,0) == first+4, "hit does not hide a charged skill " + s.name)
+			boss.flash = 0.0
 			await capture(id+"_"+str(index)+"_warning")
 			if DisplayServer.get_name() != "headless": await check_area(boss,s)
 			bosses.tick(float(boss.windup)+.01)
@@ -255,13 +281,15 @@ func run() -> void:
 	var tide: Dictionary = bosses.bosses.H07
 	game.enter_region("wetland")
 	game._apply_enemy_damage(tide, tide.max_hp / 2)
-	for index in [0, 2, 4]:
+	var final_moves := {0:"H07-tide", 1:"ultimate", 2:"H07-abyss", 4:"H07-mirror"}
+	for index: int in final_moves:
 		tide.position = tide.home
 		tide.skill_index = index
 		tide.cooldown = 0.0
 		game.player_foot = tide.position + Vector2(140, 0)
 		bosses.tick(0.01)
 		var skill := Skills.current(tide)
+		check(skill.fx == final_moves[index], "final form move " + skill.name)
 		bosses.tick(skill.windup - 0.2)
 		check(Skills.hits(tide, game.player_foot), "final form danger " + skill.name)
 		await capture("H07_final_%d" % index)

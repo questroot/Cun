@@ -145,6 +145,7 @@ func tick(delta: float) -> void:
 		tracks.pop_front()
 
 func _grow(id: String, delta: float) -> void:
+	if MaterialArt.season(elapsed) == 0: delta *= 1.3
 	for plot: Dictionary in plots[id]:
 		if plot.ripe:
 			if game.states[id].pickups.has(plot.pickup):
@@ -172,6 +173,16 @@ func adapt_enemies(id: String) -> void:
 		enemy["damage"] = weather.damage
 		enemy["tint"] = Color(weather.color)
 		enemy["drop"] = weather.drop
+
+func current_weather(region: String) -> String:
+	return climates[region]
+
+func is_wet_combat(region: String, point: Vector2) -> bool:
+	if current_weather(region) in ["rain", "storm"]: return true
+	if region != "wetland" or game.routes.state.wetland < 2: return false
+	# The green navigation channel marks the riverbed exposed by the sluice.
+	Maps.Art.path_texture(region)
+	return Maps.Art.clearance[region].get_pixel(int(point.x / 5), int(point.y / 5)).g8 >= 32
 
 func hour() -> float:
 	return fposmod(7.0 + elapsed * 0.08, 24.0)
@@ -230,7 +241,9 @@ func draw_tracks(canvas: Node2D, view: Rect2, cover: float) -> void:
 func _refresh() -> void:
 	var climate: Dictionary = Ecology.WEATHER[climates[game.region]]
 	var minutes := int(hour() * 60)
-	weather_label.text = "%s · %02d:%02d   %s · %s属性" % [["春", "夏", "秋", "冬"][MaterialArt.season(elapsed)], minutes / 60, minutes % 60, climate.name, climate.attribute]
+	var season := MaterialArt.season(elapsed)
+	weather_label.text = "%s · %02d:%02d   %s · %s属性" % [["春", "夏", "秋", "冬"][season], minutes / 60, minutes % 60, climate.name, climate.attribute]
+	weather_label.text += "  ·  " + ["药圃生长 +30%", "炎阳怪物多掉矿材", "开箱破罐有赠礼", "霜雪 L / O 减速"][season]
 	overlay.queue_redraw()
 	garden.queue_redraw()
 

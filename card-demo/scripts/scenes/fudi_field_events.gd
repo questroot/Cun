@@ -215,7 +215,7 @@ func interact() -> void:
 					_message("山火已熄 · 抢救木料 +4  松脂 +2", "pickup")
 		"snowridge":
 			state.braziers |= 1 << int(action.index)
-			warmth = 45.0
+			warmth = _warmth_duration()
 			if state.braziers == 7:
 				game.inventory.warmflower += 3
 				game.rewards.announce("三炉齐明", "暖绒花 ×3")
@@ -311,6 +311,7 @@ func collect_defeated() -> void:
 
 func _defend(delta: float) -> void:
 	for enemy: Dictionary in raiders:
+		if game.equipment.effects.paralyzed(enemy): continue
 		enemy.flash = maxf(0, enemy.flash - delta)
 		enemy.attack_fx = maxf(0, enemy.attack_fx - delta)
 		var start: Vector2 = enemy.position
@@ -346,10 +347,13 @@ func _fire(delta: float) -> void:
 			_message("火势顺风蔓延 · 淋湿下风处的柴堆", "warning")
 			game.persistence.request_save()
 
+func _warmth_duration() -> float:
+	return 65.0 if game.charms.has("snowridge") else 45.0
+
 func _storm(delta: float) -> void:
 	warmth = maxf(0, warmth - delta)
 	for i in BRAZIERS.size():
-		if state.braziers & (1 << i) and _near(BRAZIERS[i], 118): warmth = 45.0
+		if state.braziers & (1 << i) and _near(BRAZIERS[i], 118): warmth = _warmth_duration()
 	var boss: Dictionary = game.get_node("Bosses").bosses.H04
 	storm_cooldown = maxf(0, storm_cooldown - delta)
 	if storm_cooldown > 0: return
@@ -367,11 +371,10 @@ func _storm(delta: float) -> void:
 	if warmth == 0 and _near(storm_center, STORM_RADIUS):
 		game.take_enemy_hit(9, "status-freeze")
 	elif warmth > 0 and boss.hp > 0 and boss.position.distance_to(storm_center) <= STORM_RADIUS:
-		boss.windup = 0.0
-		boss.cooldown = 3.0
 		game._apply_enemy_damage(boss, 32, "status-freeze")
+		game.get_node("Bosses").damage_poise(boss, boss.max_poise)
 		game._remove_dead()
-		_message("风雪反噬 · 灰翼被打断，生命 −32", "hit")
+		_message("风雪反噬 · 灰翼生命 −32", "hit")
 
 func _fixture(key: String, point: Vector2, title: String, color := Color("#ffe4b0"), tint := Color.WHITE, frame := 0) -> void:
 	var src := Rect2(Vector2(frame % MIRROR_STEPS, frame / MIRROR_STEPS) * 80, Vector2(80, 80))

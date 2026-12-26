@@ -1,7 +1,7 @@
 {
   "version": 2,
   "channels": 2,
-  "source": "Music: original solo openings, orchestral and hybrid rock scores rendered with GeneralUser GS 2.0.3 / TinySoundFont 0.3.7. Foley/ambience: original procedural v1 and six action cues from tools/build_fudi_audio.py.",
+  "source": "Music: original orchestral map scores and eight hybrid rock boss themes rendered with GeneralUser GS 2.0.3 / TinySoundFont 0.3.7. Foley/ambience: original procedural v1 and six action cues from tools/build_fudi_audio.py.",
   "assets": [
     {
       "id": "map_grove",
@@ -854,84 +854,86 @@
       "id": "boss_H01",
       "title": "残旗剑士·断刃电流",
       "path": "music/boss_H01.ogg",
-      "seconds": 157.635,
+      "seconds": 138.509,
       "sample_rate": 44100,
       "channels": 2,
       "codec": "Vorbis",
-      "peak_db": -1.94,
-      "rms_db": -22.58,
-      "sha256": "f95a2d8416e641cb199e2497a773ec2e0bf764708ee1a25351db0948d86c99c9",
-      "bpm": 136,
+      "peak_db": -4.82,
+      "rms_db": -21.36,
+      "sha256": "35055c1e1aed545f1a6e4228d01fd39b12cd72f17b7a6fdf30f060bf318ff7cb",
+      "bpm": 154,
       "bars": 72,
       "meter": "5/4",
       "loop": true,
-      "revision": "hybrid-v3",
+      "revision": "hybrid-v4",
       "scene": "断桥错步突刺：短促失真吉他与五拍硬摇滚",
       "opener": "distortion_guitar",
-      "solo_opening_bars": 4,
+      "solo_opening_bars": 0,
       "genre": "五拍硬摇滚",
       "lead": "distortion_guitar",
       "partner": "trombone",
       "texture": "blades",
       "sections": [
         {
-          "name": "序奏",
+          "name": "破阵",
           "bar": 0,
           "seconds": 0.0,
-          "bpm": 130.56
+          "bpm": 154
         },
         {
-          "name": "主题A",
+          "name": "主题与应答",
           "bar": 8,
-          "seconds": 18.384,
-          "bpm": 136
+          "seconds": 15.586,
+          "bpm": 155.848
         },
         {
-          "name": "展开与对答",
+          "name": "间奏与蓄势",
           "bar": 24,
-          "seconds": 53.68,
-          "bpm": 138.04
+          "seconds": 46.387,
+          "bpm": 149.996
         },
         {
-          "name": "主题B",
+          "name": "第二主题",
           "bar": 32,
-          "seconds": 71.068,
-          "bpm": 139.4
+          "seconds": 62.389,
+          "bpm": 156.772
         },
         {
-          "name": "再现与交响高潮",
+          "name": "双声部高潮",
           "bar": 48,
-          "seconds": 105.504,
-          "bpm": 142.12
+          "seconds": 93.008,
+          "bpm": 160.468
         },
         {
-          "name": "尾声与回环",
+          "name": "回旋与再战",
           "bar": 64,
-          "seconds": 139.28,
-          "bpm": 131.92
+          "seconds": 122.923,
+          "bpm": 154
         }
       ],
       "section_rms_db": [
-        -34.19,
-        -24.23,
-        -25.5,
-        -21.85,
-        -18.8,
-        -32.11
+        -21.19,
+        -22.79,
+        -23.85,
+        -21.58,
+        -19.15,
+        -22.36
       ],
       "instruments": {
-        "distortion_guitar": 227,
-        "electric_bass": 204,
-        "strings": 226,
-        "viola": 68,
-        "overdrive_guitar": 720,
-        "percussion": 935,
-        "timpani": 196,
-        "trombone": 104,
-        "horn": 98,
-        "flute": 8
+        "distortion_guitar": 176,
+        "percussion": 1236,
+        "timpani": 58,
+        "electric_bass": 352,
+        "overdrive_guitar": 776,
+        "viola": 60,
+        "strings": 94,
+        "cello": 257,
+        "trombone": 114,
+        "horn": 135,
+        "violin": 133,
+        "piano": 12
       },
-      "note_count": 2786,
+      "note_count": 3403,
       "midi": "tools/audio/scores/boss_H01.mid",
       "soundfont": "GeneralUser GS 2.0.3"
     },
@@ -939,84 +941,85 @@
       "id": "boss_H02",
       "title": "荆冠鹿骑·跃枝追猎",
       "path": "music/boss_H02.ogg",
-      "seconds": 109.009,
+      "seconds": 95.509,
       "sample_rate": 44100,
       "channels": 2,
       "codec": "Vorbis",
-      "peak_db": -2.03,
-      "rms_db": -20.62,
-      "sha256": "99b06c93eaa99849de956b2c6a9a8bbc565fa6eff26572b6ad53f253754f6483",
-      "bpm": 118,
+      "peak_db": -4.86,
+      "rms_db": -21.32,
+      "sha256": "2560c69f739cb383d457270293458056b6ebcb7203377ecca3e7a724f91baca4",
+      "bpm": 134,
       "bars": 72,
       "meter": "6/8",
       "loop": true,
-      "revision": "hybrid-v3",
+      "revision": "hybrid-v4",
       "scene": "林冠与鹿蹄：小提琴跳弓、木吉他与民谣摇滚",
       "opener": "violin",
-      "solo_opening_bars": 4,
+      "solo_opening_bars": 0,
       "genre": "六拍民谣摇滚",
       "lead": "violin",
       "partner": "nylon_guitar",
       "texture": "hunt",
       "sections": [
         {
-          "name": "序奏",
+          "name": "破阵",
           "bar": 0,
           "seconds": 0.0,
-          "bpm": 113.28
+          "bpm": 134
         },
         {
-          "name": "主题A",
+          "name": "主题与应答",
           "bar": 8,
-          "seconds": 12.713,
-          "bpm": 118
+          "seconds": 10.747,
+          "bpm": 135.608
         },
         {
-          "name": "展开与对答",
+          "name": "间奏与蓄势",
           "bar": 24,
-          "seconds": 37.121,
-          "bpm": 119.77
+          "seconds": 31.986,
+          "bpm": 130.516
         },
         {
-          "name": "主题B",
+          "name": "第二主题",
           "bar": 32,
-          "seconds": 49.145,
-          "bpm": 120.95
+          "seconds": 43.02,
+          "bpm": 136.412
         },
         {
-          "name": "再现与交响高潮",
+          "name": "双声部高潮",
           "bar": 48,
-          "seconds": 72.958,
-          "bpm": 123.31
+          "seconds": 64.134,
+          "bpm": 139.628
         },
         {
-          "name": "尾声与回环",
+          "name": "回旋与再战",
           "bar": 64,
-          "seconds": 96.316,
-          "bpm": 114.46
+          "seconds": 84.762,
+          "bpm": 134
         }
       ],
       "section_rms_db": [
-        -29.66,
-        -22.27,
-        -23.66,
-        -20.11,
-        -16.76,
-        -31.26
+        -21.28,
+        -22.81,
+        -23.45,
+        -22.1,
+        -18.87,
+        -22.16
       ],
       "instruments": {
-        "violin": 165,
-        "electric_bass": 136,
-        "strings": 200,
-        "viola": 68,
-        "nylon_guitar": 802,
-        "percussion": 529,
-        "timpani": 140,
-        "horn": 80,
-        "trombone": 16,
-        "flute": 8
+        "violin": 200,
+        "percussion": 760,
+        "timpani": 58,
+        "electric_bass": 224,
+        "nylon_guitar": 687,
+        "viola": 60,
+        "strings": 87,
+        "cello": 174,
+        "trombone": 56,
+        "horn": 169,
+        "piano": 12
       },
-      "note_count": 2144,
+      "note_count": 2487,
       "midi": "tools/audio/scores/boss_H02.mid",
       "soundfont": "GeneralUser GS 2.0.3"
     },
@@ -1024,83 +1027,85 @@
       "id": "boss_H03",
       "title": "沉潜重装·液压脉冲",
       "path": "music/boss_H03.ogg",
-      "seconds": 182.454,
+      "seconds": 147.106,
       "sample_rate": 44100,
       "channels": 2,
       "codec": "Vorbis",
-      "peak_db": -2.18,
-      "rms_db": -21.44,
-      "sha256": "000f2ebbbeaa462adaf9bc2fb15e40cf9d4ab0592e5fa9236f35894c5a35bf25",
-      "bpm": 94,
+      "peak_db": -4.81,
+      "rms_db": -21.35,
+      "sha256": "16418db29b6653102348052a86fcece34bd45c0afeac5198885ae24b59760749",
+      "bpm": 116,
       "bars": 72,
       "meter": "4/4",
       "loop": true,
-      "revision": "hybrid-v3",
+      "revision": "hybrid-v4",
       "scene": "压力机与高压爆破：电贝斯切分、半拍重鼓及低铜管",
       "opener": "electric_bass",
-      "solo_opening_bars": 4,
+      "solo_opening_bars": 0,
       "genre": "半拍工业重摇滚",
       "lead": "electric_bass",
       "partner": "trombone",
       "texture": "siege",
       "sections": [
         {
-          "name": "序奏",
+          "name": "破阵",
           "bar": 0,
           "seconds": 0.0,
-          "bpm": 90.24
+          "bpm": 116
         },
         {
-          "name": "主题A",
+          "name": "主题与应答",
           "bar": 8,
-          "seconds": 21.278,
-          "bpm": 94
+          "seconds": 16.553,
+          "bpm": 117.392
         },
         {
-          "name": "展开与对答",
+          "name": "间奏与蓄势",
           "bar": 24,
-          "seconds": 62.132,
-          "bpm": 95.41
+          "seconds": 49.266,
+          "bpm": 112.984
         },
         {
-          "name": "主题B",
+          "name": "第二主题",
           "bar": 32,
-          "seconds": 82.257,
-          "bpm": 96.35
+          "seconds": 66.261,
+          "bpm": 118.088
         },
         {
-          "name": "再现与交响高潮",
+          "name": "双声部高潮",
           "bar": 48,
-          "seconds": 122.115,
-          "bpm": 98.23
+          "seconds": 98.781,
+          "bpm": 120.872
         },
         {
-          "name": "尾声与回环",
+          "name": "回旋与再战",
           "bar": 64,
-          "seconds": 161.21,
-          "bpm": 91.18
+          "seconds": 130.553,
+          "bpm": 116
         }
       ],
       "section_rms_db": [
-        -23.87,
-        -20.55,
-        -22.46,
-        -20.32,
-        -20.53,
-        -28.34
+        -21.9,
+        -22.1,
+        -23.82,
+        -21.96,
+        -19.05,
+        -22.33
       ],
       "instruments": {
-        "electric_bass": 159,
-        "strings": 198,
-        "viola": 68,
-        "distortion_guitar": 480,
-        "percussion": 703,
-        "timpani": 140,
-        "trombone": 94,
-        "horn": 79,
-        "flute": 8
+        "electric_bass": 275,
+        "percussion": 960,
+        "timpani": 58,
+        "distortion_guitar": 520,
+        "viola": 60,
+        "strings": 85,
+        "cello": 172,
+        "trombone": 96,
+        "horn": 106,
+        "violin": 124,
+        "piano": 12
       },
-      "note_count": 1929,
+      "note_count": 2468,
       "midi": "tools/audio/scores/boss_H03.mid",
       "soundfont": "GeneralUser GS 2.0.3"
     },
@@ -1108,84 +1113,85 @@
       "id": "boss_H04",
       "title": "灰翼审判者·天穹折光",
       "path": "music/boss_H04.ogg",
-      "seconds": 124.281,
+      "seconds": 109.386,
       "sample_rate": 44100,
       "channels": 2,
       "codec": "Vorbis",
-      "peak_db": -2.02,
-      "rms_db": -21.17,
-      "sha256": "674209084fe9f7fa1a8c2ec05f247a64d7cc11359d0521da2cf57ade3835d777",
-      "bpm": 138,
+      "peak_db": -4.98,
+      "rms_db": -21.34,
+      "sha256": "949edc1527cc19ec95bf54feb50295cbd12b2babd0ab860eea62dc00352cc9aa",
+      "bpm": 156,
       "bars": 72,
       "meter": "4/4",
       "loop": true,
-      "revision": "hybrid-v3",
+      "revision": "hybrid-v4",
       "scene": "灰翼俯冲与落羽：钢琴大跳、明亮增四度和交响摇滚",
       "opener": "piano",
-      "solo_opening_bars": 4,
+      "solo_opening_bars": 0,
       "genre": "钢琴交响摇滚",
       "lead": "piano",
       "partner": "horn",
       "texture": "judgement",
       "sections": [
         {
-          "name": "序奏",
+          "name": "破阵",
           "bar": 0,
           "seconds": 0.0,
-          "bpm": 132.48
+          "bpm": 156
         },
         {
-          "name": "主题A",
+          "name": "主题与应答",
           "bar": 8,
-          "seconds": 14.494,
-          "bpm": 138
+          "seconds": 12.309,
+          "bpm": 157.872
         },
         {
-          "name": "展开与对答",
+          "name": "间奏与蓄势",
           "bar": 24,
-          "seconds": 42.322,
-          "bpm": 140.07
+          "seconds": 36.634,
+          "bpm": 151.944
         },
         {
-          "name": "主题B",
+          "name": "第二主题",
           "bar": 32,
-          "seconds": 56.03,
-          "bpm": 141.45
+          "seconds": 49.271,
+          "bpm": 158.808
         },
         {
-          "name": "再现与交响高潮",
+          "name": "双声部高潮",
           "bar": 48,
-          "seconds": 83.18,
-          "bpm": 144.21
+          "seconds": 73.453,
+          "bpm": 162.552
         },
         {
-          "name": "尾声与回环",
+          "name": "回旋与再战",
           "bar": 64,
-          "seconds": 109.809,
-          "bpm": 133.86
+          "seconds": 97.078,
+          "bpm": 156
         }
       ],
       "section_rms_db": [
-        -30.06,
+        -21.47,
         -22.77,
-        -23.85,
-        -21.01,
-        -17.27,
-        -29.3
+        -23.39,
+        -21.85,
+        -18.94,
+        -22.51
       ],
       "instruments": {
-        "piano": 141,
-        "electric_bass": 272,
-        "strings": 182,
-        "viola": 68,
-        "distortion_guitar": 960,
-        "percussion": 819,
-        "timpani": 140,
-        "horn": 153,
-        "trombone": 16,
-        "flute": 8
+        "piano": 124,
+        "percussion": 1035,
+        "timpani": 58,
+        "electric_bass": 308,
+        "distortion_guitar": 776,
+        "viola": 60,
+        "strings": 91,
+        "cello": 256,
+        "trombone": 56,
+        "horn": 157,
+        "violin": 122
       },
-      "note_count": 2759,
+      "note_count": 3043,
       "midi": "tools/audio/scores/boss_H04.mid",
       "soundfont": "GeneralUser GS 2.0.3"
     },
@@ -1193,86 +1199,86 @@
       "id": "boss_H05",
       "title": "霜典记录者·镜面错码",
       "path": "music/boss_H05.ogg",
-      "seconds": 133.99,
+      "seconds": 113.115,
       "sample_rate": 44100,
       "channels": 2,
       "codec": "Vorbis",
-      "peak_db": -1.81,
-      "rms_db": -19.14,
-      "sha256": "dbfa210ddf827d18fffad8096cc078c5a67ee2c8282b64cc276d7b01e48c558a",
-      "bpm": 112,
+      "peak_db": -4.13,
+      "rms_db": -21.33,
+      "sha256": "69462c819161a0f2da9cd3af3c3b55f6588c4f90e8f5b0db7a592afe089b7278",
+      "bpm": 132,
       "bars": 72,
       "meter": "7/8",
       "loop": true,
-      "revision": "hybrid-v3",
+      "revision": "hybrid-v4",
       "scene": "镜像霜文：清音电吉他点奏、七拍切分与钢琴倒影",
       "opener": "clean_guitar",
-      "solo_opening_bars": 4,
+      "solo_opening_bars": 0,
       "genre": "七拍前卫摇滚",
       "lead": "clean_guitar",
       "partner": "piano",
       "texture": "fugue",
       "sections": [
         {
-          "name": "序奏",
+          "name": "破阵",
           "bar": 0,
           "seconds": 0.0,
-          "bpm": 107.52
+          "bpm": 132
         },
         {
-          "name": "主题A",
+          "name": "主题与应答",
           "bar": 8,
-          "seconds": 15.626,
-          "bpm": 112
+          "seconds": 12.728,
+          "bpm": 133.584
         },
         {
-          "name": "展开与对答",
+          "name": "间奏与蓄势",
           "bar": 24,
-          "seconds": 45.628,
-          "bpm": 113.68
+          "seconds": 37.883,
+          "bpm": 128.568
         },
         {
-          "name": "主题B",
+          "name": "第二主题",
           "bar": 32,
-          "seconds": 60.408,
-          "bpm": 114.8
+          "seconds": 50.951,
+          "bpm": 134.376
         },
         {
-          "name": "再现与交响高潮",
+          "name": "双声部高潮",
           "bar": 48,
-          "seconds": 89.678,
-          "bpm": 117.04
+          "seconds": 75.957,
+          "bpm": 137.544
         },
         {
-          "name": "尾声与回环",
+          "name": "回旋与再战",
           "bar": 64,
-          "seconds": 118.388,
-          "bpm": 108.64
+          "seconds": 100.387,
+          "bpm": 132
         }
       ],
       "section_rms_db": [
-        -26.97,
-        -20.45,
-        -21.71,
-        -18.47,
-        -15.63,
-        -27.09
+        -21.46,
+        -22.52,
+        -24.06,
+        -21.61,
+        -19.05,
+        -22.43
       ],
       "instruments": {
-        "clean_guitar": 205,
-        "electric_bass": 204,
-        "strings": 214,
-        "viola": 68,
-        "steel_guitar": 600,
-        "celesta": 17,
-        "percussion": 703,
-        "piano": 188,
-        "timpani": 140,
-        "flute": 24,
-        "horn": 89,
-        "trombone": 16
+        "clean_guitar": 162,
+        "percussion": 883,
+        "timpani": 58,
+        "electric_bass": 224,
+        "steel_guitar": 984,
+        "viola": 60,
+        "strings": 95,
+        "cello": 221,
+        "trombone": 56,
+        "horn": 147,
+        "piano": 76,
+        "violin": 105
       },
-      "note_count": 2468,
+      "note_count": 3071,
       "midi": "tools/audio/scores/boss_H05.mid",
       "soundfont": "GeneralUser GS 2.0.3"
     },
@@ -1280,87 +1286,262 @@
       "id": "boss_H06",
       "title": "锈钟守望者·锈蚀钟摆",
       "path": "music/boss_H06.ogg",
-      "seconds": 169.251,
+      "seconds": 118.502,
       "sample_rate": 44100,
       "channels": 2,
       "codec": "Vorbis",
-      "peak_db": -2.0,
-      "rms_db": -22.72,
-      "sha256": "8b6f148f5c1cd64ecc6b57652cda2ee87876a3ac4bb32dbf03e21a718c526453",
-      "bpm": 76,
+      "peak_db": -4.16,
+      "rms_db": -21.36,
+      "sha256": "3dd1d15a03bbb9204ba2579b805762cd7b78f7f05c97ecc36846d47b8432af3c",
+      "bpm": 108,
       "bars": 72,
       "meter": "3/4",
       "loop": true,
-      "revision": "hybrid-v3",
-      "scene": "摇摆巨钟：钟琴裸奏、缓慢厄运摇滚与低音钢琴",
+      "revision": "hybrid-v4",
+      "scene": "钟琴敲出摆幅，圆号与低音钢琴在三拍重鼓上交接",
       "opener": "glock",
-      "solo_opening_bars": 4,
-      "genre": "三拍厄运摇滚",
+      "solo_opening_bars": 0,
+      "genre": "三拍重摇滚",
       "lead": "horn",
       "partner": "piano",
       "texture": "bells",
       "sections": [
         {
-          "name": "序奏",
+          "name": "破阵",
           "bar": 0,
           "seconds": 0.0,
-          "bpm": 72.96
+          "bpm": 108
         },
         {
-          "name": "主题A",
+          "name": "主题与应答",
           "bar": 8,
-          "seconds": 19.738,
-          "bpm": 76
+          "seconds": 13.334,
+          "bpm": 109.296
         },
         {
-          "name": "展开与对答",
+          "name": "间奏与蓄势",
           "bar": 24,
-          "seconds": 57.636,
-          "bpm": 77.14
+          "seconds": 39.687,
+          "bpm": 105.192
         },
         {
-          "name": "主题B",
+          "name": "第二主题",
           "bar": 32,
-          "seconds": 76.304,
-          "bpm": 77.9
+          "seconds": 53.377,
+          "bpm": 109.944
         },
         {
-          "name": "再现与交响高潮",
+          "name": "双声部高潮",
           "bar": 48,
-          "seconds": 113.278,
-          "bpm": 79.42
+          "seconds": 79.574,
+          "bpm": 112.536
         },
         {
-          "name": "尾声与回环",
+          "name": "回旋与再战",
           "bar": 64,
-          "seconds": 149.543,
-          "bpm": 73.72
+          "seconds": 105.168,
+          "bpm": 108
         }
       ],
       "section_rms_db": [
-        -34.68,
-        -24.47,
-        -25.94,
-        -22.33,
-        -18.77,
-        -30.59
+        -21.88,
+        -22.49,
+        -23.27,
+        -21.83,
+        -18.97,
+        -22.76
       ],
       "instruments": {
-        "glock": 41,
-        "electric_bass": 136,
-        "strings": 136,
-        "viola": 68,
-        "horn": 138,
-        "distortion_guitar": 120,
-        "timpani": 143,
-        "percussion": 297,
-        "piano": 68,
-        "trombone": 16,
-        "flute": 8,
-        "violin": 23
+        "glock": 87,
+        "percussion": 767,
+        "timpani": 58,
+        "electric_bass": 248,
+        "distortion_guitar": 400,
+        "viola": 60,
+        "strings": 75,
+        "cello": 129,
+        "trombone": 56,
+        "horn": 128,
+        "piano": 46,
+        "violin": 95
       },
-      "note_count": 1194,
+      "note_count": 2149,
       "midi": "tools/audio/scores/boss_H06.mid",
+      "soundfont": "GeneralUser GS 2.0.3"
+    },
+    {
+      "id": "boss_H07",
+      "title": "覆潮渊君·潮汐王座",
+      "path": "music/boss_H07.ogg",
+      "seconds": 152.36,
+      "sample_rate": 44100,
+      "channels": 2,
+      "codec": "Vorbis",
+      "peak_db": -4.51,
+      "rms_db": -21.33,
+      "sha256": "9abe5c81247f057bf40b132dee8a091133ce72aee869a5acbfd1a60d85b6f135",
+      "bpm": 168,
+      "bars": 72,
+      "meter": "12/8",
+      "loop": true,
+      "revision": "hybrid-v4",
+      "scene": "小号越过十二拍的潮浪，大提琴答句下方涌起竖琴琶音",
+      "opener": "trumpet",
+      "solo_opening_bars": 0,
+      "genre": "十二拍海潮交响摇滚",
+      "lead": "trumpet",
+      "partner": "cello",
+      "texture": "tide",
+      "sections": [
+        {
+          "name": "破阵",
+          "bar": 0,
+          "seconds": 0.0,
+          "bpm": 168
+        },
+        {
+          "name": "主题与应答",
+          "bar": 8,
+          "seconds": 17.144,
+          "bpm": 170.016
+        },
+        {
+          "name": "间奏与蓄势",
+          "bar": 24,
+          "seconds": 51.026,
+          "bpm": 163.632
+        },
+        {
+          "name": "第二主题",
+          "bar": 32,
+          "seconds": 68.627,
+          "bpm": 171.024
+        },
+        {
+          "name": "双声部高潮",
+          "bar": 48,
+          "seconds": 102.309,
+          "bpm": 175.056
+        },
+        {
+          "name": "回旋与再战",
+          "bar": 64,
+          "seconds": 135.215,
+          "bpm": 168
+        }
+      ],
+      "section_rms_db": [
+        -21.12,
+        -22.68,
+        -24.11,
+        -21.28,
+        -19.28,
+        -22.35
+      ],
+      "instruments": {
+        "trumpet": 198,
+        "percussion": 1400,
+        "timpani": 58,
+        "electric_bass": 376,
+        "overdrive_guitar": 912,
+        "viola": 60,
+        "strings": 100,
+        "harp": 408,
+        "cello": 336,
+        "trombone": 56,
+        "horn": 167,
+        "violin": 110,
+        "piano": 12
+      },
+      "note_count": 4193,
+      "midi": "tools/audio/scores/boss_H07.mid",
+      "soundfont": "GeneralUser GS 2.0.3"
+    },
+    {
+      "id": "boss_H08",
+      "title": "蚀月狩主·逐月夜奔",
+      "path": "music/boss_H08.ogg",
+      "seconds": 99.211,
+      "sample_rate": 44100,
+      "channels": 2,
+      "codec": "Vorbis",
+      "peak_db": -3.81,
+      "rms_db": -21.36,
+      "sha256": "71035cc88353d8c084d4f1f411b3dcf0ecd4721ebd3f57c41c2d038c24ad3414",
+      "bpm": 172,
+      "bars": 72,
+      "meter": "4/4",
+      "loop": true,
+      "revision": "hybrid-v4",
+      "scene": "三味线短拨追逐狼影，三三二重音切入小提琴长弓",
+      "opener": "shamisen",
+      "solo_opening_bars": 0,
+      "genre": "三味线疾速摇滚",
+      "lead": "shamisen",
+      "partner": "violin",
+      "texture": "eclipse",
+      "sections": [
+        {
+          "name": "破阵",
+          "bar": 0,
+          "seconds": 0.0,
+          "bpm": 172
+        },
+        {
+          "name": "主题与应答",
+          "bar": 8,
+          "seconds": 11.164,
+          "bpm": 174.064
+        },
+        {
+          "name": "间奏与蓄势",
+          "bar": 24,
+          "seconds": 33.226,
+          "bpm": 167.528
+        },
+        {
+          "name": "第二主题",
+          "bar": 32,
+          "seconds": 44.688,
+          "bpm": 175.096
+        },
+        {
+          "name": "双声部高潮",
+          "bar": 48,
+          "seconds": 66.62,
+          "bpm": 179.224
+        },
+        {
+          "name": "回旋与再战",
+          "bar": 64,
+          "seconds": 88.047,
+          "bpm": 172
+        }
+      ],
+      "section_rms_db": [
+        -21.41,
+        -22.51,
+        -24.7,
+        -21.84,
+        -18.98,
+        -22.12
+      ],
+      "instruments": {
+        "shamisen": 413,
+        "percussion": 1011,
+        "timpani": 58,
+        "electric_bass": 284,
+        "distortion_guitar": 776,
+        "viola": 60,
+        "strings": 97,
+        "cello": 258,
+        "trombone": 56,
+        "horn": 164,
+        "violin": 190,
+        "piano": 12
+      },
+      "note_count": 3379,
+      "midi": "tools/audio/scores/boss_H08.mid",
       "soundfont": "GeneralUser GS 2.0.3"
     },
     {
@@ -1644,5 +1825,5 @@
       "loop": false
     }
   ],
-  "music_revision": "hybrid-v3"
+  "music_revision": "hybrid-v4"
 }

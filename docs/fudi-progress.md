@@ -8,10 +8,23 @@
 - 每30秒探索时间自动保存；采集、交互、穿戴、融合、交易、人物回报及切图后合并保存。Esc菜单可手动保存，返回大厅及正常关闭窗口前也会保存。
 - 保存生命、法力、药品库存、位置、各地资源与调查、守卫与首领、宝箱及守箱战、装备与融合等级、技能冷却、套装充能、天气与药圃、建筑状态、人物委托、巡游人物位置、商店库存和祝婶任务。
 - 地图、行囊、对话及菜单暂停期间不计算30秒探索时间；离线不推进天气、生长或战斗。重新进入取消旧攻击预警、飞行弹及延迟伤害，保留已有血量与技能冷却，并给予1.8秒受伤保护。
+- `cooldowns` 记录 J/K/L 和[已学武学](fudi-refinements.md#学习武学)的剩余冷却。旧档可按已调查的地标数补学 P 万影化龙。聚影或飞扑中存档，读档后保留冷却，取消尚未结算的咬合。
 - Esc 菜单或结算面板选择「重新开始一轮」，确认后清空本次福地并建立新进度。选择「保存并返回游戏选择」保留当前进度。
 - 保存失败会显示提示，保留当前窗口，允许重试；失败时不会自动返回大厅或正常关闭窗口。存档不可读时暂停探索并保留文件，可返回大厅或确认重新开始。
 
 仅使用独立的 `user://fudi_expedition_v1.json`，含版本号及纯数据，不读取或写入灵伴、海上存档。先写 `.tmp` 并检查写入结果，再保留有效 `.bak`、替换主档；主档损坏时尝试备份，未来版本主档不会静默降级。普通关闭和写失败恢复经过专项验证；未进行真实断电或强杀进程的故障注入，不能保证突然断电保留最后一次写入。
+
+## 护符、伙伴、演武与悬赏存档
+
+仍用 v6。四个可选字段缺省时兼容 v1 至 v6 的旧进度。旧档中的地方玩法与委托照常解锁护符和伙伴，已有装备、生命与主线进度保留。
+
+- `equipped_charms` 记录最多三枚不同且已解锁的[地脉护符](fudi-equipment.md#地脉护符)，缺省空槽。
+- `companion` 记录一位已解锁的[同行伙伴](fudi-npcs.md#同行伙伴)，缺省独行。
+- `arena_records` 记录[演武试炼](fudi-arena.md)最佳秒数、印级与首胜发奖标志，缺省无纪录。染衣秘色由纪录恢复。战斗副本不写探索进度。
+- `bounty` 保存[夜灯灵、精英悬赏](fudi-world-events.md)进度和在场状态，旧档从零开始累计。读档取消未结算的雷纹预警。
+- [破韧与天气共鸣](fudi-resonance.md)的战斗计时、光球、镜影和药花不存档，读档按本轮难度恢复首领韧性。
+
+[进度回归](../tests/fudi-progress.tests.ps1)包含破韧、共鸣、护符、演武、伙伴和世界事件六个专项。护符与同行另起进程复读，非法值在写入游戏状态前拒绝。
 
 ## 休息点小游戏
 
@@ -92,6 +105,7 @@
 - [快照与文件存取](../card-demo/scripts/scenes/fudi_save.gd)、[祝婶任务](../card-demo/scripts/scenes/fudi_story.gd)、[装备效果](../card-demo/scripts/scenes/equipment_effects.gd)。
 - 下方进度测试同时运行[地区野怪与飘字](../card-demo/scripts/tests/fudi_beasts_smoke.gd)、[覆潮渊君与蚀月狩主](../card-demo/scripts/tests/fudi_tide_smoke.gd)和[套装换装](../card-demo/scripts/tests/fudi_regalia_smoke.gd)专项。
 - [十域主线与立绘](../card-demo/scripts/scenes/fudi_main_quest.gd)、[章节对白](../card-demo/scripts/scenes/fudi_main_text.gd)、[主线回归](../card-demo/scripts/tests/fudi_main_quest_smoke.gd)和[武学回归](../card-demo/scripts/tests/fudi_martial_arts_smoke.gd)。两项回归均已接入下方进度测试。
+- [万影化龙与首领绝技专项](../card-demo/scripts/tests/fudi_ultimate_smoke.gd)随进度测试运行，检查四招学习、七招冷却读档、聚影暂停、落点锁定、咬合单次判伤和切图取消。
 - [路线与机关](../card-demo/scripts/tests/fudi_routes_smoke.gd)、[室内探索](../card-demo/scripts/tests/fudi_interiors_smoke.gd)、[野外事件](../card-demo/scripts/tests/fudi_field_events_smoke.gd)均接入下方进度测试，每项使用独立存档。
 - 同一入口还会检查[水面与湿路](../card-demo/scripts/tests/fudi_water_smoke.gd)、[陶罐](../card-demo/scripts/tests/fudi_pots_smoke.gd)、[重要奖励](../card-demo/scripts/tests/fudi_rewards_smoke.gd)、[背焰](../card-demo/scripts/tests/fudi_fire_smoke.gd)和[落雷](../card-demo/scripts/tests/fudi_lightning_smoke.gd)。启用 `-Render` 可增加实机像素检查。
 - [武器换装](../card-demo/scripts/tests/fudi_weapon_smoke.gd)逐帧检查五把武器和读档恢复，[回旋斩](../card-demo/scripts/tests/fudi_whirl_smoke.gd)检查旋风分层和单次判伤，[草木风动](../card-demo/scripts/tests/fudi_wind_smoke.gd)检查摆幅、根部固定与暂停。

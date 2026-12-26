@@ -45,10 +45,10 @@ func run() -> void:
 	game._process(0.23)
 	check(target.hp == 60, "引雷蓄力期间不判伤")
 	game._process(0.02)
-	check(target.hp == 4 and outside.hp == 60, "出手只命中半径内目标")
+	check(target.hp == 4 and outside.hp == 32, "雨天引雷圈内直伤，圈外感电一次追加28伤害")
 	await capture("lightning_spell")
 	game._process(0.65)
-	check(target.hp == 4 and outside.hp == 60, "雷枝和落地余光不追加伤害")
+	check(target.hp == 4 and outside.hp == 32, "雷枝和落地余光不重复追加伤害")
 
 	var fist := fixture("melee", 78)
 	game.guards.release(fist)

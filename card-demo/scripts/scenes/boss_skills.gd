@@ -1,6 +1,7 @@
 extends RefCounted
 ## Five authored moves per boss. Geometry is shared by telegraphs, damage and observations.
 const VFX := preload("res://scripts/scenes/pixel_vfx.gd")
+const Ultimate := preload("res://scripts/scenes/fudi_boss_ultimate.gd")
 const MOVES := {
 	"H01": [
 		{"name":"断旗斩", "fx":"H01-slash", "shape":"circle", "radius":110.0, "reach":140.0, "windup":1.05, "damage":18, "cooldown":3.4, "hint":"退出红圈"},
@@ -86,6 +87,7 @@ static func inverted(boss: Dictionary) -> bool:
 	return boss.id == "H07" and boss.get("enraged", false)
 
 static func current(boss: Dictionary) -> Dictionary:
+	if boss.has("ultimate"): return boss.ultimate
 	if inverted(boss) and boss.skill_index == 0: return INVERTED_TIDE
 	if boss.get("shadow_bite", false): return SHADOW_BITE
 	return MOVES[boss.id][int(boss.get("skill_index", 0)) % 5]
@@ -223,6 +225,9 @@ static func draw_warning(canvas: Control, boss: Dictionary, area: ColorRect) -> 
 	var target: Vector2 = boss.target
 	var radius := float(s.radius)
 	_project(area, s, target, d, boss.zones, color, progress, false)
+	if s.fx == "ultimate":
+		Ultimate.draw(canvas, boss.id, boss.cast_origin, target, -boss.windup)
+		return
 	if s.fx == "H08-pack":
 		for zone: Vector2 in boss.zones:
 			VFX.draw(canvas, s.fx, zone - Vector2(0, 25), 0.16 + progress * 0.12, Vector2(2, 2), 0, Color(0.7, 0.55, 1.0, 0.35 + progress * 0.4))
@@ -269,6 +274,9 @@ static func draw_cast(canvas: Control, cast: Dictionary, area: ColorRect) -> voi
 	var radius := float(skill.radius)
 	var style: Array = CAST_STYLE[id]
 	_project(area, skill, target, cast.direction, cast.zones, style[1], age / VFX.LIFETIME, true)
+	if skill.fx == "ultimate":
+		Ultimate.draw(canvas, id, cast.origin, target, age)
+		return
 	match skill.shape:
 		"line", "cross":
 			var line: bool = skill.shape == "line"

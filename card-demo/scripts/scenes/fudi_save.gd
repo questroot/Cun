@@ -132,6 +132,10 @@ func capture() -> Dictionary:
 	return {"region": game.region, "health": game.health, "mana": game.mana, "facing": game.facing, "finished": game.finished, "cleared": game.round_cleared,
 		"main_step": game.main_quest.step,
 		"hints_seen": game.hints_seen,
+		"equipped_charms": game.charms.equipped.duplicate(),
+		"companion": game.companion.active,
+		"arena_records": game.arena.records.duplicate(true),
+		"bounty": game.world_events.capture(),
 		"camp_rewarded": game.camp_games.rewarded,
 		"hard_mode": game.hard_mode, "stats": {"injuries": game.injuries, "consumed_gear": game.consumed_gear},
 		"craft_bonus_counter": game.supplies.craft_bonus_counter,
@@ -218,6 +222,7 @@ func valid(data: Variant) -> bool:
 	if data.has("stats"):
 		if not data.stats is Dictionary or not integer(data.stats.get("injuries")) or not integer(data.stats.get("consumed_gear", 0)): return false
 	if not game.routes.valid_state(data.get("routes")) or not game.interiors.valid_state(data.get("interiors")) or not game.field_events.valid_state(data.get("field_events")): return false
+	if not game.charms.valid(data.get("equipped_charms", []), data): return false
 	if not tracked is String or (tracked not in ["", "stove", "main"] and not game.npcs.DEFINITIONS.has(tracked)): return false
 	if tracked == "main" and data.main_step == 31: return false
 	if not integer(data.get("health"), 0, 100) or not data.get("finished") is bool or not data.get("cleared") is bool or not data.get("facing") is Vector2: return false
@@ -255,6 +260,9 @@ func valid(data: Variant) -> bool:
 		if not Maps.IDS.has(id): return false
 	for id: String in game.npcs.DEFINITIONS:
 		if not data.tasks.get(id) in ["available", "active", "complete"]: return false
+	var follower = data.get("companion", "")
+	if not follower is String or (follower != "" and not game.companion.unlocked(follower, data.tasks, data.field_events)): return false
+	if data.has("bounty") and not game.world_events.valid(data.bounty, data): return false
 	if game.npcs.DEFINITIONS.has(tracked) and data.tasks[tracked] == "available": return false
 	for id: String in ["loot", "chests", "npcs"]:
 		var value: Variant = data.rng.get(id)
@@ -302,6 +310,7 @@ func valid(data: Variant) -> bool:
 	for id: String in BossCatalog.DEFINITIONS:
 		var boss: Variant = data.bosses.get(id)
 		if not _valid_actor(boss, BossCatalog.DEFINITIONS[id].region, true) or not boss.get("equipment_paid", false) is bool: return false
+	if not game.arena.valid(data.get("arena_records", {}), data.bosses): return false
 	for slot: String in data.building_active:
 		var effect: Variant = data.building_active[slot]
 		if slot not in ["buff", "debuff"] or not effect is Dictionary or not Buildings.EFFECTS.has(effect.get("effect")) or not Maps.IDS.has(effect.get("source")): return false
@@ -457,6 +466,7 @@ func apply(data: Dictionary) -> void:
 	for id: String in data.bosses:
 		var boss: Dictionary = game.get_node("Bosses").bosses[id]
 		boss.merge(data.bosses[id], true)
+		game.Bosses.reset_poise(boss, game.hard_mode)
 		boss.enraged = data.bosses[id].get("enraged", boss.hp * 2 <= boss.max_hp)
 	game.buildings.states = data.building_states.duplicate(true)
 	game.buildings.active = data.building_active.duplicate(true)
@@ -482,6 +492,10 @@ func apply(data: Dictionary) -> void:
 	game.routes.restore()
 	game.interiors.state = data.interiors.duplicate()
 	game.field_events.state = data.field_events.duplicate()
+	game.charms.equipped.assign(data.get("equipped_charms", []))
+	game.companion.active = data.get("companion", "")
+	game.arena.restore(data.get("arena_records", {}))
+	game.world_events.restore(data.get("bounty", {}))
 	game.book.tracked = data.get("tracked_task", "")
 	var fx = game.equipment.effects
 	for key: String in data.effects: fx.set(key, data.effects[key])

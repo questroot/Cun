@@ -309,6 +309,10 @@ func run_checks() -> void:
 	enemy = target(200)
 	var rim := target(310)
 	outside = target(311)
+	# Measure the hammer's own aftershock without the rain chain.
+	var weather = game.get_node("Weather")
+	var sky: String = weather.climates.grove
+	weather.climates.grove = "clear"
 	for guard in [enemy, rim, outside]: guard.speed = 0
 	game.attack("o")
 	check(fx.pending.is_empty(), "坠岩引雷蓄力时尚未开始余震计时")
@@ -318,6 +322,7 @@ func run_checks() -> void:
 	check(before == 500 - 56 - 20 and enemy.hp == before, "坠岩引雷从落地开始延迟0.45秒")
 	fx.tick(0.01)
 	check(enemy.hp == before - 14 and rim.hp == before - 14 and outside.hp == before, "落雷点半径110以内追加14伤害，圈外只受引雷直伤")
+	weather.climates.grove = sky
 	wear("", 0, "w01-ashen-echo")
 	fx.echo_ready = fx.elapsed
 	enemy = target()

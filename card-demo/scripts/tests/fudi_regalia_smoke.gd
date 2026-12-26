@@ -38,8 +38,8 @@ func run() -> void:
 	game.player_foot = Vector2(1220, 1670)
 	game.model.position = game.player_foot
 	game._update_camera()
-	check(hero.texture == Hero.TRAVELER and not hero.mantle.visible and hero.material == null, "空手白模不带任何套装")
-	check(hero.REGALIA.get_size() == Vector2(960, 800), "五套背饰各六帧")
+	check(hero.texture == Hero.TRAVELER and not hero.mantle.visible and hero.material == null, "空手常服不带任何套装")
+	check(hero.REGALIA.get_size() == Vector2(2880, 480), "五套贴肩披风，五个转面各六帧")
 	await capture("gear_base")
 	for id: String in Loot.SETS:
 		await inspect_outfit(id)
@@ -50,6 +50,11 @@ func run() -> void:
 			gear.open()
 			await capture("gear_panel")
 			gear.close()
+	for sector in 8:
+		hero.update_movement(Vector2.RIGHT.rotated(sector * TAU / 8), 0.1)
+		check(hero.mantle.show_behind_parent == (sector < 5) and hero.mantle.flip_h == (sector in [3, 4, 5]), "披风随朝向切换遮挡 " + str(sector))
+		if sector in [0, 5, 6]: await capture("cape_" + str(sector))
+	hero.update_movement(Vector2.ZERO, 0.0)
 	var weapon := "w03-prism-saber"
 	game.inventory[weapon] = 1
 	gear.equip_item(weapon)
@@ -72,7 +77,7 @@ func run() -> void:
 	check(gear.equipped.top == fusion and gear.equipped.boots == "s2-boots" and gear.effects.weapon() == weapon and hero.mantle.visible and hero.mantle.frame_coords.y == 0, "重新载入恢复外观与属性")
 	await capture("gear_mix")
 	for slot: String in Gear.SLOTS: gear.unequip_slot(slot)
-	check(hero.material == null and not hero.mantle.visible and hero.texture == Hero.TRAVELER, "全部卸下还原白模")
+	check(hero.material == null and not hero.mantle.visible and hero.texture == Hero.TRAVELER, "全部卸下还原常服")
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
 	current_scene.free()
 	await create_timer(0.15).timeout
