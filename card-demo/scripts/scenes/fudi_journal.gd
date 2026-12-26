@@ -204,6 +204,8 @@ func refresh() -> void:
 	texts[3].text = game.journal_help()
 	for id: String in craft_buttons:
 		craft_buttons[id].disabled = game.finished or not game.supplies.can_craft(id)
+		var bonus: bool = game.supplies.craft_bonus_counter == 1 and game.supplies.counts_for_bonus(id)
+		craft_buttons[id].text = "制1赠1" if bonus else "制作1份"
 	talisman_count.text = "携带 ×%d" % game.inventory.get("spirit_talisman", 0)
 	for id: String in use_buttons:
 		use_buttons[id].disabled = not game.supplies.can_use(id)

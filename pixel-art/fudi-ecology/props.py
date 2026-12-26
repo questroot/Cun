@@ -10,112 +10,115 @@ from pixelstudio import Sprite
 
 ROOT = Path(__file__).resolve().parents[2]
 INK = {
-    "#": "#20232e", "s": "#323948", "t": "#46596a", "g": "#688589",
-    "l": "#9fbab0", "a": "#d2d9bc", "w": "#fff1c2",
-    "b": "#492d30", "c": "#794134", "d": "#ac6840", "e": "#da9753",
-    "f": "#f3c67a", "m": "#385349", "n": "#728447", "h": "#b9bf66",
+    "#": "#191d2c", "s": "#2c3247", "t": "#425267", "g": "#64848d",
+    "l": "#9fc6bc", "a": "#e5dcbe", "w": "#fff9da",
+    "b": "#45212c", "c": "#853a30", "d": "#b76030", "e": "#e39434",
+    "f": "#ffd268", "m": "#19534d", "n": "#549650", "h": "#c4db65",
     "r": "#b6432e", "o": "#f17029", "y": "#ffae38", "z": "#ffe875",
-    "u": "#236064", "v": "#369c97", "i": "#80ded0",
-    "j": "#424271", "k": "#7562a0", "p": "#ae8ccf", "q": "#f1c6e5",
+    "u": "#17576a", "v": "#1ba886", "i": "#86eece",
+    "j": "#472e62", "k": "#8150ad", "p": "#c582e3", "q": "#ffd4f6",
 }
 
 RESOURCES = {
     "wood": """
-           ccbb
-         deeddcbc
-      cdeedccbbbdc
-    bedddccbcddedc#
-  beffecccbdeebccb#
- baffefdbeedccbbb#
- bedccebecb#bcccdcb
- bfdcedbfdeccbbcccb
-  bddcbffeccbbcccb#
-   bbbafdefbccbbb#
-      bfcedcbb##
-       bddb##
-        ##
+             ecbb
+           feefddbc
+        ceeddcbccdc
+      deeeddccbeedcb
+   eeedddcccbeecccb#
+  fzzfecccbdeebcccb
+ wfecdfdbfffeccbbb#
+ afcfeebefzzfecbdccb
+ effedfbfedcefdbcccb
+  efffbafcfeedbcbbb#
+   bccbfeeccfbbbc##
+       beeffebcb#
+        bccb##
 """,
     "fiber": """
-       m        h
-    n  nh    h nh
-     hnnh   hnnhn
-     nhhnm nhnhn
- hhn  nhnmnhnnm
-  nnhnmnhmnmnm
-    nhhmnnnnm#
-      effedc#
-     beedcc#
-     nhnmnn#
-   hnnmnnhnm
-  nnnmmnhnmnn
-  mm#mmnnmm#mn
-      ##m#
+          h
+    h     nh    h h
+     nh  hhnh  h nh
+     hhn  hnm nhnhm
+  h   nnm hnm nhnm h
+  hhnm nhmnm nhnmmn
+   nhhnnhnmnnnnmm
+    mmnhhmnnnhnm
+       eefzzedc
+       ffeeddcb
+       cdefefcb
+      mnhnmnnm#
+    hnnmnnhnnnm
+   nhnnmmnhnmnmn
+   mm#mmmnnmm#mn
+       ##m#
 """,
     "ore": """
-      stggls
-     glllagts
-    llgggttts  tls
-    ggttstsss tgats
-  gggttsstt#sglgsss
- glgttssgtgttssst#
- tgtsstllagts#ss#
- sstsstggtsstt##
-  ###stttssstgts
-     #sssss##ss#
-       ####
+       tlg
+     glaawlg
+    llgggllts   gt
+    ggtttgtts  llag
+  gggttsssts#lgatss
+ lalgttslgtgttglgts
+ tgtsstlwaagttssss#
+ sstsstggllgstt##
+  ###stttgssstggts
+     #ssssss##sts#
+       #####
 """,
     "crystal": """
-         j
-        pkj
-       qppkj
-       qppkj   j
-  k    wppkj  pkj
- qpkj  qpkjj ppkj
-  qpkj qpkkjqpkj
-  pppkjppkjqpkjj
-   qppjpkjjpkjj
-   pkpkjkkjkj#
-    jkkjkjjj#  g
-  gtjjjj#j# tggs
-  sssttgtttss##
-    ##stsss#
+          q
+         qpk
+        qppkj
+        wqpkj
+        qpkjj    p
+  qk    qppkj   qpk
+  pqkj  wppkj  qpkj
+   qpkj qpkjj ppkj
+   wppkjqpkjjqpkjj
+    qpkjppkjqpkjj
+    pppjkkjjpkjj
+     jkkjkjjjjj#  g
+   gtjjjkpjjj# tggs
+   sssttggtttsss##
+     ##stssss#
 """,
     "iron": """
-        ag
-    laaallt
+        wa
+    aawwallt
   tggla#lgt  gl
-  lllggggtcglags
-  gggcttssaallgts
-  tcttsslaggagtcs
-  sststlgglllgccs
-   ##sgllagttcs#
+  lllggggtcgaags
+  ggecttssawallts
+  tcttsslalllgtes
+  sststlgglllgtcs
+   ##sglwagttcs#
      sgggctsss#
       stts#
       sss#
 """,
     "copper": """
-      ccccc
-    ceffffecb
-  cefecccddecb
-  efcc####cdedb
- cecb cefffecdb
- cecbefdcccdedb
-  dcbecb###cedb
-  bccedcccedccb
-   bcddeeedccbb
-     ccccdccbccb
-      bbbbb#   deb
+      eeeeed
+    efzzzzfedb
+  cffedcccddefc
+  zfcc####cdefec
+ cfc  cefffecdeb
+ cec cfzfeddefec
+  dc ecbb#cdefdc
+  bceec##cdfedcb
+   bcefefefedccb
+    bcdefedccbccb
+      bbbbb#   feb
 """,
     "resin": """
         h  hn
    hn   n nnn hn
     nnn nmnmmnm
-   hhhmnbbmbb
+   hhnmnbbmbb
       ccdeecdc
      ceddeeccec
     cdeeffebcccb
    cdcbwzyycbccdc
-   edbczzyyobdcb
+   edbcwzyyobdcb
   dccboyyoodbccb
   bcbbooodbcfffcb
   bcffcccbcyyyoc
@@ -123,24 +126,24 @@ RESOURCES = {
     bb  bbcb#
 """,
     "sand": """
-       ddec
-      efweedc
-     efafefedc
-    efeeefedecb
-  eeefeeddecddcb
- efeeeddcedddccdc
- cddddeedddccccbb
-  ccddccccccbb#
-   bbccbb##  de
+        ee
+       fzfd
+     efwzfefc
+    efffeeefedc
+   efedeeeefeddb
+ eefffeddecddeddc
+ dfedeeedddccddccb
+  cdedccdccccebb#
+   bbccbb###  ef
        ##
 """,
     "paper_ash": """
-       ggt
-   llaaaagt  lgg
-   aafdccltgaltg
-  gawffdflggalgst
-  laffdccgggllgt
-  aafdfltttgltts
+       glt
+   lawawagt  lgg
+   aafrccltgaltg
+  gawffrrlggalgst
+  lawfrccgggllgt
+  aafrrltttgltts
  twallllgssgtsts
  tggggttssllgggss
  sgttssgtttggss#
@@ -149,36 +152,37 @@ RESOURCES = {
        ####
 """,
     "memory_sand": """
-           v
-         vuiv
-     v  viivu
-    ivu  vvvvu
-   vivuiivvuuuu
-   ivuiawvuuuvvuu
-  uuvviiivvuvuuus
+            i
+      i   viwi
+     viv  viivu
+    ivvu  vvvviu
+   viwuviivvuuvuu
+   ivuiawviuuvvuuu
+  uuvviiivvuvuuus#
  uuviaivvuuvvuss
- suuvviuuvuusss  i
-  ssuuvuusss   uv
-    ssss#     s
+ suuvviuuvuusss   i
+  ssuuvuusss    uv
+    ssss#      s
 """,
     "spirit_stone": """
-       tggt
-     glallgts
-    glggggktts
-   tlgjkkkgtts
-   tgjpqpkjtts
-  tggjqqpkjtts#
-  tgttjkkjttss#
-  stgttjttsss#
-   stttsssss#
-    #sssss## gts
-     ####    ss
+        glg
+      glawalt
+    glaltglgts
+    lgggffgtts
+   tlggfpqfgtts
+   tgjfqwpjftts
+  tggteqqpjjtts#
+  tgttjepkfjtss#
+  stgttjfetsss#
+   sttttsssss#
+    #ssssss## gts
+     #####    ss
 """,
 }
 
 STOVE = """
     ssssssssssssssssssssssssss
-   glllagllllagtgllllllgglllgts
+   glllawllllagtglllallgglllgts
   ggggggttggggggggtgggggttgttts#
   tddddecbcedddcbdddecbccdcctss#
   tddddccbcddccccddcccbbcccctss#
@@ -187,7 +191,7 @@ STOVE = """
   tddcbbbb###gglaaaaaalgt##bsssb
   tccbb##gllggttttttttgglg##ssbb
   tcc##ggttss########sssttgg##sdb
-  s##sggtss#cceffededccb#sstgt#db
+  s##sggtss#nceffoedfecn#sstgt#db
  ##tc#ggts#cdeddefeeedncb#sttg##b#
  #stt#llgttssbccdddccbsssttggt#ss#
   ###sggllggtttssssstttgglgtts###
@@ -199,9 +203,9 @@ STOVE = """
  seddedcbddeedcccdddecbcdccsbccs#
  sdddcccbdccbbbbbbcccbcccctsbbs#
   bbbbbbbcb#cccccc#bbbbbbbssccs#
-  bdedcbdc#crbobrrc#dcbbdcscbbs#
-  bddccbdc#royyrozr#ccbbdcssss#
-  bbcccccb#oyzrroor#bbbbbbss#
+  bdedcbdc#croyoyrc#dcbbdcscbbs#
+  bddccbdc#royzyozr#ccbbdcssss#
+  bbcccccb#oyzzwoor#bbbbbbss#
    bcbddcbbrrcccrcbbddccb##
     bbbbbbbbbbbbbbbbbbbb#
 """
@@ -239,19 +243,19 @@ FLAME = """
 """
 
 NOTICE = """
-    teeeeeeeed
+    tfzeeeeeed
    gtllggggggts
-  gllgltggtttgts
+  gllaltggtttgts
 eaggtgttgtttttttge
- defeeeeeedeeeedc
+ dfzeeeefedeeefec
   bccddcccdccccb
   bdbbbbbbbbbbcb
-  befefddefffdcb
-  befccddafccfcb
-  bffefdeffeffcb
-  befccddafcffcb
-  befffddefccfcb
-  bdeddccdeeeecc
+  bfwwafbfwwaab
+  bfaaccbaccfacb
+  baaafabaaaafcb
+  bafccabacffaeb
+  bafafabaaarrcb
+  beeeddcfaarrcc
   bbbbbbbbbbbbb#
   beedddeddddccb
   bccb######bcc#
@@ -270,12 +274,12 @@ SIGN = """
        bdc#
        bec#
    bbbbbccbbbbbbb
-  deefeeeeeeddeedb
-  bedeeddddeeedceedb
-  bedbcddddeffddcdeddb
-  bddccddddefeddcdddccb
-  becddddccdddddcccdcb
-  bccddcccbcccbccccb
+  deefzeeeeeedeedb
+  befeeddddffddceedb
+  bezbcddddefzfddcdeddb
+  bddccdefffzzffycddccb
+  becddddcdeffedcccdcb
+  bccddcccbefebccccb
    bbbbbccbbbbbbb#
       uivvvub
    uiviivvvuu
@@ -302,27 +306,29 @@ def paint(sprite, rows, x, y):
 
 
 def prop(index, art, radius, bottom, lit=False):
-    sprite = Sprite(48, 48)
+    ground = Sprite(48, 48)
     x = 24 - radius
     end = 24 + radius
-    sprite.ellipse(x, 36, end + 3, 43, (24, 30, 39, 96))
-    sprite.ellipse(x + 2, 37, end + 1, 42, (29, 25, 31, 168))
+    ground.ellipse(x, 36, end + 3, 43, (24, 30, 39, 96))
+    ground.ellipse(x + 2, 37, end + 1, 42, (29, 25, 31, 168))
     if index % 3 == 0:
-        paint(sprite, ["  dd", " ccb", "bb"], x, 39)
-        paint(sprite, ["  n", "mnm"], end - 2, 40)
-        sprite.line(20, 43, 22, 42, INK["n"])
+        paint(ground, ["  dd", " ccb", "bb"], x, 39)
+        paint(ground, ["  n", "mnm"], end - 2, 40)
+        ground.line(20, 43, 22, 42, INK["n"])
     elif index % 3 == 1:
-        paint(sprite, [" hn", "mnnm", " bmm"], x, 39)
-        sprite.line(end - 2, 42, end, 42, INK["c"])
+        paint(ground, [" hn", "mnnm", " bmm"], x, 39)
+        ground.line(end - 2, 42, end, 42, INK["c"])
     else:
-        paint(sprite, ["   g", " tgtss", "ss#"], end - 4, 39)
-        sprite.line(x, 41, x + 2, 40, INK["d"])
-        sprite.line(18, 42, 19, 43, INK["b"])
+        paint(ground, ["   g", " tgtss", "ss#"], end - 4, 39)
+        ground.line(x, 41, x + 2, 40, INK["d"])
+        ground.line(18, 42, 19, 43, INK["b"])
+    sprite = Sprite(48, 48)
     rows = art.strip("\n").splitlines()
     paint(sprite, rows, 24 - max(map(len, rows)) // 2, bottom + 1 - len(rows))
     if lit:
         paint(sprite, FLAME.strip("\n").splitlines(), 15, 23)
-    return sprite.composite()
+    sprite.outline(INK["#"])
+    return Image.alpha_composite(ground.composite(), sprite.composite())
 
 
 if __name__ == "__main__":

@@ -150,7 +150,7 @@ func run() -> void:
 	for key: String in VFX.STATUS_BY_EFFECT.values():
 		check(VFX.texture(key, false).resource_path == VFX.ORIGINAL_ATLAS % key, "turn-based battle plays original aura " + key)
 	check(VFX.frame_at(.0)==0 and VFX.frame_at(.17)==2 and VFX.frame_at(.22)==3 and VFX.frame_at(.699)==7,"nonuniform frame timings")
-	check(Skills.SIGILS.get_size() == Vector2(192,32), "six boss seals")
+	check(Skills.SIGILS.get_size() == Vector2(192,32) and Skills.TIDE_SIGIL.get_size() == Vector2(32,32) and Skills.MOON_SIGIL.get_size() == Vector2(32,32), "eight boss seals")
 	var names := {}
 	for id: String in Skills.MOVES:
 		check(Skills.ERUPTIONS[id].get_size() == Vector2(512,80), "eight impact frames "+id)
@@ -161,6 +161,7 @@ func run() -> void:
 		check(Skills.MOVES[id].size()==5,"five skills "+id)
 		for index in range(Skills.MOVES[id].size()):
 			var s: Dictionary = Skills.MOVES[id][index]
+			if id in ["H07", "H08"]: check(VFX.texture(s.fx).get_size() == Vector2(768, 96), "eight frames " + s.name)
 			names[s.name] = true
 			boss.position = boss.home
 			boss.skill_index = index
@@ -232,7 +233,26 @@ func run() -> void:
 			check(game.health==100-int(s.damage),"shared invulnerability "+s.name)
 			bosses.casts.clear()
 		check(bosses.summary(config.region).contains(Skills.MOVES[id][4].name),"map/journal lists five skills "+id)
-	check(names.size()==30,"30 distinct move names")
+	check(names.size()==40,"40 distinct opening-form move names")
+	var tide: Dictionary = bosses.bosses.H07
+	game.enter_region("wetland")
+	game._apply_enemy_damage(tide, 210)
+	for index in [0, 2, 4]:
+		tide.position = tide.home
+		tide.skill_index = index
+		tide.cooldown = 0.0
+		game.player_foot = tide.position + Vector2(140, 0)
+		bosses.tick(0.01)
+		var skill := Skills.current(tide)
+		bosses.tick(skill.windup - 0.2)
+		check(Skills.hits(tide, game.player_foot), "final form danger " + skill.name)
+		await capture("H07_final_%d" % index)
+		if DisplayServer.get_name() != "headless": await check_area(tide, skill)
+		game.hurt_timer = 0.0
+		game.health = 100
+		bosses.tick(0.21)
+		check(game.health == 100 - skill.damage, "final form hit once " + skill.name)
+		bosses.tick(0.8)
 	# Switching maps cancels all visuals and pending casts; death cancels its own casts.
 	game.enter_region("grove")
 	var target: Dictionary = bosses.bosses.H02

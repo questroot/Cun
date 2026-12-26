@@ -6,6 +6,18 @@ const UI = preload("res://scripts/scenes/exploration_style.gd")
 const CELL := 48
 const SPEED := 70.0
 const TALK_RADIUS := 90.0
+const REWARDS := {
+	"lu-yan": {"crystal": 2, "wood": 3, "resin": 2},
+	"jin-suanpan": {"crystal": 3, "copper": 2},
+	"shen-heng": {"crystal": 2, "bloodgrass": 3, "iron": 2},
+	"luo-zhu": {"crystal": 2, "ore": 3},
+	"ye-ting": {"crystal": 2, "berry": 3, "dewleaf": 3},
+	"qiao-huang": {"crystal": 2, "copper": 3, "sand": 2},
+	"cen-chi": {"crystal": 2, "spirit_stone": 2},
+	"xie-tingzhou": {"crystal": 2, "restflower": 3, "rush": 2},
+	"wen-zhou": {"crystal": 2, "memory_sand": 3},
+	"changdaozhe": {"crystal": 2, "spirit_stone": 1, "memory_sand": 2},
+}
 const DEFINITIONS := {
 	"lu-yan": {"name":"路盐", "region":"causeway", "site":0, "tone":"blue", "quest":"这趟不能空车", "intro":"旧路还能走，地址就不能丢。替我核对驿亭与邮局的留言，给未送达的货物找一个能被认领的去处。", "done":"寄存路线记下了。下一趟，车上给代送物品留一个位置。", "needs":[["causeway",0],["post",2]]},
 	"jin-suanpan": {"name":"金算盘", "region":"post", "site":2, "tone":"yellow", "quest":"没有标价的东西", "intro":"寄存物不能直接视为无主货物。请核对收信巷与留言墙，先确认还有谁在寻找。", "done":"已补录认领线索。此批寄存物继续保管，不列入出售。", "needs":[["post",1],["post",2]]},
@@ -103,8 +115,12 @@ func _ready() -> void:
 	wander_region = Maps.IDS[rng.randi_range(0, Maps.IDS.size() - 1)]
 	wander_foot = _grid_point(wander_region, Maps.MAPS[wander_region].spawn * Maps.MAPS[wander_region].size)
 	visited_regions.append(wander_region)
+	game.tools.atlas.set_meta("wander_provider", wander_rumor)
 	game.minimap.draw.connect(draw_minimap)
 	refresh()
+
+func wander_rumor() -> String:
+	return wander_region if tasks.changdaozhe != "available" else ""
 
 func task_state(id: String) -> String:
 	if tasks[id] != "active": return tasks[id]
@@ -275,8 +291,19 @@ func talk(id: String) -> void:
 		tasks[id] = "active"
 	elif state == "ready":
 		tasks[id] = "complete"
+		for item: String in REWARDS[id]:
+			game.inventory[item] += REWARDS[id][item]
+		game.rewards.announce("完成委托", config.quest)
 	var message: String = config.done if tasks[id] == "complete" else config.intro
 	game.dialogue_text.text = "%s：“%s”\n\n调查进度\n%s" % [config.name, message, progress_text(id)]
+	var rewards := PackedStringArray()
+	for item: String in REWARDS[id]:
+		rewards.append("%s×%d" % [Regions.MATERIALS[item].name, REWARDS[id][item]])
+	game.dialogue_text.text += "\n\n委托报酬 · " + "、".join(rewards)
+	match id:
+		"luo-zhu": game.dialogue_text.text += "\n回报后，金属融合每次少用 1 份材料，最少用 1 份。"
+		"ye-ting": game.dialogue_text.text += "\n回报后，每制作两份补给或秘药，额外获得一份同款。符箓除外。"
+		"changdaozhe": game.dialogue_text.text += "\n打开 M 舆图，可查看长祷者当前所在区域。"
 	game.dialogue.show()
 	game.sound_requested.emit("discovery")
 	game.model.update_movement(Vector2.ZERO, 0)

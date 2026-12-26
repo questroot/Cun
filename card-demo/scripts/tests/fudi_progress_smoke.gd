@@ -92,6 +92,23 @@ func run() -> void:
 	elif "--verify-close" in OS.get_cmdline_user_args():
 		check(game.health == 82 and game.inventory.wood == 6, "关闭窗口后新进程恢复最新进度")
 	elif "--defeat-on-close" in OS.get_cmdline_user_args():
+		game.request_restart()
+		game.hard_mode_check.grab_focus()
+		await tap(KEY_SPACE)
+		check(game.hard_mode_check.button_pressed, "重开确认框可以勾选险境试炼")
+		await capture("trial")
+		game.restart_confirm.get_ok_button().grab_focus()
+		await tap(KEY_ENTER)
+		await frames()
+		game = current_scene
+		game.set_process(false)
+		var boss: Dictionary = game.get_node("Bosses").bosses.H02
+		check(game.hard_mode and boss.max_hp == 275 and boss.hp == 275, "确认试炼后新一轮首领按1.25倍生命生成")
+		game._damage(boss, 140)
+		game.npcs.tasks["ye-ting"] = "complete"
+		game.supplies.craft_bonus_counter = 1
+		game.consumed_gear = 2
+		game.enter_region("wetland", true)
 		game.enter_region("post")
 		game.player_foot = Maps.site_position("post", 0)
 		game.states.post.rested = true
@@ -101,16 +118,35 @@ func run() -> void:
 		game.inventory[fused] = 1
 		game.equipment.equip_item(fused)
 		game.inventory.crystal = 5
+		game.inventory.field_bandage = 1
+		game.inventory.dewleaf_potion = 1
+		game.health = 1
 		game.mana = 1
 		game.round_cleared = true
 		game.hurt_timer = 0
+		game._refresh_ui()
+		check(not game.potion_buttons.health.disabled and not game.potion_buttons.mana.disabled, "致命伤前两种快捷补给均有库存且可使用")
 		game.take_enemy_hit(1000)
 		game._process(0.01)
 		check(game.finished and game.health == 0 and game.recover_button.visible, "通关后自由探索仍可重伤")
+		check(game.health_label.text == "生命 0 / 100" and game.potion_buttons.health.disabled and game.potion_buttons.mana.disabled, "保存退出前重伤血量归零并禁用两种快捷补给")
+		# Finish the new map fade and the queued defeat fade before the close notification queues quit.
+		var audio = game.get_node("Audio")
+		audio.update_audio(audio.FADE)
+		audio.update_audio(audio.FADE)
+		await create_timer(0.2).timeout
 		game.persistence.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	elif "--verify-defeat" in OS.get_cmdline_user_args():
+		var boss: Dictionary = game.get_node("Bosses").bosses.H02
+		check(game.hard_mode and boss.max_hp == 275 and boss.enraged and boss.phase_left == 0, "试炼与半血阶段跨进程保留，不重播阶段特效")
+		check(game.can_fast_travel("wetland") and not game.can_fast_travel("archive") and game.gate_boost_left == 0, "外环解锁随探索保存，轻身不入档")
+		check(game.injuries == 1 and game.consumed_gear == 2 and game.supplies.craft_bonus_counter == 1, "重伤读档不重复计数，保留装备消耗与叶汀制作进度")
+		await tap(KEY_1)
+		await tap(KEY_2)
+		check(game.inventory.field_bandage == 1 and game.inventory.dewleaf_potion == 1, "重伤时按1和2不消耗药物")
 		check(game.finished and game.round_cleared and game.health == 0 and game.recover_button.visible and not game.continue_button.visible, "重伤关闭窗口再启动时优先恢复重伤面板")
 		check(game.health_label.text == "生命 0 / 100" and game.health_bar.value == 0, "重伤读档时生命文字和血条均为零")
+		check(game.potion_buttons.health.disabled and game.potion_buttons.mana.disabled, "重伤读档后两种快捷补给仍禁用")
 		check(game.inventory.crystal == 5 and game.result.text.contains("2 灵晶"), "提示实际代价，重整前不扣灵晶")
 		await capture("defeat")
 		await click(game.recover_button)
@@ -241,9 +277,15 @@ func check_storage() -> void:
 	check(storage.valid(storage.capture()), "完整快照通过结构、坐标、库存与任务校验")
 	check(storage.save_now(), "写入临时文件后替换主档并建立备份")
 	var saved: Dictionary = storage.read_save()
+	var early_v6: Dictionary = Save.encode(saved)
+	early_v6.bosses.erase("H08")
+	check(storage.decode_snapshot({"version": 6, "data": early_v6}).is_empty(), "拒绝只缺一位首领的残缺 v6 档")
+	early_v6.bosses.erase("H07")
+	var restored: Dictionary = storage.decode_snapshot({"version": 6, "data": early_v6})
+	check(restored.bosses.H07.hp == 420 and restored.bosses.H08.hp == 380 and restored.bosses.H02 == saved.bosses.H02 and restored.regions == saved.regions and restored.main_step == saved.main_step, "早期六首领 v6 档补齐新首领，保留原战果、区域和任务")
 	check(not saved.is_empty() and saved.region == "post" and saved.health == 63, "完整快照可读且保留位置与生命")
 	if saved.is_empty(): return
-	for mutation: String in ["health", "inventory", "equipment", "point", "quest", "shop", "boss", "plot", "rng", "actor-field", "section"]:
+	for mutation: String in ["health", "inventory", "equipment", "point", "quest", "shop", "boss", "plot", "rng", "actor-field", "section", "trial", "stats", "craft", "phase"]:
 		var bad := saved.duplicate(true)
 		match mutation:
 			"health": bad.health = -1
@@ -257,6 +299,10 @@ func check_storage() -> void:
 			"rng": bad.rng.loot = "not-a-number"
 			"actor-field": bad.bosses.H02["id"] = "unknown-boss"
 			"section": bad.bosses["unknown-boss"] = bad.bosses.H02
+			"trial": bad.hard_mode = 1
+			"stats": bad.stats.injuries = -1
+			"craft": bad.craft_bonus_counter = 2
+			"phase": bad.bosses.H02.enraged = "yes"
 		check(not storage.valid(bad), "损坏快照整体拒绝 " + mutation)
 	check(Save.decode({"$point": ["bad", 0]}) == null and not Save.item_valid("s1-top@fusion11"), "非法向量与融合等级被拒绝")
 	# Bring the backup to the same state, corrupt primary, then restore from backup.
@@ -295,7 +341,7 @@ func check_storage() -> void:
 	check(game.menu.visible and game.menu_info.text.contains("已保存"), "真实菜单显示保存结果")
 	await capture("save-menu")
 	game.request_restart()
-	check(game.restart_confirm.visible and game._paused(), "重新开始先确认并暂停探索")
+	check(game.restart_confirm.visible and game._paused() and not game.hard_mode_check.button_pressed, "重新开始先确认并暂停探索，险境默认关闭")
 	game.restart_confirm.hide()
 	check(FileAccess.get_file_as_string(Save.PATH) == before, "取消重新开始保留原存档")
 	game.close_menu()
@@ -333,6 +379,25 @@ func verify_relaunch() -> void:
 	await click(current_scene.find_child("EnterFudi", true, false))
 	game = current_scene
 	game.set_process(false)
+	game.inventory.crystal = 1
+	game.health = 1
+	game.hurt_timer = 0
+	game._refresh_ui()
+	game.take_enemy_hit(1000)
+	game._process(0.01)
+	check(game.finished and game.outcome.visible and game.health_label.text == "生命 0 / 100", "受致命伤后以零生命进入结算")
+	for button: Button in game.outcome.find_children("*", "Button", true, false):
+		if button.text == "保存并返回游戏选择":
+			await click(button)
+			break
+	check(current_scene.name == "MainMenu" and current_scene.find_child("EnterFudi", true, false).text.contains("继续"), "点击重伤面板保存返回大厅后仍能继续福地")
+	await click(current_scene.find_child("EnterFudi", true, false))
+	game = current_scene
+	game.set_process(false)
+	check(game.finished and game.health_label.text == "生命 0 / 100" and game.recover_button.is_visible_in_tree() and game.inventory.crystal == 1, "大厅继续仍显示重伤面板，重整前不扣灵晶")
+	await click(game.recover_button)
+	check(not game.finished and game.player_foot == Maps.MAPS.grove.spawn * Maps.MAPS.grove.size and game.health == 60 and game.mana == 100 and game.inventory.crystal == 0, "继续后点击重整消耗仅有的一灵晶，恢复到灶街休息点")
+	check(game.equipment.equipped.weapon == "w02-ruinsplitter@mutated@fusion10" and game.story.state.stage == 3 and game.npcs.tasks["ye-ting"] == "active" and game.get_node("Bosses").bosses.H02.hp == 0, "经大厅重整保留装备、任务和已击败首领")
 	game.request_restart()
 	game.restart_confirm.get_ok_button().grab_focus()
 	await tap(KEY_ENTER)
@@ -340,7 +405,7 @@ func verify_relaunch() -> void:
 	game = current_scene
 	game.set_process(false)
 	await frames()
-	check(game.health == 100 and game.equipment.equipped.is_empty() and game.story.state.stage == 0 and game.get_node("Bosses").remaining() == 6, "确认重新开始后实际重置装备、故事、首领与生命")
+	check(game.health == 100 and game.equipment.equipped.is_empty() and game.story.state.stage == 0 and game.get_node("Bosses").remaining() == 8, "确认重新开始后实际重置装备、故事、首领与生命")
 	var file := FileAccess.open(Save.PATH, FileAccess.WRITE)
 	file.store_string("{broken-primary")
 	file.close()

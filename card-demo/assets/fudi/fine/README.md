@@ -22,7 +22,9 @@
 python tools/prepare_fudi_fine_materials.py
 ```
 
-脚本需要 Pillow。它按源图边缘判断绿色或品红抠像底，移除右下角生成水印，裁掉透明留白并统一缩放；牛蒡根（`bitterroot`）暂无三阶段源图，运行时退回单张草药图标并按进度缩放。原始生成图不被修改。
+脚本需要 Pillow。它按源图边缘判断绿色或品红抠像底，移除右下角生成水印，裁掉透明留白并统一缩放。原始生成图不被修改。
+
+地图现用 `../ecology/chests/` 的六态宝箱、`../ecology/plants.png` 的 11 种三阶段草药（含牛蒡根）及 `scenery/seasons.png` 的四季图集。上述 44 张细绘图和校验清单保留。[地图说明](../../../../docs/fudi-maps.md#昼夜四季与建筑)列出了当前图集和生成脚本。
 
 运行映射集中在 `card-demo/scripts/scenes/fudi_material_art.gd`，由 `fudi_landscape.gd`、`fudi_buildings.gd`、宝箱模块 `fudi_chests.gd`、野外/行囊 `fudi.gd` 和药圃 `fudi_weather.gd` 共用。`manifest.json` 记录每张运行图的来源、尺寸和 SHA256。
 

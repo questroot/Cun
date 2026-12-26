@@ -18,10 +18,10 @@ func run() -> void:
 	var atlas := Art.SEASONS.get_image() as Image
 	for column in Art.scenery_columns.size():
 		var regions: Array[PackedByteArray] = []
-		for row in 3:
+		for row in 4:
 			var cell := atlas.get_region(Rect2i(column * 224, row * 224, 224, 224))
 			if cell.get_used_rect().has_area() and not regions.has(cell.get_data()): regions.append(cell.get_data())
-		check(regions.size() == 3, "春秋冬图形完整且各不相同 " + Art.scenery_columns[column])
+		check(regions.size() == 4, "春夏秋冬图形完整且各不相同 " + Art.scenery_columns[column])
 	if DisplayServer.get_name() != "headless":
 		await compare_frames()
 		game.menu.hide()

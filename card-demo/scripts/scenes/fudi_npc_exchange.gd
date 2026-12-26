@@ -282,6 +282,7 @@ func dismantle_gear(item: String) -> bool:
 		return false
 	var reward := Catalog.dismantle_reward(item)
 	game.inventory[item] -= 1
+	game.consumed_gear += 1
 	game.inventory.crystal += reward.crystal
 	game.inventory.ore += reward.ore
 	_complete_trade("已拆解 %s ×1，获得 %d 灵晶和 %d 玄铁。" % [Loot.ITEMS[item].name, reward.crystal, reward.ore])

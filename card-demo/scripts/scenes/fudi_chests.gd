@@ -67,11 +67,12 @@ func _visible_warning(result: Array, position: Vector2, radius: float, appearanc
 func _ready() -> void:
 	game = get_parent()
 	rng.randomize()
+	var mutation_chance := Rules.TRIAL_MUTATION_CHANCE if game.hard_mode else Rules.MUTATION_CHANCE
 	for id: String in Maps.IDS:
 		regions[id] = []
 		for i in range(Rules.NORMAL_PER_REGION):
 			_add_chest(id, false)
-		if rng.randf() < Rules.MUTATION_CHANCE:
+		if rng.randf() < mutation_chance:
 			_add_chest(id, true)
 	var has_mutation := false
 	for chests: Array in regions.values():
@@ -192,6 +193,13 @@ func _start_encounter(chest: Dictionary) -> void:
 	chest.warning = 1.2
 	_shake_chest(chest.position, 0.32)
 
+func _has_weapon() -> bool:
+	# Equipped copies stay in the inventory. Only registered weapons count, not wood or wakeleaf.
+	for item: String in game.inventory:
+		if game.inventory[item] > 0 and Gear.slot(item) == "weapon":
+			return true
+	return false
+
 func _pay_chest(chest: Dictionary) -> void:
 	if chest.rewarded:
 		return
@@ -199,6 +207,8 @@ func _pay_chest(chest: Dictionary) -> void:
 	chest.state = "opened"
 	var choices := Loot.pool(Loot.REGIONS[game.region])
 	var item: String = choices[rng.randi_range(0, choices.size() - 1)]
+	if game.region == "grove" and not chest.mutated and is_same(chest, regions.grove[0]) and not _has_weapon():
+		item = Loot.REGIONS.grove.weapon
 	game._spawn_equipment(game.region, item, chest.position, "chest_drop")
 	game.rewards.announce("异变宝箱掉落" if chest.mutated else "宝箱掉落", Loot.ITEMS[item].name)
 	# Each pool has five armor pieces and one weapon.
@@ -206,6 +216,8 @@ func _pay_chest(chest: Dictionary) -> void:
 	var materials: Array = Items.REGIONS[game.region].resources.keys()
 	for i in range(3):
 		game.states[game.region].pickups.append({"item": materials[rng.randi_range(0, materials.size() - 1)], "position": chest.position + Vector2(i * 16, 0), "chest_drop": true})
+	if game.hard_mode:
+		game.states[game.region].pickups.append({"item": "crystal", "position": chest.position, "chest_drop": true})
 
 func targets(id: String) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -237,6 +249,8 @@ func collect_defeated() -> void:
 			var boss: Dictionary = chest.boss
 			if int(boss.hp) <= 0 and not boss.paid:
 				boss.paid = true
+				if game.hard_mode:
+					game.states[id].pickups.append({"item": "crystal", "position": boss.position, "chest_boss_drop": true})
 				if id == game.region:
 					game.rewards.announce("击败守箱首领", Bosses.DEFINITIONS[boss.id].name)
 				if rng.randf() < Rules.BOSS_DROP_CHANCE:
@@ -387,7 +401,12 @@ func summary(id: String) -> String:
 		else:
 			normal += 1
 		active += int(chest.state == "guarding")
-	return "普通%d / 异变%d未领取，守卫战%d场。%s" % [normal, mutated, active, Rules.rules()]
+	var text := "普通%d / 异变%d未领取，守卫战%d场。%s" % [normal, mutated, active, Rules.rules()]
+	if id == "grove" and not regions.grove[0].rewarded and not _has_weapon():
+		text += " 灶街有一只普通箱在未持有武器时必出骨枝长戟。"
+	if game.hard_mode:
+		text += " 险境试炼中，守箱首领和箱内各多掉 1 灵晶。"
+	return text
 
 func draw_world() -> void:
 	if not initialized:

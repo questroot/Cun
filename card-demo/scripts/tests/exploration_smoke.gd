@@ -244,12 +244,24 @@ func run_checks() -> void:
 	game = current_scene
 	game.set_process(false)
 	check(game.health == 100 and game.inventory.wood == 0 and not game.finished and game.remaining_resources("quarry").wood == 2, "重新开始重置生命、资源及本轮状态")
+	await verify_fast_travel()
 	for id: String in game.states:
 		game.states[id].enemies.clear()
 	for boss: Dictionary in game.get_node("Bosses").bosses.values():
 		boss.hp = 0
+	game.states.grove.broken_pots = 5
+	game.interiors.state.grove = 6
+	game.routes.state.wetland = 3
+	game.field_events.state.runes = 4
+	game.main_quest.step = 7
+	game.inventory["s1-top"] = 2
+	game.consumed_gear = 3
+	game.injuries = 3
+	game.get_node("Weather").elapsed = 3723.0
 	game._remove_dead()
 	check(game.finished and game.outcome.visible and game.result.text.contains("十域已肃清"), "清理全部十域显示胜利结算")
+	check(game.result.text.contains("01:02:03") and game.result.text.contains("重伤 3 次") and game.result.text.contains("主线 7 / 30"), "胜利成绩单显示探索时间、重伤次数和主线进度")
+	check(game.result.text.contains("地方玩法 3 / 10") and game.result.text.contains("打碎陶罐 2") and game.result.text.contains("收集装备 5"), "成绩单统计室内、野外、支路、陶罐与含已消耗的装备")
 	check(game.continue_button.visible and not game.recover_button.visible, "胜利面板只显示自由探索入口")
 	await capture("victory")
 	await click(game.continue_button)
@@ -259,6 +271,7 @@ func run_checks() -> void:
 		return
 	game._process(0.1)
 	check(not game.finished and not game.outcome.visible and game.round_cleared, "胜利后可继续探索，不重复弹出结算")
+	await verify_garden_return()
 	game.tools.switch_game()
 	await frames()
 	await click(game.tools.confirm_ok)
@@ -299,6 +312,80 @@ func run_checks() -> void:
 	check(data.save_data == progress and FileAccess.get_file_as_string(data.SAVE_PATH) == saved, "双游戏、采集、地图及重开不修改灵伴存档")
 	print("EXPLORATION_RESULT: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+func verify_fast_travel() -> void:
+	var atlas = game.tools.atlas
+	game.tools.open_map()
+	await frames()
+	for id: String in Maps.INNER_RING:
+		atlas.select_region(id)
+		check(not atlas.travel_button.disabled, "内环可直接快传 " + id)
+	for id: String in Maps.OUTER_RING:
+		atlas.select_region(id)
+		check(atlas.travel_button.disabled, "未探明外环不可快传 " + id)
+	atlas.select_region("wetland")
+	await click(atlas.travel_button)
+	check(game.region == "grove" and atlas.visible, "禁用的快传按钮不能绕过首次到达")
+	await capture("locked-travel")
+	atlas.close()
+	game.player_foot = Maps.MAPS.grove.exits[2][1] * Maps.MAPS.grove.size
+	key(KEY_E)
+	key(KEY_E, false)
+	check(game.region == "wetland" and game.gate_boost_left == 12 and game.can_fast_travel("wetland"), "首次经辐射门到达外环，解锁快传并轻身")
+	var start: Vector2 = game.player_foot
+	game.mana = 20
+	key(KEY_W)
+	game._process(0.1)
+	key(KEY_W, false)
+	check(is_equal_approx(game.mana, 20.8) and absf(start.distance_to(game.player_foot) - 29.9) < 0.001, "轻身使移速提高15%且每秒多回4法力")
+	game.menu.show()
+	game._process(2)
+	game.menu.hide()
+	check(is_equal_approx(game.gate_boost_left, 11.9), "菜单暂停轻身计时")
+	game.enter_region("grove", true)
+	check(game.gate_boost_left == 12 and game.supplies.status.text.contains("轻身 12s"), "再过门只刷新倒计时")
+	game._process(12.0)
+	game.tools.open_map()
+	await frames()
+	atlas.select_region("wetland")
+	await click(atlas.travel_button)
+	check(game.region == "wetland" and game.gate_boost_left == 0, "到访后快传成功，快传不触发轻身")
+	game.enter_region("grove")
+
+func verify_garden_return() -> void:
+	# Foot positions reconstructed from the 12/26 playtest, relative to the garden marker.
+	var garden := Maps.site_position("grove", 1)
+	var edge := garden + Vector2(230.637, 262.825)
+	game.player_foot = edge
+	game._process(0)
+	game._update_camera()
+	await capture("garden_edge")
+	check(game.move_world(edge, Vector2.LEFT * 24) == edge, "闪避和强制位移不会自行绕过摊棚")
+	for fps: int in [24, 30, 60, 120, 144]:
+		game.player_foot = edge
+		key(KEY_S)
+		for i in roundi(0.78 * fps): game._process(1.0 / fps)
+		key(KEY_S, false)
+		var on_road := true
+		key(KEY_A)
+		for i in 3 * fps:
+			var before: Vector2 = game.player_foot
+			game._process(1.0 / fps)
+			on_road = on_road and Maps.walkable("grove", game.player_foot) and before.distance_to(game.player_foot) <= game.SPEED / fps + 0.001
+		key(KEY_A, false)
+		check(on_road and game.player_foot.x < garden.x - 250, "药圃东南沿路按 A 返回西侧，不穿墙或加速 · %d 帧" % fps)
+	await capture("garden_return")
+	game.player_foot = garden + Vector2(366.665, 348.067)
+	key(KEY_A)
+	for i in 60: game._process(1.0 / 60)
+	key(KEY_A, false)
+	check(game.player_foot.x < edge.x and game.player_foot.y < edge.y, "从迁灶落脚点方向按 A 能绕过第二处斜路缘")
+	var spawn: Vector2 = Maps.MAPS.grove.spawn * Maps.MAPS.grove.size
+	game.player_foot = spawn + Vector2.DOWN * 102
+	key(KEY_S)
+	for i in 10: game._process(0.05)
+	key(KEY_S, false)
+	check(game.player_foot == spawn + Vector2.DOWN * 102, "正对直线路沿按 S 不产生侧移")
 
 func reachable_cells(id: String) -> Dictionary:
 	var seen: Dictionary = {}
@@ -524,6 +611,7 @@ func verify_large_maps() -> void:
 	game.health = 100
 
 func verify_gate_effect() -> void:
+	game.gate_boost_left = 0.0
 	game.enter_region("post")
 	var gate: Vector2 = Maps.MAPS.post.exits[0][1] * Maps.MAPS.post.size
 	game.player_foot = Maps.arrival_point("post", "grove")

@@ -91,6 +91,8 @@ func preview(target: String, mode: int, material: String) -> Dictionary:
 			return result
 	elif mode == 1 and METALS.has(material):
 		result.cost_count = next * int(METALS[material])
+		if game.npcs.tasks["luo-zhu"] == "complete":
+			result.cost_count = maxi(1, result.cost_count - 1)
 		result.cost_name = Items.MATERIALS[material].name
 		result.available = int(game.inventory.get(material, 0))
 		if result.available < result.cost_count:
@@ -114,6 +116,7 @@ func fuse(target: String, mode: int, material: String) -> Dictionary:
 	var result_id := register_item(recipe.source, int(recipe.next_level))
 	game.inventory[target] -= 1
 	game.inventory[material] -= int(recipe.cost_count)
+	if mode == 0: game.consumed_gear += 1
 	game.inventory[result_id] = int(game.inventory.get(result_id, 0)) + 1
 	var slot := Catalog.slot(target)
 	if gear.equipped.get(slot, "") == target:

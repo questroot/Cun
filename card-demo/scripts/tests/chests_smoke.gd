@@ -34,10 +34,11 @@ func key(code: int) -> void:
 		Input.parse_input_event(event)
 		Input.flush_buffered_events()
 
-func open_fudi() -> void:
+func open_fudi(hard_mode := false) -> void:
 	if current_scene != null:
 		current_scene.free()
 	game = load("res://scenes/Fudi.tscn").instantiate()
+	game.hard_mode = hard_mode
 	root.add_child(game)
 	current_scene = game
 	game.set_process(false)
@@ -121,6 +122,7 @@ func run_checks() -> void:
 		check(clear_entry, "宝箱交互范围避开建筑入口和石碑 " + id)
 	check(mutations >= 1 and mutations <= Maps.IDS.size(), "随机额外异变箱，整轮至少一处")
 	# Normal chest through the actual E input; rewards remain visible pickups.
+	game.inventory["w01-ashen-echo@mutated"] = 1
 	var normal: Dictionary = chests.regions.grove[0]
 	game.player_foot = normal.position
 	await capture("normal_sealed")
@@ -128,6 +130,7 @@ func run_checks() -> void:
 	force_chest_weapon(false)
 	key(KEY_E)
 	check(normal.state == "opened" and normal.rewarded and game.states.grove.pickups.size() == count + 4, "E开启普通箱：一件装备与三份材料")
+	check(Gear.slot(game.states.grove.pickups[count].item) != "weapon", "已有异变武器时灶街首箱沿用原随机护甲分支")
 	var armor_boost: float = chests.weather_boost()
 	var armor_shake: float = chests.opening_shakes[normal.position].strength
 	check(armor_boost > 0, "护甲开箱启动箱体晃动与天气增强")
@@ -322,7 +325,23 @@ func run_checks() -> void:
 	await capture("atlas")
 	game.tools.atlas.close()
 	# Unopened chests are optional; active guards prevent premature completion.
-	await open_fudi()
+	await open_fudi(true)
+	check(Rules.MUTATION_CHANCE == 0.35 and Rules.TRIAL_MUTATION_CHANCE == 0.60, "险境试炼将异变箱概率从35%提升至60%")
+	game.inventory.wood = 1
+	game.inventory.wakeleaf = 1
+	for box_index in [1, 0]:
+		var box: Dictionary = chests.regions.grove[box_index]
+		game.player_foot = box.position
+		count = game.states.grove.pickups.size()
+		force_chest_weapon(false)
+		key(KEY_E)
+		chests.interact(box)
+		var item: String = game.states.grove.pickups[count].item
+		check(game.states.grove.pickups.size() == count + 5 and game.states.grove.pickups[-1].item == "crystal", "试炼普通箱仅额外掉落1灵晶，不能重复领取")
+		if box_index == 0:
+			check(item == "w05-bone-halberd", "仅持木料、醒神叶等材料时，灶街首箱保底骨枝长戟")
+		else:
+			check(Gear.slot(item) != "weapon", "零武器时灶街第二箱仍可随机掉落防具")
 	chests._add_chest("grove", true)
 	var encounter: Dictionary = chests.regions.grove[-1]
 	game.player_foot = encounter.position
@@ -338,7 +357,8 @@ func run_checks() -> void:
 	var leader_spawn: Vector2 = leader.position
 	sentry.hp -= 10
 	sentry.position = encounter.position
-	leader.hp -= 20
+	game._apply_enemy_damage(leader, ceili(leader.max_hp * 0.5))
+	check(not leader.get("enraged", false) and leader.max_hp == ceili(Bosses.DEFINITIONS[leader.art].hp * 0.60), "试炼守箱首领保持原削弱血量，半血不转阶段")
 	leader.position = encounter.position
 	leader.skill_index = 2
 	encounter.warning = 0.0
@@ -353,11 +373,17 @@ func run_checks() -> void:
 	check(chests.remaining() == 4 and encounter.mobs[1].paid and game.states.grove.pickups.size() == drops, "已击败守卫不复活且保留原掉落")
 	for guard: Dictionary in chests.targets("grove"):
 		guard.hp = 0
+	force_boss_roll(false)
 	game._remove_dead()
+	game._remove_dead()
+	var guardian_drops := enhanced_drops("grove")
+	check(guardian_drops.size() == 1 and guardian_drops[0].item == "crystal", "试炼守箱首领未出异变装备也额外掉落1灵晶，仅结算一次")
 	check(game.finished and game.round_cleared and encounter.state == "cleared", "已触发守卫清空后正常结算，未开箱不阻碍胜利")
 	game.resume_exploration()
 	game.player_foot = encounter.position
+	count = game.states.grove.pickups.size()
 	chests.interact(encounter)
+	check(game.states.grove.pickups.size() == count + 5 and game.states.grove.pickups[-1].item == "crystal", "试炼异变箱另有1灵晶奖励")
 	check(encounter.state == "opened", "胜后继续探索可领取已解锁宝箱")
 	chests.reset_region_active("grove")
 	check(encounter.state == "opened" and encounter.rewarded and chests.remaining() == 0, "重整保留已领取的宝箱")
@@ -365,4 +391,7 @@ func run_checks() -> void:
 	check(game._inventory_total() == 0 and game.equipment.equipped.is_empty() and chests.remaining() == 0, "重开清空奖励、异变装备与战斗")
 	check(FileAccess.get_file_as_string(data.SAVE_PATH) == saved, "全流程不修改灵伴隔离存档")
 	print("CHESTS_RESULT: %d checks, %d failures" % [checks, failures])
+	current_scene.free()
+	current_scene = null
+	await create_timer(0.25).timeout
 	quit(0 if failures == 0 else 1)

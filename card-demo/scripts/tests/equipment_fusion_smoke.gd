@@ -69,6 +69,7 @@ func run_checks() -> void:
 	await click(fusion.fuse_button)
 	var upgraded2: String = fusion.target_id
 	check(fusion.level(upgraded2) == 2 and game.inventory.ore == ore_before - 2, "真实点击消耗玄铁并融合到+2")
+	check(game.consumed_gear == 2, "仅两个装备供体计入消耗，金属升级不增加装备收集数")
 	check(game.inventory[upgraded] == 1 and Catalog.stats(upgraded).attack == 20 and Catalog.stats(upgraded2).attack == 22, "相同融合等级的其他副本属性保持不变")
 	check(gear.equipped.weapon == upgraded2 and gear.bonuses().attack == 22 and fusion.message.text.contains("融合成功"), "穿戴目标即刻更新加成与成功反馈")
 	await capture("fusion_success")
@@ -157,6 +158,13 @@ func run_checks() -> void:
 	game.open_journal()
 	check(game.journal_text.text.contains(Loot.ITEMS[prism].name) and game.journal_text.text.contains(Loot.ITEMS[mutated].name), "行囊实际显示融合后的物品名称")
 	game.journal.hide()
+	game.npcs.tasks["luo-zhu"] = "complete"
+	gear.open()
+	check(fusion.preview("s1-top", 1, "ore").cost_count == 1, "洛铸减耗后最低仍需一份玄铁")
+	check(fusion.preview(prism, 1, "ore").cost_count == 1 and fusion.preview(prism, 1, "iron").cost_count == 3 and fusion.preview(prism, 1, "copper").cost_count == 3, "洛铸委托使三种金属融合均少用一份")
+	var copper: int = game.inventory.copper
+	check(fusion.fuse(prism, 1, "copper").ok and game.inventory.copper == copper - 3, "融合实际扣料与洛铸优惠预览一致")
+	gear.close()
 	var runtime_ids: Array = fusion.created.duplicate()
 	game.restart()
 	await frames()

@@ -16,7 +16,7 @@ func run() -> void:
 		check(gear.equip_item(item), "装备 " + item)
 		var sheet: Texture2D = hero.weapon_art
 		check(hero.texture == sheet and sheet.resource_path.ends_with(item + ".png") and hero.frame == 0, "待机图切换 " + item)
-		check(gear.equipped_portrait.texture.atlas == sheet and game.interiors.hero.texture == sheet and game.interiors.reflection.texture == sheet, "装备页、室内与镜像一致")
+		check(gear.equipped_portrait.texture == sheet and game.interiors.hero.texture == sheet and game.interiors.reflection.texture == sheet, "装备页、室内与镜像一致")
 		var valid := true
 		for sector in 8:
 			var direction := Vector2.RIGHT.rotated(sector * TAU / 8)
@@ -67,7 +67,7 @@ func run() -> void:
 	hero = game.model
 	gear = game.equipment
 	check(hero.texture.resource_path.ends_with("w03-prism-saber.png") and gear.equipped.weapon == result.item, "独立存档重开恢复异变融合武器")
-	check(gear.unequip_slot("weapon") and hero.texture == idle and game.interiors.hero.texture == idle and gear.equipped_portrait.texture == idle, "卸下还原战斧")
+	check(gear.unequip_slot("weapon") and hero.texture == idle and game.interiors.hero.texture == idle and gear.equipped_portrait.texture == idle, "卸下还原空手白模")
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
 	current_scene.free()
 	current_scene = null

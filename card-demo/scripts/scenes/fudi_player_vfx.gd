@@ -6,7 +6,7 @@ const EDGES := ["attack-dawn", "attack-tide", "attack-eclipse"]
 const COLORS := [Color("#ffdb87"), Color("#8fffff"), Color("#ffa2bc")]
 
 static func draw_dash(canvas: Control, foot: Vector2, trail: Array[Dictionary], age: float, perfect: bool) -> void:
-	var scale := Hero.BASE_SCALE * 4.0
+	var scale := Hero.BASE_SCALE
 	var tint := Color(1.7, 1.3, 0.5) if perfect else Color(0.38, 1.8, 3.2)
 	for echo: Dictionary in trail:
 		var frame: int = echo.frame

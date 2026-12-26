@@ -9,6 +9,7 @@ signal travel_requested(region: String)
 signal closed
 var current_region := "city"
 var selected_region := "city"
+var wander_region := ""
 var resource_provider: Callable
 var can_travel := false
 var map_surface: Control
@@ -121,6 +122,9 @@ func _boss_names(id: String) -> String:
 			names.append(config.name)
 	return " / ".join(names)
 
+func _diamond(point: Vector2, color: Color) -> void:
+	map_surface.draw_colored_polygon(PackedVector2Array([point + Vector2(0, -5), point + Vector2(5, 0), point + Vector2(0, 5), point + Vector2(-5, 0)]), color)
+
 func _draw_map() -> void:
 	if current_region == "water_activity":
 		map_surface.draw_string(ThemeDB.fallback_font, Vector2(24, 90), "海底水世界 · 海面浮台", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#d7c18b"))
@@ -138,7 +142,10 @@ func _draw_map() -> void:
 	for id: String in Maps.IDS:
 		if not _boss_names(id).is_empty():
 			var marker := _map_position(id) + Vector2(region_buttons[id].size.x * 0.5 + 9, 0)
-			map_surface.draw_colored_polygon(PackedVector2Array([marker + Vector2(0, -5), marker + Vector2(5, 0), marker + Vector2(0, 5), marker + Vector2(-5, 0)]), Color("#eeaa86"))
+			_diamond(marker, Color("#eeaa86"))
+	if not wander_region.is_empty():
+		_diamond(_map_position(wander_region) + Vector2(0, -23), Color("#73caff"))
+		map_surface.draw_string(ThemeDB.fallback_font, Vector2(8, map_surface.size.y - 36), "◆ 长祷者", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#73caff"))
 	if has_meta("task_provider"):
 		var goal: Dictionary = get_meta("task_provider").call()
 		if not goal.is_empty():
@@ -153,6 +160,8 @@ func _draw_map() -> void:
 
 func open(region: String) -> void:
 	current_region = region
+	if has_meta("wander_provider"):
+		wander_region = get_meta("wander_provider").call()
 	for id: String in region_buttons:
 		region_buttons[id].visible = _region_available(id)
 	_place_regions()
@@ -163,7 +172,7 @@ func _region_available(id: String) -> bool:
 	return (id == "water_activity") == (current_region == "water_activity")
 
 func _request_travel() -> void:
-	if not can_travel or not _region_available(selected_region) or selected_region not in Maps.IDS:
+	if not can_travel or not _region_available(selected_region) or selected_region not in Maps.IDS or travel_button.disabled:
 		return
 	travel_requested.emit(selected_region)
 	close()
@@ -188,10 +197,15 @@ func select_region(id: String) -> void:
 		region_buttons[key].modulate = Color("#ffe3a1") if key == id else Color.WHITE
 	var data: Dictionary = Catalog.REGIONS[id]
 	travel_button.visible = can_travel and data.game == "福地"
+	travel_button.disabled = travel_button.visible and not get_meta("travel_provider").call(id)
 	travel_button.text = "继续探索" if id == current_region else "前往此地"
 	_line(str(data.name), 28, Color("#f0d69a"))
 	_line(str(data.game) + ("  ·  当前位置" if id == current_region else "  ·  资源概览"), 16)
 	if id in Maps.IDS:
+		if travel_button.disabled:
+			_line("请先经辐射传送门探索一次后解锁快传", 17, Color("#ffd39a"))
+		if not wander_region.is_empty():
+			_line("巡游传闻：长祷者近来现身于" + str(Catalog.REGIONS[wander_region].name), 17, Color("#73caff"))
 		_line(("内环" if id in Maps.INNER_RING else "外环") + " · 环路可双向行走，辐射通道连接内外环", 16, Color("#d7c18b"))
 		if has_meta("route_provider"):
 			_line("本地玩法 · " + str(get_meta("route_provider").call(id)), 18, Color("#83f2db"))
@@ -209,7 +223,8 @@ func select_region(id: String) -> void:
 	if boss_provider.is_valid() and data.game == "福地":
 		_line("首领：" + str(boss_provider.call(id)), 17, Color("#f1ba94"))
 	if Traps.REGIONS.has(id):
-		_line(Traps.describe(id), 16, Color("#eac591"))
+		var trap_provider: Callable = get_meta("trap_provider", Callable())
+		_line(str(trap_provider.call(id)) if trap_provider.is_valid() else Traps.describe(id), 16, Color("#eac591"))
 	if Ecology.CLIMATES.has(id):
 		var provider: Callable = get_meta("weather_provider", Callable())
 		_line("天气：" + (str(provider.call(id)) if provider.is_valid() else Ecology.describe(id) + "（开局预览）"), 17, Color("#b8d8eb"))

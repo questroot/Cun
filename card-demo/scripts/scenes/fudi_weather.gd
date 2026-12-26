@@ -167,7 +167,7 @@ func adapt_enemies(id: String) -> void:
 		enemy["max_hp"] = int(weather.hp)
 		enemy.hp = ceili(ratio * float(weather.hp)) if ratio > 0 else 0
 		enemy["weather"] = climates[id]
-		enemy["name"] = weather.monster
+		enemy["name"] = game.Guards.NAMES[enemy.behavior] if enemy.behavior in game.Guards.BEASTS else weather.monster
 		enemy["speed"] = weather.speed
 		enemy["damage"] = weather.damage
 		enemy["tint"] = Color(weather.color)

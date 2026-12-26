@@ -52,6 +52,17 @@ func load_game() -> void:
 	traps = game.get_node("Traps")
 	traps.rng.seed = 7283401
 
+func restart_trial() -> void:
+	game.request_restart()
+	game.hard_mode_check.button_pressed = true
+	game.restart()
+	await scene_changed
+	game = current_scene
+	game.set_process(false)
+	await frames()
+	traps = game.get_node("Traps")
+	traps.rng.seed = 7283401
+
 func test_point(id: String) -> Vector2:
 	for y in range(500, int(Maps.MAPS[id].size.y) - 200, 150):
 		for x in range(600, int(Maps.MAPS[id].size.x) - 200, 150):
@@ -76,16 +87,19 @@ func run_checks() -> void:
 		printerr("Trap checks require an isolated Cun-Traps-* save directory.")
 		quit(2)
 		return
-	if not Catalog.ENABLED:
-		print("TRAPS_RESULT: SKIPPED (地图陷阱暂已停用，保留启用时的机制检查)")
-		quit(0)
-		return
 	await frames()
 	var data = root.get_node("DataManager")
 	data.write_save()
 	var saved := FileAccess.get_file_as_string(data.SAVE_PATH)
 	var progress: Dictionary = data.save_data.duplicate(true)
 	await load_game()
+	var ordinary_point := prepare("grove")
+	traps.timers.grove = 0
+	traps.tick(1)
+	check(not game.hard_mode and traps.hazards.is_empty() and not traps.spawn("thorns", ordinary_point), "普通局不生成陷阱")
+	check("普通局" in game.tools.atlas.get_meta("trap_provider").call("grove"), "普通局地图标明陷阱停用")
+	await restart_trial()
+	check(game.hard_mode and Catalog.names("grove") in game.tools.atlas.get_meta("trap_provider").call("grove"), "重开勾选险境试炼后地图显示本区陷阱")
 	check(traps.initialized and traps.records.size() == Maps.IDS.size() and traps.grace == 3, "十域陷阱模块与入场保护初始化")
 	check(traps.hazards.is_empty() and not traps.spawn("thorns", test_point("grove")), "保护期间不生成陷阱")
 	for id: String in Maps.IDS:
@@ -169,6 +183,13 @@ func run_checks() -> void:
 	check(game.health == 90, "受伤保护结束后仍在危险区会命中")
 	prepare("grove")
 	traps.spawn("thorns", point)
+	var avoided: int = traps.records.grove.dodged
+	game.dodge_age = 0
+	traps.tick(1.5)
+	check(game.health == 100 and game.dodge_success and traps.movement_scale() == 1 and traps.records.grove.dodged == avoided + 1, "闪避看破陷阱时免伤、免减速并计入闪避")
+	game.dodge_age = game.DODGE_COOLDOWN
+	prepare("grove")
+	traps.spawn("thorns", point)
 	for modal: String in ["map", "dialogue", "journal", "confirm"]:
 		match modal:
 			"map": game.tools.open_map()
@@ -243,13 +264,13 @@ func run_checks() -> void:
 	traps.tick(5)
 	check(traps.hazards[0].age == age, "死亡结算期间陷阱冻结")
 	await capture("defeat")
-	game.restart()
-	await frames()
-	game = current_scene
-	game.set_process(false)
-	traps = game.get_node("Traps")
+	game.recover_from_defeat()
+	check(traps.hazards.is_empty() and traps.grace == 3 and traps.movement_scale() == 1, "同区重整清除危险和减速，重新给予入场保护")
+	await restart_trial()
 	check(game.health == 100 and traps.hazards.is_empty() and traps.records.grove.spawned == 0 and traps.grace > 0 and traps.movement_scale() == 1, "真实重开重置生命、陷阱记录、保护和减速")
 	prepare("grove")
+	game.player_foot = Maps.MAPS.grove.size * Vector2(0.53, 0.60)
+	game._update_camera()
 	traps.timers.grove = 0
 	game.set_process(true)
 	await frames()
@@ -257,4 +278,7 @@ func run_checks() -> void:
 	check(traps.hazards.size() == 1 and game.health == 100, "真实逐帧自动随机触发预警，无需手动生成")
 	check(data.save_data == progress and FileAccess.get_file_as_string(data.SAVE_PATH) == saved, "陷阱、伤害、转图与重开均不修改灵伴存档")
 	print("TRAPS_RESULT: %d checks, %d failures" % [checks, failures])
+	current_scene.free()
+	current_scene = null
+	await create_timer(0.25).timeout
 	quit(1 if failures else 0)

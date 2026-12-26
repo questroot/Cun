@@ -33,6 +33,49 @@ func capture(filename: String) -> void:
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(ProjectSettings.globalize_path("res://" + filename + ".png"))
 
+func report_task(id: String) -> void:
+	var expected: Dictionary = game.inventory.duplicate()
+	for item: String in NPCs.REWARDS[id]:
+		expected[item] += NPCs.REWARDS[id][item]
+	var notices: int = game.rewards.pending.size()
+	await tap(KEY_E)
+	check(game.npcs.tasks[id] == "complete" and not game.npcs.actors[id].get_node("QuestMarker").visible, id + "真实E回报后隐藏标记")
+	check(game.inventory == expected and game.rewards.pending.size() == notices + 1 and game.rewards.pending.back().caption == "完成委托", id + "一次发放灵晶与全部特色材料并提示")
+	await tap(KEY_ESCAPE)
+	await tap(KEY_E)
+	check(game.inventory == expected and game.rewards.pending.size() == notices + 1, id + "再次交谈不重领报酬")
+	await tap(KEY_ESCAPE)
+
+func check_rumor(visible: bool) -> void:
+	await tap(KEY_M)
+	var atlas = game.tools.atlas
+	var text := ""
+	for child in atlas.detail.get_children():
+		text += child.text
+	var region: String = game.npcs.wander_region
+	var rumor := "巡游传闻：长祷者近来现身于" + str(NPCs.Regions.REGIONS[region].name)
+	check(atlas.visible and atlas.wander_region == (region if visible else "") and text.contains(rumor) == visible, "长祷者行踪与舆图标记 · " + game.npcs.tasks.changdaozhe)
+	if visible: await capture("npc-atlas-" + game.npcs.tasks.changdaozhe)
+	await tap(KEY_ESCAPE)
+
+func check_craft_bonus() -> void:
+	game.inventory.bloodgrass = 2
+	game.inventory.fiber = 1
+	game.inventory.paper_ash = 2
+	game.inventory.spirit_stone = 1
+	game.inventory.herb = 1
+	game.inventory.warmflower = 4
+	game.inventory.sand = 2
+	game.open_journal()
+	var supplies = game.supplies
+	check(supplies.craft("field_bandage") and game.inventory.field_bandage == 1 and supplies.craft_bonus_counter == 1, "叶汀回报后首份补给只计数")
+	check(not supplies.craft("field_bandage") and supplies.craft_bonus_counter == 1, "缺料制作失败保留赠药进度")
+	check(game.book.craft_buttons.dewleaf_potion.text == "制1赠1" and game.book.craft_buttons.spirit_talisman.text == "制作1份", "行囊预告赠药且不包含替身符")
+	check(supplies.craft("spirit_talisman") and game.inventory.spirit_talisman == 1 and supplies.craft_bonus_counter == 1, "符箓不占用赠药进度")
+	check(supplies.craft("dewleaf_potion") and game.inventory.dewleaf_potion == 2 and game.inventory.herb == 0 and supplies.craft_bonus_counter == 0, "回蓝与回血共用计数，第二次仅扣一份配方")
+	check(supplies.craft("edge_balm") and supplies.craft("edge_balm") and game.inventory.edge_balm == 3, "战斗秘药每制作两份再赠同款一份")
+	game.journal.hide()
+
 func run_checks() -> void:
 	if not str(ProjectSettings.get_setting("application/config/custom_user_dir_name", "")).begins_with("Cun-Fudi-NPC-"):
 		printerr("NPC checks require isolated test saves.")
@@ -49,6 +92,11 @@ func run_checks() -> void:
 	await frames()
 	var npcs = game.npcs
 	check(npcs != null and npcs.actors.size() == 10, "十位人物各一个实例")
+	game.inventory.moss = 2
+	game.inventory.bitterroot = 1
+	game.open_journal()
+	check(game.supplies.craft("moss_powder") and game.inventory.moss_powder == 1 and game.supplies.craft_bonus_counter == 0, "委托未完成不累计赠药次数")
+	game.journal.hide()
 	var residents := 0
 	for id: String in NPCs.DEFINITIONS:
 		if id == "changdaozhe": continue
@@ -92,9 +140,8 @@ func run_checks() -> void:
 			await capture("npc-ready-" + id)
 		game.player_foot = foot + Vector2(0, 45)
 		game.model.position = game.player_foot
-		await tap(KEY_E)
-		check(npcs.tasks[id] == "complete" and not npcs.actors[id].get_node("QuestMarker").visible, id + "真实E回报后隐藏标记")
-		await tap(KEY_ESCAPE)
+		await report_task(id)
+		if id == "ye-ting": check_craft_bonus()
 		# Reset only fixtures to capture an available quest on the actual painted map.
 		npcs.tasks[id] = "available"
 		for map_id: String in Maps.IDS: game.states[map_id].visited = [false, false, false]
@@ -107,6 +154,7 @@ func run_checks() -> void:
 		await capture("npc-" + id)
 	check(residents == 9, "九位固定人物按剧情分驻九地")
 	# Complete lifecycle also applies to the unique roaming quest giver.
+	await check_rumor(false)
 	game.enter_region(npcs.wander_region)
 	game.player_foot = npcs.wander_foot
 	game._update_camera()
@@ -122,12 +170,12 @@ func run_checks() -> void:
 	npcs.tick(0.1)
 	check(npcs.wander_foot == stay and npcs.wander_region == frozen_region and npcs.wander_wait == frozen_wait, "对白暂停巡游与停留计时")
 	await tap(KEY_ESCAPE)
+	await check_rumor(true)
 	for need: Array in NPCs.DEFINITIONS.changdaozhe.needs:
 		game.states[need[0]].visited[int(need[1])] = true
 	check(npcs.task_state("changdaozhe") == "ready", "巡游者达成条件后可回报")
-	await tap(KEY_E)
-	check(npcs.tasks.changdaozhe == "complete", "巡游者交谈完成一次记录")
-	await tap(KEY_ESCAPE)
+	await report_task("changdaozhe")
+	check(game.inventory.crystal == 21 and game.inventory.memory_sand == 5, "十份委托共奖励 21 灵晶与 5 记忆晶砂")
 	game.player_foot = npcs.wander_foot + Vector2(82, 14)
 	game.model.position = game.player_foot
 	game._update_camera()
@@ -158,6 +206,7 @@ func run_checks() -> void:
 	check(safe and connected, "巡游所有采样不穿墙且仅从相连出口过图")
 	check(npcs.visited_regions.size() == 10, "固定随机种子巡游可达全部十图")
 	check(npcs.tasks.changdaozhe == "complete", "任务状态随唯一巡游实体跨地图保留")
+	await check_rumor(true)
 	print("NPC_TRAVEL: maps=", npcs.visited_regions, " transitions=", transitions, " walked=", walked)
 	# Menu / atlas / journal / equipment pause independent NPC simulation.
 	for kind: String in ["menu", "map", "journal", "equipment", "gm"]:

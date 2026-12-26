@@ -93,6 +93,8 @@ func run_checks() -> void:
 		game.states[need[0]].visited[need[1]] = true
 	await meet("lu-yan")
 	check(exchange.shop.visible and exchange.quest.text == "已回报 · " + game.npcs.DEFINITIONS["lu-yan"].quest and exchange.conversation.text.contains(game.npcs.DEFINITIONS["lu-yan"].done), "交付后商品页显示回报结果并更新对话")
+	check(game.inventory.crystal == 6 and game.inventory.wood == owned + 4 and game.inventory.resin == 2 and exchange.wallet.text.contains("持有灵晶 6"), "路盐回报即时进入行囊和商店余额")
+	check(exchange.conversation.text.contains("灵晶×2、木料×3、松脂×2"), "委托对话列明实际回报")
 	await check_recycling(item)
 	game.dialogue.hide()
 	await frames()
@@ -157,5 +159,6 @@ func check_recycling(worn: String) -> void:
 	await click(exchange.recycle_buttons[worn])
 	check(game.inventory[worn] == 1 and game.equipment.equipped.weapon == worn and game.inventory.crystal == start + 9 and game.inventory.ore == 3, "确认后仅拆备用异变装备，得三灵晶二玄铁")
 	check(exchange.recycle_buttons[worn].disabled and not exchange.dismantle_gear(worn) and exchange.stock == stock, "穿戴中的最后一件不能拆解，回收不改变商店库存")
+	check(game.consumed_gear == 2, "成绩单保留拆解的两件装备，取消及拒绝拆解不计入")
 	await click(exchange.close_button)
 	check(not exchange.sell_material("ore") and not exchange.dismantle_gear(worn), "关闭面板后禁止交易")

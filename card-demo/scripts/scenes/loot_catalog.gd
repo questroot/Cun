@@ -1,5 +1,5 @@
 extends RefCounted
-## Round-only equipment loot, based on the supplied three sets and five weapons.
+## Round-only equipment loot.
 const MONSTER_CHANCE := 0.35
 const BASE_ITEMS := {
 	"s1-top": {"name": "追归上衣", "color": "#98c6a8", "icon": preload("res://assets/items/s1-top.png")},
@@ -17,6 +17,16 @@ const BASE_ITEMS := {
 	"s3-boots": {"name": "镜潮战靴", "color": "#a8dff2", "icon": preload("res://assets/items/s3-boots.png")},
 	"s3-necklace": {"name": "镜潮项链", "color": "#a8dff2", "icon": preload("res://assets/items/s3-necklace.png")},
 	"s3-ring": {"name": "镜潮戒指", "color": "#a8dff2", "icon": preload("res://assets/items/s3-ring.png")},
+	"s4-top": {"name": "覆潮鳞甲", "color": "#69eddc", "icon": preload("res://assets/items/s4-top.png")},
+	"s4-legs": {"name": "覆潮裙甲", "color": "#69eddc", "icon": preload("res://assets/items/s4-legs.png")},
+	"s4-boots": {"name": "覆潮履", "color": "#69eddc", "icon": preload("res://assets/items/s4-boots.png")},
+	"s4-necklace": {"name": "覆潮珠链", "color": "#69eddc", "icon": preload("res://assets/items/s4-necklace.png")},
+	"s4-ring": {"name": "覆潮玉戒", "color": "#69eddc", "icon": preload("res://assets/items/s4-ring.png")},
+	"s5-top": {"name": "蚀月狼裘", "color": "#d1acff", "icon": preload("res://assets/items/s5-top.png")},
+	"s5-legs": {"name": "蚀月腿铠", "color": "#d1acff", "icon": preload("res://assets/items/s5-legs.png")},
+	"s5-boots": {"name": "蚀月靴", "color": "#d1acff", "icon": preload("res://assets/items/s5-boots.png")},
+	"s5-necklace": {"name": "蚀月牙链", "color": "#d1acff", "icon": preload("res://assets/items/s5-necklace.png")},
+	"s5-ring": {"name": "蚀月银戒", "color": "#d1acff", "icon": preload("res://assets/items/s5-ring.png")},
 	"w01-ashen-echo": {"name": "灰烬回响", "color": "#ddd0a1", "icon": preload("res://assets/items/w01-ashen-echo.png")},
 	"w02-ruinsplitter": {"name": "裂墟重刃", "color": "#edb079", "icon": preload("res://assets/items/w02-ruinsplitter.png")},
 	"w03-prism-saber": {"name": "棱光长刀", "color": "#a8dff2", "icon": preload("res://assets/items/w03-prism-saber.png")},
@@ -44,6 +54,8 @@ const SETS := {
 	"s1": ["s1-top", "s1-legs", "s1-boots", "s1-necklace", "s1-ring"],
 	"s2": ["s2-top", "s2-legs", "s2-boots", "s2-necklace", "s2-ring"],
 	"s3": ["s3-top", "s3-legs", "s3-boots", "s3-necklace", "s3-ring"],
+	"s4": ["s4-top", "s4-legs", "s4-boots", "s4-necklace", "s4-ring"],
+	"s5": ["s5-top", "s5-legs", "s5-boots", "s5-necklace", "s5-ring"],
 }
 const REGIONS := {
 	"grove": {"set": "s1", "weapon": "w05-bone-halberd", "name": "追归套装 / 骨枝长戟"},
@@ -51,9 +63,9 @@ const REGIONS := {
 	"quarry": {"set": "s2", "weapon": "w06-falling-crag", "name": "烽炉套装 / 坠岩重锤"},
 	"ruins": {"set": "s3", "weapon": "w03-prism-saber", "name": "镜潮套装 / 棱光长刀"},
 	"refuge": {"set": "s3", "weapon": "w02-ruinsplitter", "name": "镜潮套装 / 裂墟重刃"},
-	"wetland": {"set": "s3", "weapon": "w03-prism-saber", "name": "镜潮套装 / 棱光长刀"},
+	"wetland": {"set": "s4", "weapon": "w03-prism-saber", "name": "覆潮套装 / 棱光长刀"},
 	"causeway": {"set": "s1", "weapon": "w01-ashen-echo", "name": "追归套装 / 灰烬回响"},
-	"kilnwood": {"set": "s2", "weapon": "w05-bone-halberd", "name": "烽炉套装 / 骨枝长戟"},
+	"kilnwood": {"set": "s5", "weapon": "w05-bone-halberd", "name": "蚀月套装 / 骨枝长戟"},
 	"archive": {"set": "s3", "weapon": "w03-prism-saber", "name": "镜潮套装 / 棱光长刀"},
 	"snowridge": {"set": "s2", "weapon": "w06-falling-crag", "name": "烽炉套装 / 坠岩重锤"},
 }
@@ -64,9 +76,12 @@ const BOSSES := {
 	"H04": {"region": "refuge", "set": "s3", "weapon": "w03-prism-saber"},
 	"H05": {"region": "ruins", "set": "s3", "weapon": "w03-prism-saber"},
 	"H06": {"region": "quarry", "set": "s2", "weapon": "w06-falling-crag"},
+	"H07": {"region": "wetland", "fixed": "s4-top"},
+	"H08": {"region": "kilnwood", "fixed": "s5-top"},
 }
 
 static func pool(config: Dictionary) -> Array:
+	if config.has("fixed"): return [config.fixed]
 	var result: Array = SETS[config.set].duplicate()
 	result.append(config.weapon)
 	return result

@@ -38,15 +38,29 @@ func weapon() -> String:
 	return Catalog.Loot.base_item(gear.equipped.get("weapon", ""))
 
 func cooldown_scale() -> float:
+	if count("s4") >= 4: return 0.88
 	return 0.85 if count("s1") >= 4 else 1.0
 
 func attack_radius(kind: String, base: float) -> float:
-	return base + (70.0 if kind == "j" and weapon() == "w05-bone-halberd" else 0.0) + (50.0 if kind == "l" and count("s2") >= 5 else 0.0)
+	if kind == "l" and count("s2") >= 5: return base + 50.0
+	if weapon() == "w05-bone-halberd":
+		if kind == "j": return base + 70.0
+		if kind == "u": return base + 36.0
+	return base
+
+func _executes(target: Dictionary, hp: int) -> bool:
+	return weapon() == "w02-ruinsplitter" and float(hp) / float(target.get("max_hp", 60)) <= 0.35
+
+func set_damage(kind: String) -> int:
+	if kind in ["k", "i", "o"] and count("s4") >= 5: return 10
+	if kind in ["j", "l", "u"] and count("s5") >= 5: return 10
+	if kind in ["l", "u"] and count("s2") >= 5:
+		return 12 if kind == "l" else 8
+	return 0
 
 func direct_damage(target: Dictionary, amount: int, kind: String) -> int:
-	if kind == "l" and count("s2") >= 5:
-		amount += 12
-	if weapon() == "w02-ruinsplitter" and kind != "" and float(target.hp) / float(target.get("max_hp", 60)) <= 0.35:
+	amount += set_damage(kind)
+	if kind != "" and _executes(target, target.hp):
 		amount = ceili(amount * 1.6)
 		pulse(target.position, "破墟斩", Color("#ffc391"), "proc-execute")
 	return amount
@@ -67,7 +81,7 @@ func incoming_damage(amount: int) -> int:
 static func armor_damage(amount: int, defense: int) -> int:
 	return maxi(1, ceili(amount * maxf(0.30, 40.0 / (float(maxi(0, defense)) + 40.0))))
 
-func after_hit(target: Dictionary, kind: String) -> void:
+func after_hit(target: Dictionary, kind: String, hp_before: int) -> void:
 	if kind == "" or game.health <= 0:
 		return
 	if count("s1") >= 5 and elapsed + 0.000001 >= heal_ready and game.health < 100:
@@ -77,6 +91,8 @@ func after_hit(target: Dictionary, kind: String) -> void:
 		heal_glow = 0.8
 		pulse(game.player_foot, "追归 +%d生命" % healing, Color("#9fe0ad"))
 	if int(target.hp) <= 0:
+		if _executes(target, hp_before):
+			game.mana = minf(game.MAX_MANA, game.mana + 8)
 		return
 	if count("s2") >= 4:
 		var found := false
@@ -87,11 +103,11 @@ func after_hit(target: Dictionary, kind: String) -> void:
 				found = true
 		if not found:
 			burns.append({"target": target, "next": elapsed + 1.0, "until": elapsed + 3.0})
-	if kind == "j" and weapon() == "w01-ashen-echo" and elapsed + 0.000001 >= echo_ready:
+	if kind in ["j", "u"] and weapon() == "w01-ashen-echo" and elapsed + 0.000001 >= echo_ready:
 		echo_ready = elapsed + 2.0
 		flame_left = 0.58
 		pending.append({"kind": "echo", "target": target, "at": elapsed + 0.35})
-	if kind == "j" and weapon() == "w05-bone-halberd":
+	if kind in ["j", "u"] and weapon() == "w05-bone-halberd":
 		target["gear_slow_until"] = elapsed + 2.0
 		var found := false
 		for other: Dictionary in slowed:
@@ -104,7 +120,10 @@ func after_attack(kind: String, radius: float, windup: float) -> void:
 	if count("s2") >= 4:
 		flame_left = 0.58 + windup
 	if kind == "l" and weapon() == "w06-falling-crag":
-		pending.append({"kind": "quake", "position": game.player_foot, "radius": radius, "at": elapsed + 0.45})
+		queue_quake(game.player_foot, radius, 18)
+
+func queue_quake(point: Vector2, radius: float, damage: int) -> void:
+	pending.append({"kind": "quake", "position": point, "radius": radius, "damage": damage, "at": elapsed + 0.45})
 
 func enemy_speed_scale(target: Dictionary) -> float:
 	return 0.65 if float(target.get("gear_slow_until", 0.0)) > elapsed else 1.0
@@ -149,13 +168,13 @@ func tick(delta: float) -> void:
 			pulse(effect.position, "坠岩余震", Color("#e8bf87"), "attack-quake-wave", effect.radius)
 			for target: Dictionary in game.combat_targets():
 				if Vector2(target.position).distance_to(effect.position) <= float(effect.radius):
-					secondary_damage(target, 18, "余震 -18", Color("#e8bf87"))
+					secondary_damage(target, effect.damage, "余震", Color("#e8bf87"))
 		pending.remove_at(i)
 	for i in range(burns.size() - 1, -1, -1):
 		var burn: Dictionary = burns[i]
 		# Catch up all due ticks, including the final one at exactly three seconds.
 		while float(burn.next) <= elapsed + 0.00001 and float(burn.next) <= float(burn.until) + 0.00001 and int(burn.target.hp) > 0:
-			secondary_damage(burn.target, 6, "烽炉灼烧 -6", Color("#ff9e67"), "status-burn")
+			secondary_damage(burn.target, 6, "烽炉灼烧", Color("#ff9e67"), "status-burn")
 			burn.next += 1.0
 		if elapsed >= float(burn.until) or int(burn.target.hp) <= 0:
 			burns.remove_at(i)

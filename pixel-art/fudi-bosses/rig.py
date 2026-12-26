@@ -3,6 +3,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
 
+from finish import finish
+
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "card-demo/assets"
 SIZE = (288, 280)
@@ -12,6 +14,7 @@ class Rig:
     def __init__(self, name):
         self.name = name
         body = Image.open(ASSETS / "characters/bosses" / f"{name}.png").convert("RGBA")
+        finish(name, body)
         self.parts = {"body": body}
         self.pivots = {"body": (body.width // 2, body.height)}
         self.origin = (144 - body.width // 2, 250 - body.height)

@@ -7,10 +7,14 @@ const BLOOD := preload("res://assets/fudi/blood.png")
 const BLOOD_CELL := Vector2(96, 96)
 const BLOOD_FLIGHT := 0.3
 const BLOOD_LIFETIME := 1.4
+const DIGITS := preload("res://assets/fudi/ecology/damage.png")
+const NUMBER_LIFE := 0.82
+enum NumberStyle { HIT, HEAVY, BURN, HURT }
 const Guards := preload("res://scripts/scenes/fudi_guards.gd")
 const Fire := preload("res://scripts/scenes/fudi_fire.gd")
 const GUARD_SHEET := preload("res://assets/fudi/ecology/guards.png")
 const GUARD_MOVES := preload("res://assets/fudi/ecology/guard-moves.png")
+const BEAST_SHEET := preload("res://assets/fudi/ecology/beasts.png")
 const GUARD_CELL := Vector2(64, 52)
 const PIXEL_SCALE := 2.5
 const BOSS_SCALE := 1.08
@@ -18,7 +22,7 @@ const CHEST_BOSS_SCALE := 0.72
 const Skills := preload("res://scripts/scenes/boss_skills.gd")
 const BOSS_CELL := Vector2(288, 280)
 # Highest opaque pixel above the foot across all poses, so the bar stays still.
-const BOSS_HEIGHT := {"H01": 245, "H02": 221, "H03": 174, "H04": 219, "H05": 232, "H06": 233}
+const BOSS_HEIGHT := {"H01": 245, "H02": 221, "H03": 174, "H04": 219, "H05": 232, "H06": 233, "H07": 244, "H08": 246}
 const BOSS_RELEASE := 0.49
 # Rear shoulder travel and return weights for the five bell strikes in metal.py.
 const BELL_SWING := [Vector2(15, 6), Vector2(31, 22), Vector2(12, 6), Vector2(-4, -19), Vector2(17, 6)]
@@ -27,6 +31,7 @@ static var boss_sheets: Dictionary[String, Texture2D] = {}
 const PixelVFX := preload("res://scripts/scenes/pixel_vfx.gd")
 var bursts: Array[Dictionary] = []
 var splatters: Array[Dictionary] = []
+var numbers: Array[Dictionary] = []
 var hitstop := 0.0
 var kick_left := 0.0
 var impulse := Vector2.ZERO
@@ -37,6 +42,7 @@ var finishing := false
 func clear() -> void:
 	bursts.clear()
 	splatters.clear()
+	numbers.clear()
 	hitstop = 0.0
 	kick_left = 0.0
 	impulse = Vector2.ZERO
@@ -100,11 +106,44 @@ static func _draw_blood(canvas: CanvasItem, hit: Dictionary) -> void:
 		Rect2(Vector2(frame, hit.row) * BLOOD_CELL, BLOOD_CELL), tint)
 	canvas.draw_set_transform(Vector2.ZERO)
 
+func damage_number(point: Vector2, height: float, amount: int, style: NumberStyle) -> void:
+	if amount <= 0: return
+	var lane := 0
+	for previous in numbers:
+		if previous.age < 0.48 and point.distance_to(previous.point) < 75:
+			lane = (previous.lane + 1) % 4
+	var text := ("-" if style == NumberStyle.HURT else "") + str(amount)
+	numbers.append({"point": point, "height": height, "text": text, "style": style, "lane": lane, "age": 0.0})
+
+func draw_numbers(canvas: Node2D, view: Rect2, fog: Control) -> void:
+	for hit in numbers:
+		if not view.has_point(hit.point) or not fog.in_sight(hit.point): continue
+		var t: float = hit.age / NUMBER_LIFE
+		var alpha := 1.0 - smoothstep(0.58, 1.0, t)
+		var heavy: bool = hit.style == NumberStyle.HEAVY
+		var scale := (3.75 if heavy else 2.5) + (1.25 if t < 0.10 else 0.0)
+		var drift := (56.0 if hit.style == NumberStyle.HURT else 80.0) + 22.0 * t
+		if hit.lane % 2: drift *= -1
+		var rise := 71.0 * (1.0 - pow(1.0 - t, 3)) - 12.0 * t * t
+		var center: Vector2 = hit.point + Vector2(drift, -hit.height - rise - 42.0 * floori(hit.lane / 2.0))
+		var width: float = (hit.text.length() * 9 + 2) * scale
+		center.x = clampf(center.x, view.position.x + width / 2, view.end.x - width / 2)
+		center.y = maxf(center.y, view.position.y + scale * 7)
+		var start := (center - Vector2(width * 0.5, scale * 6)).snapped(Vector2.ONE * 1.25)
+		for i in hit.text.length():
+			var digit := 10 if hit.text[i] == "-" else int(hit.text[i])
+			var cell := Rect2(digit * 11, hit.style * 13, 11, 13)
+			var dest := Rect2(start + Vector2(9 * i * scale, 0), cell.size * scale)
+			canvas.draw_texture_rect_region(DIGITS, dest, cell, Color(1, 1, 1, alpha))
+
 func record(enemy: Dictionary, direction: Vector2, ailment: String, impact: String, amount: int) -> void:
 	var fallen: bool = enemy.hp == 0
 	var boss := enemy.has("skill_index")
 	if amount > 0:
 		splatter(enemy.position, direction, 68.0 if boss else 34.0, fallen or amount >= 40)
+		var style := NumberStyle.HEAVY if amount >= 40 or fallen else NumberStyle.HIT
+		if ailment == "status-burn": style = NumberStyle.BURN
+		damage_number(enemy.position, 155 if boss else 129 + Guards.lift(enemy), amount, style)
 	var chest_guard := enemy.has("art") if boss else enemy.has("paid")
 	var effect := {
 		"point": enemy.position,
@@ -120,7 +159,7 @@ func record(enemy: Dictionary, direction: Vector2, ailment: String, impact: Stri
 		if boss:
 			var scale := CHEST_BOSS_SCALE if chest_guard else BOSS_SCALE
 			var left := _boss_left(enemy, direction.x > 0)
-			effect.merge({"id": enemy.id, "scale": Vector2(-1 if left else 1, 1) * scale,
+			effect.merge({"id": boss_sheet(enemy), "scale": Vector2(-1 if left else 1, 1) * scale,
 				"tint": Color("#dfb8ef") if chest_guard else Color.WHITE})
 		else:
 			effect.merge({"row": _guard_row(enemy), "tint": _guard_tint(enemy)})
@@ -142,10 +181,15 @@ func tick(delta: float) -> float:
 		splatters[i].age += delta
 		if splatters[i].age >= BLOOD_LIFETIME:
 			splatters.remove_at(i)
+	for i in range(numbers.size() - 1, -1, -1):
+		numbers[i].age += delta
+		if numbers[i].age >= NUMBER_LIFE: numbers.remove_at(i)
 	return delta
 
 static func _guard_row(enemy: Dictionary) -> int:
-	return 3 if enemy.has("paid") else Guards.KINDS.find(enemy.behavior)
+	if enemy.has("paid"): return 3
+	var index := Guards.KINDS.find(enemy.behavior)
+	return index if index < 3 else index + 1
 
 static func _guard_tint(enemy: Dictionary) -> Color:
 	return Color.WHITE.lerp(enemy.get("tint", Color.WHITE), 0.42)
@@ -177,15 +221,18 @@ static func draw_guard(canvas: CanvasItem, enemy: Dictionary, player: Vector2, c
 		back += Vector2(offset if left else -offset, -21 if row == 2 else -18) * PIXEL_SCALE
 		clock += fposmod(enemy.home.x, 1.25)
 		Fire.draw(canvas, back, clock, power, Fire.SMALL, false)
-	_guard_frame(canvas, point, row, frame, left, tint)
+	_guard_frame(canvas, point, row, frame, left, tint, Guards.lift(enemy))
 	if burning: Fire.draw(canvas, back, clock, power, Fire.SMALL, true)
 
-static func _guard_frame(canvas: CanvasItem, point: Vector2, row: int, frame: int, left: bool, tint: Color) -> void:
+static func _guard_frame(canvas: CanvasItem, point: Vector2, row: int, frame: int, left: bool, tint: Color, lift := 0.0) -> void:
 	var radius := 38.0 if row == 2 else 31.0
 	canvas.draw_ellipse(point, radius, radius * 0.28, Color(0.03, 0.05, 0.09, 0.46 * tint.a))
-	canvas.draw_set_transform(point, 0, Vector2(-1 if left else 1, 1) * PIXEL_SCALE)
+	canvas.draw_set_transform(point - Vector2(0, roundf(lift)), 0, Vector2(-1 if left else 1, 1) * PIXEL_SCALE)
 	var sheet := GUARD_SHEET
-	if frame >= 28:
+	if row >= 4:
+		sheet = BEAST_SHEET
+		row -= 4
+	elif frame >= 28:
 		sheet = GUARD_MOVES
 		frame -= 28
 		row += floori(frame / 10.0)
@@ -211,7 +258,8 @@ static func boss_frame(boss: Dictionary, clock: float) -> int:
 	if boss.flash > 0: return 14 if boss.flash > HIT_FLASH * 0.5 else 15
 	if boss.windup > 0:
 		var progress := 1.0 - float(boss.windup) / float(Skills.current(boss).windup)
-		return 16 + boss.skill_index * 12 + clampi(floori(progress * 5), 0, 4)
+		var move: int = 2 if boss.get("shadow_bite", false) else boss.skill_index
+		return 16 + move * 12 + clampi(floori(progress * 5), 0, 4)
 	if boss.attack_pose > 0:
 		# Combat has already advanced to the next skill at the instant of impact.
 		var released: int = (boss.skill_index + 4) % 5
@@ -223,6 +271,12 @@ static func _boss_left(boss: Dictionary, facing_player: bool) -> bool:
 	if boss.windup > 0 or boss.attack_pose > 0 or boss.walking:
 		return boss.direction.x < 0
 	return facing_player
+
+static func boss_sheet(boss: Dictionary) -> String:
+	if boss.get("enraged", false):
+		if boss.id == "H07": return "H07-tide"
+		if boss.id == "H08": return "H08-eclipse"
+	return boss.id
 
 static func draw_boss(canvas: Control, boss: Dictionary, player: Vector2, clock: float) -> void:
 	var guard := boss.has("art")
@@ -249,7 +303,11 @@ static func draw_boss(canvas: Control, boss: Dictionary, player: Vector2, clock:
 			shoulder += BELL_SWING[floori((frame - 16) / 12.0)] * BELL_RETURN[(frame - 16) % 12 - 5]
 		back += shoulder * facing_scale
 		Fire.draw(canvas, back, clock, power, size, false)
-	_draw_boss_frame(canvas, boss.id, frame, point, 0, facing_scale, tint)
+	if boss.id == "H08" and not guard and boss.attack_pose > 0 and boss.skill_index == 2:
+		for i in [3, 2, 1]:
+			var trail: Vector2 = point.lerp(boss.cast_origin, i * 0.28)
+			_draw_boss_frame(canvas, boss_sheet(boss), 33, trail, 0, facing_scale, Color(0.65, 0.38, 1.0, boss.attack_pose * (1.1 - i * 0.22)))
+	_draw_boss_frame(canvas, boss_sheet(boss), frame, point, 0, facing_scale, tint)
 	if burning: Fire.draw(canvas, back, clock, power, size, true)
 
 static func _draw_boss_frame(canvas: Control, id: String, frame: int, point: Vector2, lean: float, scale: Vector2, tint: Color) -> void:

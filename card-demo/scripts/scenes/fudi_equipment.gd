@@ -23,7 +23,7 @@ var detail_name: Label
 var detail_stats: Label
 var comparison: Label
 var detail_icon: TextureRect
-var equipped_portrait: TextureRect
+var equipped_portrait := Hero.new()
 var equip_button: Button
 var unequip_button: Button
 var filter: OptionButton
@@ -62,19 +62,14 @@ func is_open() -> bool:
 func bonuses() -> Dictionary:
 	return Catalog.loadout_stats(equipped)
 
-func sync_weapon() -> void:
+func sync_appearance() -> void:
 	var weapon := effects.weapon()
 	var sheet: Texture2D
-	if weapon.is_empty():
-		equipped_portrait.texture = Hero.IDLE_ART
-	else:
+	if not weapon.is_empty():
 		sheet = load("res://assets/characters/hero/%s.png" % weapon)
-		var portrait := AtlasTexture.new()
-		portrait.atlas = sheet
-		portrait.region = Rect2(Hero.FOOT - Vector2(64, 142), Vector2(128, 152))
-		equipped_portrait.texture = portrait
-	for actor: Hero in [game.model, game.interiors.hero, game.interiors.reflection]:
-		actor.set_weapon(sheet)
+	for actor: Hero in [game.model, game.interiors.hero, game.interiors.reflection, equipped_portrait]:
+		if actor.weapon_art != sheet: actor.set_weapon(sheet)
+		actor.dress(equipped)
 
 func equip_item(item: String) -> bool:
 	var key := Catalog.slot(item)
@@ -83,7 +78,7 @@ func equip_item(item: String) -> bool:
 	if equipped.get(key, "") == item:
 		return false
 	equipped[key] = item
-	if key == "weapon": sync_weapon()
+	sync_appearance()
 	effects.loadout_changed()
 	selected = item
 	refresh()
@@ -95,7 +90,7 @@ func unequip_slot(key: String) -> bool:
 		return false
 	selected = equipped[key]
 	equipped.erase(key)
-	if key == "weapon": sync_weapon()
+	sync_appearance()
 	effects.loadout_changed()
 	refresh()
 	if game.persistence != null: game.persistence.request_save()
@@ -189,9 +184,14 @@ func _build() -> void:
 	var portrait := VBoxContainer.new()
 	portrait.custom_minimum_size.x = 132
 	doll.add_child(portrait)
-	equipped_portrait = _art(portrait, Hero.IDLE_ART, Vector2(132, 270))
-	equipped_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var note := _label(portrait, "装备属性生效\n武器外观随穿戴切换", 14, Color("#8fb3ac"))
+	var stand := Control.new()
+	stand.custom_minimum_size = Vector2(132, 270)
+	portrait.add_child(stand)
+	stand.add_child(equipped_portrait)
+	equipped_portrait.position = Vector2(66, 198)
+	equipped_portrait.pose_scale = 0.89
+	equipped_portrait.scale = Vector2.ONE * equipped_portrait.pose_scale
+	var note := _label(portrait, "当前外观\n穿戴后自动更新", 14, Color("#8fb3ac"))
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)
@@ -298,10 +298,10 @@ func refresh() -> void:
 	if modal == null:
 		return
 	var bonus := bonuses()
-	stats_label.text = "装备加成  /  " + Catalog.text(bonus, true) + "\nJ %d   K %d   L %d  ·  移速 %d\n已穿戴 %d / 6  ·  生命 %d / 100" % [26 + bonus.attack, 20 + bonus.attack, 42 + bonus.attack + (12 if effects.count("s2") >= 5 else 0), 260 + bonus.speed, equipped.size(), game.health]
+	stats_label.text = "装备加成  /  " + Catalog.text(bonus, true) + "\nJ %d   K %d   L %d  ·  移速 %d\n已穿戴 %d / 6  ·  生命 %d / 100" % [26 + bonus.attack + effects.set_damage("j"), 20 + bonus.attack + effects.set_damage("k"), 42 + bonus.attack + effects.set_damage("l"), 260 + bonus.speed, equipped.size(), game.health]
 	stats_label.text += "\n防御减伤 %.0f%%（收益递减，上限70%%）" % (minf(0.70, float(bonus.defense) / (float(bonus.defense) + 40.0)) * 100.0)
 	var counts := Catalog.set_counts(equipped)
-	set_label.text = "追归 %d/5  ·  烽炉 %d/5  ·  镜潮 %d/5\n技能冷却 ×%.2f  ·  护盾 %d/18\n上方“套装与特效”查看激活条件与说明。" % [counts.s1, counts.s2, counts.s3, effects.cooldown_scale(), effects.shield_points]
+	set_label.text = "追归 %d/5  ·  烽炉 %d/5  ·  镜潮 %d/5\n覆潮 %d/5  ·  蚀月 %d/5\n技能冷却 ×%.2f  ·  护盾 %d/18" % [counts.s1, counts.s2, counts.s3, counts.s4, counts.s5, effects.cooldown_scale(), effects.shield_points]
 	_refresh_effects()
 	for key: String in Catalog.SLOTS:
 		var item: String = equipped.get(key, "")

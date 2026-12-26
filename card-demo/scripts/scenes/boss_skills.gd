@@ -38,11 +38,27 @@ const MOVES := {
 		{"name":"锈链贯击", "fx":"H06-chain", "shape":"line", "radius":36.0, "reach":350.0, "windup":1.4, "damage":22, "cooldown":4.0, "hint":"横移避开锈链"},
 		{"name":"暮钟禁域", "fx":"H06-resonance", "shape":"ring", "radius":210.0, "inner":110.0, "reach":280.0, "windup":1.8, "damage":25, "cooldown":4.6, "hint":"进入钟下安全区"},
 		{"name":"钟摆十字", "fx":"H06-pendulum", "shape":"cross", "radius":33.0, "reach":320.0, "windup":1.6, "damage":23, "cooldown":4.4, "hint":"走进十字夹角"}],
+	"H07": [
+		{"name":"逆潮环", "fx":"H07-tide", "shape":"ring", "inner":55.0, "radius":200.0, "reach":200.0, "windup":1.45, "damage":20, "cooldown":3.5, "hint":"贴近渊君或退到外圈"},
+		{"name":"渊戟贯流", "fx":"H07-spear", "shape":"line", "radius":38.0, "reach":370.0, "windup":1.2, "damage":22, "cooldown":3.6, "hint":"向两侧避开戟锋"},
+		{"name":"三重海眼", "fx":"H07-abyss", "shape":"multi", "radius":68.0, "reach":325.0, "windup":1.65, "damage":21, "cooldown":3.8, "hint":"离开三处漩涡"},
+		{"name":"劈浪斩", "fx":"H07-cleave", "shape":"sector", "radius":185.0, "reach":185.0, "windup":1.35, "damage":23, "cooldown":3.7, "hint":"绕到渊君身后"},
+		{"name":"镜潮十字", "fx":"H07-mirror", "shape":"cross", "radius":34.0, "reach":340.0, "windup":1.6, "damage":24, "cooldown":4.0, "hint":"走进水柱夹角"}],
+	"H08": [
+		{"name":"弦月裂爪", "fx":"H08-claw", "shape":"sector", "radius":175.0, "reach":175.0, "windup":1.1, "damage":19, "cooldown":3.4, "hint":"绕到狼王背后"},
+		{"name":"穿影疾扑", "fx":"H08-pounce", "shape":"line", "radius":35.0, "reach":330.0, "windup":1.25, "damage":22, "cooldown":3.6, "hint":"侧闪避开扑击"},
+		{"name":"群影围猎", "fx":"H08-pack", "shape":"multi", "radius":66.0, "reach":320.0, "windup":1.55, "damage":21, "cooldown":3.9, "hint":"离开三处狼影"},
+		{"name":"残月长嗥", "fx":"H08-howl", "shape":"ring", "radius":205.0, "inner":90.0, "reach":245.0, "windup":1.5, "damage":23, "cooldown":4.1, "hint":"贴近躲开音浪"},
+		{"name":"夜猎封途", "fx":"H08-hunt", "shape":"cross", "radius":32.0, "reach":330.0, "windup":1.55, "damage":24, "cooldown":4.2, "hint":"走进十字夹角"}],
 }
+const SHADOW_BITE := {"name":"猎印追咬", "fx":"H08-pack", "shape":"circle", "radius":83.0, "reach":380.0, "windup":1.1, "damage":12, "hint":"离开脚下狼影"}
+const INVERTED_TIDE := {"name":"倒悬海心", "fx":"H07-tide", "shape":"circle", "radius":165.0, "reach":165.0, "windup":1.55, "damage":25, "cooldown":3.5, "hint":"中心爆发，远离渊君"}
 const HALF_ANGLE := PI * 0.36
 const CROSS_ARM := 180.0
 const AREA_SHAPES := ["circle", "line", "cross", "sector", "ring", "multi"]
 const SIGILS := preload("res://assets/effects/boss-areas/sigils.png")
+const TIDE_SIGIL := preload("res://assets/effects/boss-areas/H07-sigil.png")
+const MOON_SIGIL := preload("res://assets/effects/boss-areas/H08-sigil.png")
 const ERUPTIONS := {
 	"H01": preload("res://assets/effects/boss-areas/H01.png"),
 	"H02": preload("res://assets/effects/boss-areas/H02.png"),
@@ -50,6 +66,8 @@ const ERUPTIONS := {
 	"H04": preload("res://assets/effects/boss-areas/H04.png"),
 	"H05": preload("res://assets/effects/boss-areas/H05.png"),
 	"H06": preload("res://assets/effects/boss-areas/H06.png"),
+	"H07": preload("res://assets/effects/boss-areas/H07.png"),
+	"H08": preload("res://assets/effects/boss-areas/H08.png"),
 }
 const SHAPE_NAMES := {"circle":"圆形","ring":"环形","line":"直线","sector":"扇形","multi":"多点","cross":"十字"}
 const HIT_AILMENTS := {"H05": "status-freeze"}
@@ -60,22 +78,33 @@ const CAST_STYLE := {
 	"H04": ["boss-feather", Color("#ffda65")],
 	"H05": ["boss-frost", Color("#998bff")],
 	"H06": ["boss-rubble", Color("#ff8a2a")],
+	"H07": ["boss-spray", Color("#2cf6ce")],
+	"H08": ["boss-frost", Color("#be87ff")],
 }
 
+static func inverted(boss: Dictionary) -> bool:
+	return boss.id == "H07" and boss.get("enraged", false)
+
 static func current(boss: Dictionary) -> Dictionary:
+	if inverted(boss) and boss.skill_index == 0: return INVERTED_TIDE
+	if boss.get("shadow_bite", false): return SHADOW_BITE
 	return MOVES[boss.id][int(boss.get("skill_index", 0)) % 5]
 
 static func lock(boss: Dictionary, player: Vector2) -> void:
 	var skill := current(boss)
 	var direction: Vector2 = boss.position.direction_to(player)
 	if direction == Vector2.ZERO: direction = Vector2.RIGHT
+	if inverted(boss) and skill.shape == "cross": direction = direction.rotated(PI / 4)
 	boss["direction"] = direction
 	boss["cast_origin"] = boss.position
 	boss.target = player if skill.shape in ["multi", "cross"] or (skill.shape == "circle" and float(skill.reach) >= 250) else boss.position
 	boss["zones"] = [boss.target]
 	if skill.shape == "multi":
-		var side := direction.orthogonal()
-		boss.zones = [boss.target, boss.target + side * 130 + direction * 45, boss.target - side * 130 + direction * 45]
+		if inverted(boss):
+			boss.zones = [boss.target, boss.target + direction * 130, boss.target - direction * 130]
+		else:
+			var side := direction.orthogonal()
+			boss.zones = [boss.target, boss.target + side * 130 + direction * 45, boss.target - side * 130 + direction * 45]
 
 static func hits(boss: Dictionary, point: Vector2) -> bool:
 	var s := current(boss)
@@ -180,6 +209,12 @@ static func _project(area: ColorRect, skill: Dictionary, target: Vector2, direct
 	ink.set_shader_parameter("progress", progress)
 	ink.set_shader_parameter("released", released)
 
+static func draw_sigil(canvas: Control, id: String, rect: Rect2, tint := Color.WHITE) -> void:
+	if id in ["H07", "H08"]:
+		canvas.draw_texture_rect(TIDE_SIGIL if id == "H07" else MOON_SIGIL, rect, false, tint)
+	else:
+		canvas.draw_texture_rect_region(SIGILS, rect, Rect2((int(id.right(1)) - 1) * 32, 0, 32, 32), tint)
+
 static func draw_warning(canvas: Control, boss: Dictionary, area: ColorRect) -> void:
 	var s := current(boss)
 	var progress := 1.0 - float(boss.windup) / float(s.windup)
@@ -188,6 +223,9 @@ static func draw_warning(canvas: Control, boss: Dictionary, area: ColorRect) -> 
 	var target: Vector2 = boss.target
 	var radius := float(s.radius)
 	_project(area, s, target, d, boss.zones, color, progress, false)
+	if s.fx == "H08-pack":
+		for zone: Vector2 in boss.zones:
+			VFX.draw(canvas, s.fx, zone - Vector2(0, 25), 0.16 + progress * 0.12, Vector2(2, 2), 0, Color(0.7, 0.55, 1.0, 0.35 + progress * 0.4))
 	var seals: Array[Vector2] = []
 	match s.shape:
 		"line":
@@ -203,13 +241,12 @@ static func draw_warning(canvas: Control, boss: Dictionary, area: ColorRect) -> 
 		_:
 			for zone: Vector2 in boss.zones:
 				seals.append(zone + Vector2.DOWN * (radius * .42))
-	var src := Rect2((int(boss.id.right(1)) - 1) * 32, 0, 32, 32)
 	for point in seals:
 		var tip := -PI * .5 + TAU * progress
 		canvas.draw_circle(point, 21, Color("#2b0f20", .82))
 		canvas.draw_arc(point, 21, -PI * .5, tip, 40, Color("#ffedac"), 2.75)
 		canvas.draw_circle(point + Vector2.from_angle(tip) * 21, 3.4, Color.WHITE)
-		canvas.draw_texture_rect_region(SIGILS, Rect2(point - Vector2(20,20), Vector2(40,40)), src)
+		draw_sigil(canvas, boss.id, Rect2(point - Vector2(20,20), Vector2(40,40)))
 	VFX.draw(canvas, "boss-charge", boss.position, progress * .92, Vector2(2, 1),
 		0.0, Color(color.lightened(.36), lerpf(.45, 1.0, progress)), true)
 
@@ -270,7 +307,7 @@ static func draw_cast(canvas: Control, cast: Dictionary, area: ColorRect) -> voi
 		_:
 			for k in cast.zones.size():
 				var zone: Vector2 = cast.zones[k]
-				VFX.draw(canvas, skill.fx, zone, age, Vector2.ONE * (radius / 34.0))
+				if skill.fx != "H08-pack": VFX.draw(canvas, skill.fx, zone, age, Vector2.ONE * (radius / 34.0))
 				_erupt(canvas, id, zone, age, 1.60, sin(k * 2.0) * .28)
 				var count := 3 if skill.shape == "multi" else 7
 				for i in count:
@@ -279,3 +316,6 @@ static func draw_cast(canvas: Control, cast: Dictionary, area: ColorRect) -> voi
 					var height := (.9 + .28 * cos(i * 3.7)) * minf(1.0, radius / 88.0)
 					_erupt(canvas, id, point, age - .05 - (i % 3)*.042, height, axis.x * .64)
 					if i % 3 == 0: VFX.draw(canvas, style[0], point, age, Vector2.ONE, axis.angle())
+				if skill.fx == "H08-pack":
+					var lunge := lerpf(-52.0, 52.0, smoothstep(0, 0.36, age))
+					VFX.draw(canvas, skill.fx, zone + Vector2(lunge, -34), age, Vector2(2, 2))

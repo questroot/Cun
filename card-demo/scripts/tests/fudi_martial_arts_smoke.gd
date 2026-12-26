@@ -110,8 +110,17 @@ func check_moves() -> void:
 	var hit: Dictionary = enemies[2]
 	game._process(0.03)
 	check(escaped.hp == 24 and hit.hp == 0, "落雷仅伤害落点范围内敌人")
+	escaped.hp = 60
+	escaped.position = start + Vector2(220, 0).rotated(deg_to_rad(12))
+	game.facing = Vector2.LEFT
 	game.cooldowns.i = 0
-	check(game.attack("i"), "开始第二次拉弓")
+	await tap(KEY_I)
+	game.facing = Vector2.RIGHT
+	game._process(0.2)
+	game._tick_projectiles(0.27)
+	check(escaped.hp == 24, "穿云箭在放弦时按最新朝向吸附12度目标")
+	game.cooldowns.i = 0
+	check(game.attack("i"), "再次开始拉弓")
 	game.enter_region("post")
 	game._process(0.2)
 	check(game.effects.is_empty() and game.projectiles.is_empty() and game.model.action == "", "切图中止蓄力，不在新区域放箭")

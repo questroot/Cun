@@ -124,7 +124,7 @@ func run_checks() -> void:
 	for item: String in ["w03-prism-saber", "s3-top", "s3-legs", "s1-boots", "s2-necklace", "s2-ring"]:
 		gear.equip_item(item)
 	await click(gear.slot_buttons.top)
-	check(gear.filter_slot == "top" and gear.item_buttons.size() == (6 if Loot.ITEMS.has("s1-top@mutated") else 3) and gear.selected == "s3-top", "点击上衣栏位筛选全部品质的上衣")
+	check(gear.filter_slot == "top" and gear.item_buttons.size() == 10 and gear.selected == "s3-top", "点击上衣栏位筛选全部品质的上衣")
 	gear.filter.select(0)
 	gear.filter_slot = ""
 	gear.refresh()

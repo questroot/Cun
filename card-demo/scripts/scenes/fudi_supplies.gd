@@ -3,6 +3,7 @@ const Items = preload("res://scripts/scenes/exploration_catalog.gd")
 const UI = preload("res://scripts/scenes/exploration_style.gd")
 var game
 var buffs := {}
+var craft_bonus_counter := 0
 var status: Label
 
 func _ready() -> void:
@@ -20,11 +21,17 @@ func can_craft(id: String) -> bool:
 		if game.inventory[material] < Items.SUPPLIES[id].cost[material]: return false
 	return true
 
+func counts_for_bonus(id: String) -> bool:
+	return game.npcs.tasks["ye-ting"] == "complete" and Items.SUPPLIES[id].resource != "passive"
+
 func craft(id: String) -> bool:
 	if not game.journal.visible or game.finished or not can_craft(id): return false
 	for material: String in Items.SUPPLIES[id].cost:
 		game.inventory[material] -= Items.SUPPLIES[id].cost[material]
 	game.inventory[id] = int(game.inventory.get(id, 0)) + 1
+	if counts_for_bonus(id):
+		game.inventory[id] += craft_bonus_counter
+		craft_bonus_counter = 1 - craft_bonus_counter
 	changed()
 	return true
 
@@ -88,9 +95,11 @@ func absorb(damage: int) -> int:
 	return damage - absorbed
 
 func refresh_status() -> void:
-	status.visible = not buffs.is_empty()
-	if buffs.is_empty(): return
+	status.visible = not buffs.is_empty() or game.gate_boost_left > 0
+	if not status.visible: return
 	var labels: Array[String] = []
+	if game.gate_boost_left > 0:
+		labels.append("轻身 %ds" % ceili(game.gate_boost_left))
 	for id: String in buffs:
 		var title: String = Items.SUPPLIES[id].name
 		if id == "moss_powder": title = "护盾 %d" % buffs[id].points

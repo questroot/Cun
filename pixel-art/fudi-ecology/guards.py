@@ -2,23 +2,22 @@
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 sys.path.insert(0, str(Path.home() / ".codex/skills/pixel-art-studio/scripts"))
 from pixelstudio import Sprite
 
 ROOT = Path(__file__).resolve().parents[2]
+# Cold cut stone, gilded ridges, vermilion silk and two shades of jade.
 PALETTE = {
-    "k": "#131d29", "s": "#253141", "t": "#374c57", "u": "#4e6c71",
-    "i": "#729599", "l": "#a4bbb0", "w": "#e2e1be",
-    "a": "#35252b", "b": "#683b2d", "c": "#955737", "d": "#c68345",
-    "e": "#ebac57", "f": "#fcdc8a", "g": "#fff6d9",
-    "m": "#33534b", "n": "#66824e", "h": "#a0af54", "j": "#cede78",
-    "r": "#852f2d", "v": "#cd4831", "o": "#f87c39",
-    "x": "#31bcba", "y": "#a4ffde",
+    "k": "#181623", "s": "#292940", "t": "#3a465b", "u": "#517582",
+    "i": "#80acac", "l": "#c9d8bc", "g": "#fff7dc",
+    "b": "#5c292a", "c": "#985329", "d": "#db8737", "e": "#ffbc52", "f": "#ffe69a",
+    "r": "#77192f", "v": "#d23b37", "x": "#20b2b0", "y": "#95fff0",
 }
-CURSED = dict(PALETTE, u="#655979", i="#9981ad", t="#403757", l="#c5aed1",
-              m="#41275c", n="#673f97", h="#a061b4", j="#e2b2fc",
-              x="#e45ab9", y="#fff4ae", v="#8c4dbd", o="#e686e3")
+CURSED = dict(PALETTE, k="#170e25", s="#301a41", t="#50316c", u="#794a9c",
+              i="#ac74cf", l="#edc7ff", x="#fc5aa7", y="#ffe79c",
+              r="#64204a", v="#bd316a")
+
 
 # Parts face right, slightly toward the viewer. X is the centre, Y the top edge.
 def stamp(x, y, rows, flip=False):
@@ -36,70 +35,101 @@ def stroke(c, width, *points):
 
 
 def ribbon(x, y, tip):
-    path = [(x, y), (x - 5, y + 1), (x - 10, y - 1), (x - 15, y + tip), (x - 18, y + tip - 1)]
-    stroke("a", 4, *path)
-    stroke("r", 2, *path)
+    path = [(x, y), (x - 6, y + 1), (x - 11, y - 1), (x - 16, y + tip), (x - 19, y + tip - 2)]
+    stroke("k", 5, *path)
+    stroke("r", 3, *path)
     stroke("v", 1, *[(u, v - 1) for u, v in path])
-    stroke("e", 1, x - 14, y + tip - 1, x - 14, y + tip + 1)
+    stamp(x - 15, y + tip - 2, "fe\n d\n d\n e")
+    stamp(x - 19, y + tip - 4, """ vv
+ vvv
+  rvv
+   r
+ vvr
+rr""")
 
 
 def foot(x, y, far=False):
-    stamp(x, y - 6, """ sttt
- uisst
- utssst
- ecbbbc
- itiuutt
-suutststs
- skkkkkk""" if far else """ uuiut
- iiltut
- uutsst
- feddcc
- iluliuit
-suuittsuts
- skkkkkkk""")
+    stamp(x, y - 6, """  tttss
+ ututs
+ idcccb
+ sssstss
+ ttuuttss
+stttttttss
+ kkkkkkkk""" if far else """  uittt
+ liluit
+ feddccb
+ sttuttu
+ iiluiiius
+uuttttttsss
+ kkkkkkkkk""")
 
 
 def fist(x, y, far=False):
-    stamp(x, y - 5, """   ttsst
-  iiuutts
- bddcccbbs
- ceccddcbs
- utststttt
- iustuutts
- tutstttss
- ttsstsks
-  sssksk""" if far else """   tsstt
-  liiuuut
- bffdeddcb
- dcbbbbcct
- iiutiilut
-luulullitu
-iutituuitt
-ututtststs
- tsstsksks
-  sksk kk""")
+    stamp(x, y - 5, """  utttss
+ iuutttss
+ eddccccb
+ cbbbcbbk
+ ltuiuuttt
+ ettuttstu
+ ttsststss
+  sskssks
+   kkkk""" if far else """   liiuts
+  feeeedd
+ dbcceecbc
+ cdffyfddc
+ kbbcecbbk
+ lisliisit
+ iluiuutiu
+ utstutstt
+ tsstsstsk
+ skkskksk
+   kk  kk""")
+    if windup:
+        stamp(x, y - 3, "efgfe\n efed" if not far else "efd\n b")
 
 
 def mask(x, y, blink, rage):
-    stamp(x, y, """  de        h
-  bfde  nhjhhd
-   cedhjhnhnmeed
-    cilnmmuuuliuc
-  bdliluiudfuliud
- ceciuullcegeciic
- edtuedecueddiudc
-bdiutubeedtttceb
-ceuctskkkkkuukkks
- tictsaaakutukaa
-  teicsttiilliut
-   cbttiudbabbcu
-    uutttswkkwk
-      ttusssss
-       stutt""")
+    # The cheek plates frame a dark slit. An open jaw survives the 2x world view.
+    stamp(x, y, """       iiill
+     liuuieeutt
+   iiuuttdefcttt
+  iluutscfygecut
+ liuttscefyxecst
+ edcccdedegedddc
+ iefeebkstdskbccb
+ ciedskkkkkkkkkks
+ ueccskkkktkkkkkk
+ iedctukkkstukkks
+ tdcbtilliiuuttt
+ tbbtsufktuutkft
+   ststkkstsskkc
+    kssttilluts
+       sstsss""")
     if not blink:
-        stamp(x + 3, y + 9, "ofg   fo" if rage else "xyy   yx")
+        stamp(x + 3, y + 8, "eggf   gf\n ff    e" if rage else "xyyy   yx\n xy    x")
     if rage:
-        stamp(x + 2, y + 4, "o\ng\no")
+        stamp(x + 2, y + 2, " e\nege\n e")
+    if cursed:
+        stamp(x, y - 4, """l        g        l
+ii      iyi      iu
+ uit    iyu    iiu
+ liiu  iyyyt  iius
+  ixiuiuygyuiuiyu
+   tiideeeedditu
+    tcbccdcccbt
+     tbtfttbt""")
+    else:
+        stamp(x - 6, y - 2, """f
+ge
+ fe    l
+  ed  lii
+  fedtiu
+   dccc
+   bbbc""")
+        stamp(x + 7, y - 1, """   f
+  ed
+ dc
+cb""")
 
 
 def sentinel(pose=None):
@@ -123,50 +153,45 @@ def sentinel(pose=None):
     ribbon(x - 4, y - 17, wave)
     stroke("s", 7, (x + 5, y - 19), hand)
     fist(*hand, True)
-    stamp(x, y - 22, """     liiutt
-    illiututt
-  tliutttsssttt
- iiutiuuuutuutts
- ittsuuulllliuts
- uususstuuuuttss
- uitutsttbdbstts
- iitirrtdegedtti
- uuttvorbdedbutt
- tssttrvvrbrsuts
-  edeccrrvrrbdc
-  bbcdbcfefdbbb
-  utsssbcddsutt
-  ittiurbbbiuit
- uutiuttvrstuuts
- tttuttrrrsstuts
-   ssstbdsstss
-      kask""")
+    stamp(x, y - 22, """    iuuiillt
+  iluutuututtstt
+ ilutttssssttuuts
+ iuutsssstuuutttt
+ utssuuttttstttss
+ ttttvvvvvvrrrbb
+ tttsrvdddfcddrb
+ utusrvccegebcsst
+ iuuurrrdcfdttutt
+ sttttrvrbcbtutt
+ ffeeddcedeedddc
+ cbcccbfxyfecbbb
+ iittttcefdtttit
+ litustrrbsttiut
+ iiiittrvrssuitt
+ utssrrrvvrbuuts
+  ssk  rvbkssss
+       cbk""")
     mask(x + 2, y - 31, blink, windup)
-    if cursed:
-        stamp(x + 1, y - 34, """j             j
-jh     h     hj
- hj   hjh   jh
- njh  njn  hjn
-  nnhnnhnnhnn
-   mnnnhnnnm""")
+
     sx = x + (1 if frame in (18, 19, 20) or fx > 4 else -7)
     stroke("s", 7, (sx, y - 17), arm)
     stroke("u", 4, (sx, y - 18), arm)
     stroke("i", 1, (sx, y - 20), (arm[0], arm[1] - 2))
     stamp((sx + arm[0]) // 2, (y - 17 + arm[1]) // 2 - 3, """  liiu
- iutuut
-uudeetu
-tudbcct
- ttuts
-  tts""")
-    stamp(sx - 1, y - 22, """   njhh
-  hjnnnui
- hnmiilliu
- miluuiuut
- ilueeddit
- uutdbciut
- tttiuttt
-  tssttt""")
+ iuuutt
+iuedecut
+utcecbt
+ ttbss
+  tss""")
+    stamp(sx - 1, y - 23, """     illi
+   lliuutt
+  feeeeeddc
+ edcbuuttttb
+ culiittuutb
+ suutttiusts
+  dedceedcs
+   bbcbbbs
+     kkk""")
     fist(*arm)
 
 
@@ -182,47 +207,48 @@ def monk(reload_frame=-1):
     foot(36 - dx, 41 + gait(4)[1], True)
     foot(28 + dx, 44 + dy)
     ribbon(x - 4, y - 18, wave - 1)
-    stamp(x + 2, y - 22, """    urrrvrr
-   uuutvrtiit
-  uttutrrsttt
-  stsutvvstuts
-   ttutrrstuus
-   sutsddtstut
-   tddeffedcct
-   ucbbcdbbsst
-  iuutudststuts
- iuuttutdststtus
- iuuttuteutstttts
- uuttsttdutstssuu
-uttttsstcutsttssut
-utssttstdbstutstsut
-ttsttuuueesttuutett
-tstuluudcdetuedccs
- eddcccbaadecbc
-  bbss   sabs""")
-    stamp(x + 2, y - 27, """  tuuiilut
- uutsssssts
- stskkkkkks
- sskkkkkkkk
- tstkkkkkkk
-  tuhskkks
-   teeesd
-    vvorv
-  rrvrrr""")
+    stamp(x + 2, y - 22, """    rvrvvvrr
+  iuuurvrrdid
+  uttudrrcttts
+  ststcdduttuss
+  stuustrvtitts
+   sutscdssttt
+   edeefffeddc
+   bbcceyecbbc
+  iuusudfdvttus
+  uutsutucrvsttt
+ iuuttutudcvrsttts
+ iuustttuecrrstsss
+luutttssufdrrtststt
+iuutttssudddbvttttts
+fddtttttebsdcvutttec
+cceeeeefebcdddeeedcs
+  bccbcbk  bbbccbb
+   sss       ss""")
+    stamp(x + 2, y - 27, """  iiuuutt
+ luuttsssss
+ utskkkkkkks
+ tskkkkkkkkk
+  skkkkkkkk
+  ttskkkks
+  cevvrvvr
+  rrvrrrbb
+  rrbbbbb""")
     if not blink:
-        stamp(x + 3, y - 23, "gg   f" if windup else "xyy  y")
-    stamp(x + 1, y - 35, """             e
-            ffd
-           cddcb
-          deeeddc
-        cefedddcccb
-      dffededecddccc
-    deffededcdddccbcbb
-  cefededddcddcccccbbbc
-deeeddcdccdcddccbcbbabbbbc
-bcedefffeeeeddddddeeeeddcc
-  abbbccccccbbbbbbcbbaaa
-      aaa      aaaaa""")
+        stamp(x + 3, y - 23, "fggf  gf" if windup else "xyyx  yx")
+    # Glazed tiles, an inset jewel and a tipped-up eave.
+    stamp(x + 1, y - 36, """             f
+            fge
+            cdb
+          ilfedu
+        ilufeuccus
+      iluteeuutdcist
+    ilutsefuitsudctutt
+ gfeeiiefuttttttudcttcccdf
+  dfeeedcccbedddbdccccced
+   bccfeeeeefggfeeeeeddc
+      bbbbbbbbbbbbbbb
+          kkkkkkk""")
     hx, hy = (11, -14) if frame < 14 else [
         (13,-14),(14,-19),(15,-25),(14,-30),(18,-16),(16,-12),
         (14,-11),(10,-12),(12,-18),(10,-14),(12,-9),(11,-7)][frame - 14]
@@ -233,41 +259,41 @@ bcedefffeeeeddddddeeeeddcc
     stroke("s", 7, (x + 5, y - 17), elbow, (hx, hy))
     stroke("t", 5, (x + 5, y - 17), elbow, (hx, hy))
     stroke("u", 2, (x + 5, y - 18), (elbow[0], elbow[1] - 2), (hx, hy - 2))
-    stamp(*elbow, """ uttts
- itsst
- tuts
- ueds
- dc""")
-    stamp(hx, hy - 3, """  lui  it
- luiuiiut
-  tiuutts
-   eddcc
-   bbcbb""")
+    stamp(*elbow, """ iuut
+ ituuts
+ tustsd
+ uddcb
+ cb""")
+    stamp(hx, hy - 3, """ lii  iu
+ lluuiiutt
+  iuutttts
+  feeddcb
+   bbbbc""")
     if frame < 18 and reload_frame not in (0, 1):
-        stamp(hx + 1, hy - 8 + (0 if windup else wave // 2), """  illu
- lwiutt
- liituts
- itstuts
-  sttts""")
+        stamp(hx + 1, hy - 8 + (0 if windup else wave // 2), """  liii
+ lfgfiut
+ iiyxutt
+ uuxutt
+  ttts""")
     stamp(x - 5 + dx // 2, y - 20, """  liui
- iluuiut
- iuuttiut
- uuttsuut
- ittustuuts
- tuuttstttu
- ttutsttded
- tststddccu
-  tteddbilt
-   dcbbuut
-    ttust
-     stt""")
-    stamp(x - 8, y - 23, """ee
+ liluuut
+ iiutttut
+ utstttuut
+ ittssstuts
+ tuttttttts
+ ttssttfedc
+ sutteecbuu
+  eedcbblit
+   bbbuiutt
+    sutts
+     ssk""")
+    stamp(x - 8, y - 25, """fe
  c
- b
  f
+efe
+ c
  v
-vro
-rrv
+vvr
 r r""")
 
 
@@ -289,67 +315,76 @@ def qilin(brake=-1):
             dx = [4,6,6,4,2,0][brake] * (1 if i >= 2 else -1)
         stroke("s", 5, (lx, y - 13), (lx + dx, ly - 3 + dy))
         stroke("t", 2, (lx, y - 13), (lx + dx, ly - 3 + dy))
+        if i % 2 == 0:
+            stroke("u", 2, (lx + 1, y - 13), (lx + dx + 1, ly - 3 + dy))
+            stamp(lx + dx, ly - 10 + dy, """ lll
+idfet
+utect
+ ttt""")
         foot(lx + dx, ly + dy, i % 2)
     tip = y - 21 + wave
     tail = [(x - 11, y - 13), (x - 17, y - 11), (x - 21, y - 14),
             (x - 20, tip), (x - 16, tip - 1), (x - 16, tip + 3), (x - 18, tip + 3)]
-    stroke("t", 4, *tail)
-    stroke("i", 2, *tail)
+    stroke("s", 5, *tail)
+    stroke("u", 3, *tail)
+    stroke("i", 1, *[(tx, ty - 1) for tx, ty in tail])
     stamp(x - 18, y - 14, "fe\ndc\ncb")
-    stamp(x - 3, y - 22, """     hl   nj      nj
-    jhnnnnjhn  njjhn
-   nnmmnmnnmmmnnnnmiuu
-  nliluuiluiiilliiuiuut
- liiuutitiiuttttuuutuut
-iuuttttttuttudddcuuliutt
-itueedcuttscefdcbbtuuilit
-utcdccddcefdcbtttsttuliiu
-tddtutbcdecsttssstutuittt
- ictuiuuccstttssstututtt
- uctuuttbssutsssstututts
-  ttttsstsuttttsssstts
-   ss   stttttttstsst
-          sssss""")
+    stamp(x - 20, tip, " f\nfye\n e")
+    ribbon(x - 1, y - 19, wave - 1)
+    stamp(x - 3, y - 24, """     l      l    i
+    li     li   li
+   ilui  slii  liu
+  iliuutiilluuliuus
+ lueeffdiuutffedduiuu
+iudcbccdiffecccbliiuii
+utcuuutbceyxecstluuiuus
+tdliiuutuceecssttuuttts
+tciuuttutcbbtsiuutttstt
+ ucstsuiuiissuitstsutts
+  tuddddddecdddeiuuttus
+  ttsttstbcbtssttusssts
+    tsstss   ksstutss
+       ss     sssss""")
     hy = y - (22 if windup or 18 <= frame <= 21 else 26)
     hx = x + (13 if 14 <= frame <= 21 else 10)
     if brake >= 0:
         hy += [5, 7, 6, 3, -2, 0][brake]
-    ribbon(hx - 6, hy + 7, wave)
-    stamp(hx, hy, """  i       l
-  li   nmliu
-   ujnnhhnmm
- hnniiluuutuee
- nhmiuiitttefdcb
-  iitttudefectui
- jluduudcctttuuit
-hitedciutkkkkuuti
-mllcddutukkkstilii
- iuecciuttttulutssu
- tuudcuttutiisstkst
-  sutvrituutwkkkks
-   svvrottiuktssu
-  trrrvoctutttts
-    rreb ssstt
-      dr
+    stamp(hx - 9, hy + 3, " v\nvvr\nrrrv\nrrrvv\n  rrvv\n   rdf")
+    stamp(hx, hy, """  i       g
+  li     feu
+   iuiiledu
+ luliiluucce
+ iiutttuexyecb
+ uutsudeeffeutt
+ liufeddcccbtttu
+ iedcbttkkkkkutt
+ cdcsiutukkkkstiil
+ idcuuuttssustuutts
+ tcbuuststuedctsssk
+  btvriuttekfkkfkk
+   svvrecuukskkt
+  trrrvebcsttts
+    rrfb  sss
+      d
       f""")
     if windup or 18 <= frame <= 21:
-        stamp(hx + 8, hy + 2, """         f
-       fef
-    ffeed
-  eeeedc
+        stamp(hx + 8, hy + 2, """         g
+      fffe
+    feede
+  ededdc
  cddcb
  bb""")
     else:
-        stamp(hx + 5, hy - 5, """      f
-     fe
-    ffe
+        stamp(hx + 5, hy - 5, """      g
+     fg
+    fee
    fed
   fedc
  fedd
- dcc
+ edc
  cb""")
     if not blink:
-        stamp(hx + 3, hy + 8, "fgo" if windup else "xyy")
+        stamp(hx + 3, hy + 8, "fggf" if windup else "xyyx")
 
 
 def rubble():
@@ -395,12 +430,8 @@ BRACE = [(1,1,-5,-8,11,-10), (0,2,-4,-11,10,-13), (-1,2,3,-16,13,-17),
 
 
 def outlined(sprite):
-    body = sprite.composite()
-    alpha = body.getchannel("A")
-    shadow = Image.new("RGBA", body.size, palette["k"])
-    shadow.putalpha(alpha.filter(ImageFilter.MaxFilter(3)).point(lambda a: a * 0.78))
-    shadow.alpha_composite(body)
-    return shadow
+    sprite.outline(palette["k"], diagonals=True)
+    return sprite.composite()
 
 
 if __name__ == "__main__":

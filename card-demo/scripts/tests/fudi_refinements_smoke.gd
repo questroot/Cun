@@ -85,7 +85,7 @@ func check_guards() -> void:
 	check(origin != Vector2.ZERO, "真实地图存在无遮挡测试走廊")
 	var kinds := {}
 	for enemy: Dictionary in game.states.grove.enemies: kinds[enemy.behavior] = true
-	check(kinds.size() == 3, "同一地图实际混编三类守卫")
+	check(kinds.has_all(["melee", "ranged", "charger", "thorn"]), "灶街混编三类守卫和荆棘花妖")
 	check(game.EnemyFeedback.GUARD_SHEET.get_size() == Vector2(64 * 28, 52 * 4), "守卫图集含三类石灵和异变守卫各28帧")
 	var enemy := guard_fixture("melee", 240)
 	check(game.Guards.pose(enemy, 0) < 6, "尚未移动时守卫待机")
@@ -187,6 +187,7 @@ func check_guards() -> void:
 	check(game.health == 100, "侧移离开直道可躲冲锋")
 	check(enemy.position.x <= origin.x + 224, "冲锋时间到期不会因最后一帧多走而超出预警距离")
 	check_wall_collision()
+	check_aim()
 	enemy = guard_fixture("ranged", 300)
 	game.guards.tick(0.01)
 	game.guards.tick(0.66)
@@ -326,13 +327,15 @@ func check_wall_collision() -> void:
 	var enemy := guard_fixture("ranged", 300)
 	enemy.position = wall_start
 	game.player_foot = wall_start + Vector2(300, 0)
+	game.facing = Vector2.LEFT.rotated(0.15)
+	check(game._aim_direction(700.0, 18.0) == game.facing, "墙后目标在瞄准锥内也不吸附")
 	enemy.guard_phase = "recover"
 	enemy.guard_left = 3
 	game.guards.shots.append({"owner": enemy, "position": wall_start, "velocity": Vector2(310, 0), "damage": 10, "life": 2.0, "weather": enemy.weather})
 	game.guards.tick(1.3)
 	check(game.health == 100 and game.guards.shots.is_empty(), "高速飞石逐段先撞墙，不能穿墙命中玩家")
 	check(not game.guards.shot_impacts[-1].hit_player, "飞石撞墙时显示碎石")
-	game.projectiles.append({"position": wall_start, "velocity": Vector2(920, 0), "life": game.PROJECTILE_LIFETIME, "fx": "attack-arrow", "pierced": []})
+	game.projectiles.append({"position": wall_start, "velocity": Vector2(920, 0), "life": game.PROJECTILE_LIFETIME, "fx": "attack-arrow", "damage": game.ATTACKS.i.damage, "pierced": []})
 	enemy.position = game.player_foot + Vector2(0, 30)
 	var hp: int = enemy.hp
 	game._tick_projectiles(0.4)
@@ -345,6 +348,28 @@ func check_wall_collision() -> void:
 	enemy.guard_left = 0.36
 	game.guards.tick(0.36)
 	check(Maps.walkable("grove", enemy.position, 20) and enemy.position.x < wall_start.x + 60 and game.health == 100, "冲锋沿地图碰撞停止，不能穿透墙体")
+
+func check_aim() -> void:
+	var enemy := guard_fixture("ranged", 0)
+	game.player_foot = Maps.MAPS.grove.spawn * Maps.MAPS.grove.size
+	game.facing = Vector2.RIGHT
+	enemy.position = game.player_foot - Vector2(160, 0)
+	check(game._aim_direction(500, 18) == game.facing, "背后敌人不改变朝向")
+	enemy.position = game.player_foot + Vector2(200, 0)
+	check(game._aim_direction(500, 18) == game.facing, "正前方保持原弹道")
+	enemy.position = game.player_foot + Vector2(200, 0).rotated(deg_to_rad(25))
+	check(game._aim_direction(500, 18) == game.facing, "偏离25度不吸附")
+	enemy.position = game.player_foot + Vector2(220, 0).rotated(deg_to_rad(12))
+	var hp: int = enemy.hp
+	game.attack("k")
+	game._tick_projectiles(0.4)
+	check(enemy.hp == hp - game.ATTACKS.k.damage, "灵弹吸附并命中偏离12度的守卫")
+	var guards: Array = game.states.grove.enemies
+	enemy.position = game.player_foot + Vector2(240, 0).rotated(deg_to_rad(5))
+	guards[1].position = game.player_foot + Vector2(180, 0).rotated(deg_to_rad(5.8))
+	guards[2].position = game.player_foot + Vector2(120, 0).rotated(deg_to_rad(6.6))
+	check(game._aim_direction(500, 18).is_equal_approx(game.player_foot.direction_to(guards[1].position)), "最小夹角一度内选近者，不被更近但偏离更大的目标带偏")
+	game.facing = Vector2.LEFT
 
 func check_book_and_supplies() -> void:
 	await tap(KEY_B)
@@ -452,9 +477,23 @@ func check_mana_supplies() -> void:
 	game.book.refresh()
 	await click(game.book.craft_buttons.wakeleaf_potion)
 	check(game.inventory.wakeleaf == 0 and game.inventory.mint == 0 and game.inventory.wakeleaf_potion == 1, "醒神灵液配方精确扣除醒神叶和薄荷")
+	game.inventory.field_bandage += 1
+	game.inventory.dewleaf_potion += 1
+	game.inventory.berry_tonic = 1
+	game.health = 75
+	game.mana = 70
+	await tap(KEY_1)
+	await tap(KEY_2)
+	check(game.health == 75 and game.mana == 70, "行囊暂停时数字键不使用补给")
+	game.journal.hide()
+	await tap(KEY_1)
+	await tap(KEY_2)
+	check(game.health == 100 and game.mana == 100 and game.inventory.berry_tonic == 1 and game.inventory.wakeleaf_potion == 1, "按1和2优先使用低恢复量补给")
+	await tap(KEY_1)
+	await tap(KEY_2)
+	check(game.inventory.field_bandage == 2 and game.inventory.dewleaf_potion == 1, "满血满蓝按数字键不消耗补给")
 	game.health = 60
 	game.mana = 80
-	game.journal.hide()
 	game._refresh_ui()
 	await click(game.potion_buttons.mana)
 	check(game.mana == 100 and game.health == 60 and game.inventory.dewleaf_potion == 0 and game.inventory.wakeleaf_potion == 1, "回蓝按钮优先消耗青露灵液，只补法力并封顶")
@@ -526,7 +565,12 @@ func check_legacy_save() -> void:
 	var snapshot: Dictionary = game.persistence.capture()
 	var legacy := snapshot.duplicate(true)
 	legacy.erase("supply_buffs")
-	check(game.persistence.valid(legacy), "旧 v5 缺少药效字段仍可读取")
+	legacy.erase("hard_mode")
+	legacy.erase("stats")
+	legacy.erase("craft_bonus_counter")
+	for boss: Dictionary in legacy.bosses.values(): boss.erase("enraged")
+	legacy.bosses.H02.hp = 110
+	check(game.persistence.valid(legacy), "旧 v5 缺少药效、试炼、成绩和制作计数字段仍可读取")
 	for invalid: Dictionary in [{"unknown": {"left": 1}}, {"moss_powder": {"left": 22, "points": 25}}, {"focus_incense": {"left": 46}}]:
 		var damaged := snapshot.duplicate(true)
 		damaged.supply_buffs = invalid
@@ -552,6 +596,9 @@ func check_legacy_save() -> void:
 	file.close()
 	await open_game()
 	check(game.supplies.buffs.is_empty(), "旧档不凭空获得药效")
+	check(not game.hard_mode and game.injuries == 0 and game.supplies.craft_bonus_counter == 0, "旧档默认普通局且计数为零")
+	var old_boss: Dictionary = game.get_node("Bosses").bosses.H02
+	check(old_boss.enraged and old_boss.phase_left == 0, "旧档半血首领自动进入二阶段，不重复播放转场")
 	check(game.book.tracked == "" and game.states.grove.enemies[0].guard_phase == "idle" and game.mana == 100, "真实v1旧档补上守卫角色和法力，缺省不追踪任务")
 	check(Save.parse_text(FileAccess.get_file_as_string(Save.PATH)).version == Save.VERSION, "真实v1文件加载后升级到当前版本")
 	game.persistence.apply(snapshot)

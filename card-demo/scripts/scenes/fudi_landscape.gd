@@ -141,13 +141,13 @@ static func draw_scenery(canvas: CanvasItem, id: String, visible: Rect2, clock: 
 		var rect := scenery_rect(prop[0], point)
 		var size := rect.size
 		if not visible.intersects(rect.grow(52)) or building.intersects(rect): continue
-		if wind == 0.0:
-			canvas.draw_ellipse(point, size.x * 0.25, size.x * 0.0625, Color(0.02, 0.04, 0.04, 0.23))
-			canvas.draw_texture_rect(Art.SCENERY[prop[0]], rect, false)
-			continue
 		var frame := Art.scenery_frame(prop[0], season)
 		var art: Texture2D = frame[0]
 		var source: Rect2 = frame[1]
+		if wind == 0.0:
+			canvas.draw_ellipse(point, size.x * 0.25, size.x * 0.0625, Color(0.02, 0.04, 0.04, 0.23))
+			canvas.draw_texture_rect_region(art, rect, source)
+			continue
 		# Only the three stands out in the causeway channel have open water below.
 		var water: bool = id == "causeway" and prop[1] in WATER
 		var tint := Color(0.47, 0.74, 0.88, 0.4) if water else Color(0.04, 0.06, 0.09, 0.27)

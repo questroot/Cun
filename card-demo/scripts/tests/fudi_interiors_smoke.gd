@@ -4,10 +4,26 @@ const Buildings = preload("res://scripts/scenes/building_catalog.gd")
 func enter(id: String) -> void:
 	game.enter_region(id)
 	game.player_foot = Buildings.entrance(id)
+	game._refresh_ui()
 	check(Maps.walkable(id, game.player_foot) and game.interaction_target().get("kind") == "interior", id + " 建筑门前可达且可交互")
 	await tap(KEY_E)
 	check(game.interiors.active and game._paused() and game.interiors.room == id, id + " E 进入室内并暂停室外")
+	var view: Dictionary = root.get_node("AIPlayBridge")._observe()
+	check(not game.hint.is_visible_in_tree() and not view.texts.has(game.hint.text) and view.buttons.is_empty(), id + " 进屋后不再读出室外提示或按钮")
+	check(view.visible == [game.play_visible()] and view.visible[0].location == game.interiors.heading.text and view.texts.has(game.interiors.goal.text), id + " 只观察当前房间和可见目标")
 	await capture("room_" + id)
+
+func hold_key(code: Key, ms: int) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+		if pressed:
+			for t in range(0, ms, 100):
+				game.interiors._process(mini(100, ms - t) / 1000.0)
 
 func use_spot(spot: String) -> void:
 	# Traverse the actual collision mask without teleporting through furniture.
@@ -30,6 +46,7 @@ func run() -> void:
 	if not str(ProjectSettings.get_setting("application/config/custom_user_dir_name", "")).begins_with("Cun-Fudi-Progress-"):
 		quit(2)
 		return
+	root.content_scale_size = Vector2i(1280, 720)
 	await frames()
 	root.get_node("GameManager").set_meta("fudi_new_expedition", true)
 	await open_game()
@@ -43,17 +60,7 @@ func run() -> void:
 	for key: Key in [KEY_C, KEY_M, KEY_B, KEY_V, KEY_F8, KEY_J]:
 		await tap(key)
 	check(not game.tools.is_open() and not game.equipment.is_open() and not game.journal.visible and not game.get_meta("fudi_gm_open", false) and game.effects.is_empty(), "室内阻止打开室外面板或出招")
-	var move := InputEventKey.new()
-	move.physical_keycode = KEY_W
-	move.keycode = KEY_W
-	move.pressed = true
-	Input.parse_input_event(move)
-	Input.flush_buffered_events()
-	game.interiors._process(0.1)
-	move = move.duplicate()
-	move.pressed = false
-	Input.parse_input_event(move)
-	Input.flush_buffered_events()
+	hold_key(KEY_W, 100)
 	check(game.interiors.foot.y < 128 and game.player_foot == entrance, "W 只移动室内角色")
 	await use_spot("green_guest")
 	check(game.interiors.state.grove == 0, "未做菜不能完成订单")
@@ -85,28 +92,65 @@ func run() -> void:
 	await tap(KEY_E)
 	check(game.inventory.berry_tonic == 1 and game.inventory.berry == 0, "食堂完工后开启摊位半价")
 	await enter("post")
+	check(game.play_visible().objects.size() == 3, "未开密室时不报告隐藏门")
 	for spot: String in ["desk", "west", "east", "west", "door"]:
 		await use_spot(spot)
 	check(game.interiors.room == "chamber", "日出、日落印开密室")
 	await capture("room_chamber")
+	hold_key(KEY_W, 160)
+	check(game.interiors._nearby() == "back", "密室信封与出口的交互区重叠时选最近的出口")
 	await use_spot("letters")
 	await use_spot("back")
 	check(game.interiors.room == "post" and game.inventory.paper_ash == 2, "取信后能回到邮驿")
 	await tap(KEY_ESCAPE)
 	await enter("quarry")
+	var view: Dictionary = game.play_visible()
+	check(view.player_room == {"x": 160.0, "y": 128.0} and view.player_screen == {"x": 640.0, "y": 584.0}, "大殿出生点室内坐标与屏幕脚点一致")
+	check(view.objects.size() == 3 and view.objects.any(func(o): return o.title == "汽阀" and o.x == 240 and o.y == 412), "大殿显示三处机关和汽阀实际位置")
+	check(view.visible_terrain.size() == 4 and view.visible_terrain[0].visible_bounds == {"x": 168.0, "y": 304.0, "width": 148.0, "height": 100.0}, "机台矩形换算为屏幕坐标")
 	await use_spot("lift")
 	check(game.interiors.room == "quarry", "未开汽阀时升降梯不可用")
-	await use_spot("steam")
+	await tap(KEY_ESCAPE)
+	var outside: Dictionary = root.get_node("AIPlayBridge")._observe()
+	check(game.hint.is_visible_in_tree() and outside.texts.has(game.hint.text) and not outside.buttons.is_empty() and not outside.visible[0].has("player_room"), "Esc 恢复室外提示、按钮和观察")
+	await tap(KEY_E)
+	hold_key(KEY_W, 810)
+	hold_key(KEY_A, 1050)
+	hold_key(KEY_A, 100)
+	check(game.interiors._nearby().is_empty(), "机台右上方不能隔机台开阀")
+	hold_key(KEY_S, 280)
+	check(game.interiors.foot.distance_to(Vector2(79, 87)) < 1 and game.interiors.prompt.text.contains("扭转汽阀"), "按键重放走到机台右下角可操作汽阀")
+	await capture("room_valve")
+	await tap(KEY_E)
+	check(game.interiors.state.quarry == 1 and game.interiors.goal.text.contains("升降梯"), "右下角按 E 开阀并引导上楼")
 	await use_spot("lift")
 	await capture("room_hoist")
+	view = game.play_visible()
+	check(view.objects.size() == 1 and view.objects[0].title == "升降梯", "锻压层初始视野不泄露雾后转轮")
+	var in_sight: bool = not view.visible_terrain.is_empty()
+	for part: Dictionary in view.visible_terrain:
+		var rect: Dictionary = part.visible_bounds
+		for x in range(ceili(rect.x), floori(rect.x + rect.width), 4):
+			var point: Vector2 = Vector2(x, rect.y + rect.height / 2) - game.interiors.ORIGIN
+			in_sight = in_sight and game.interiors.fog.in_sight(point / game.interiors.SCALE)
+	check(in_sight, "锻压层只报告障碍物露出迷雾的部分")
 	await use_spot("right")
+	await tap(KEY_ESCAPE)
+	await tap(KEY_E)
+	check(game.interiors.state.quarry == 2 and game.interiors.goal.text.contains("上楼"), "中途回到底层保留锻压进度并提示上楼")
+	await use_spot("lift")
 	await use_spot("right")
 	check(game.interiors.state.quarry == 1, "锻压顺序错误可重试")
 	for spot: String in ["right", "left", "right", "lift", "forge"]:
 		await use_spot(spot)
-	check(game.interiors.room == "quarry" and game.inventory.ore == 4, "升降梯往返并取出玄铁")
+	await use_spot("forge")
+	check(game.interiors.room == "quarry" and game.interiors.state.quarry == 5 and game.inventory.ore == 4, "升降梯往返完成锻压，只领取一次玄铁")
 	await tap(KEY_ESCAPE)
 	await enter("archive")
+	check(game.play_visible().objects.is_empty(), "档案馆不透露未点亮的印记位置")
+	hold_key(KEY_W, 340)
+	hold_key(KEY_A, 150)
+	check(game.interiors._nearby().is_empty(), "距月印约 15 时仍在镜阵交互范围外")
 	await use_spot("moon")
 	check(game.interiors.hero.position.x + game.interiors.reflection.position.x == 1280 and game.interiors.reflection.visible, "镜像与本体左右对称")
 	await use_spot("star")

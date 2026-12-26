@@ -29,10 +29,11 @@ func key(code: int) -> void:
 		Input.parse_input_event(event)
 		Input.flush_buffered_events()
 
-func open_fudi() -> void:
+func open_fudi(hard_mode := false) -> void:
 	if current_scene != null:
 		current_scene.free()
 	game = load("res://scenes/Fudi.tscn").instantiate()
+	game.hard_mode = hard_mode
 	root.add_child(game)
 	current_scene = game
 	game.set_process(false)
@@ -81,6 +82,51 @@ func lane_direction(id: String, point: Vector2) -> Vector2:
 					direction = (b - a).normalized()
 	return direction
 
+func verify_enrage() -> void:
+	await open_fudi(true)
+	for id: String in Catalog.DEFINITIONS:
+		var config: Dictionary = Catalog.DEFINITIONS[id]
+		var boss: Dictionary = bosses.bosses[id]
+		game.enter_region(config.region)
+		check(boss.hp == boss.max_hp and boss.max_hp == ceili(config.hp * 1.25), "试炼首领初始生命和上限提升25% " + id)
+		var lane := lane_direction(config.region, boss.home)
+		game.player_foot = boss.home + lane * 180
+		boss.cooldown = 3.0
+		game._apply_enemy_damage(boss, ceili(boss.max_hp * 0.5) - 1)
+		check(not boss.enraged and game.rewards.pending.is_empty(), "半血以上未转阶段 " + id)
+		game._apply_enemy_damage(boss, 1)
+		check(boss.enraged and boss.cooldown == 0.8 and boss.phase_left > 0 and game.enemy_feedback.kick_left > 0, "越过半血触发震屏、徽纹脉冲和短冷却 " + id)
+		game._apply_enemy_damage(boss, 1)
+		check(game.rewards.pending.size() == 1 and game.rewards.pending[0].title == Catalog.PHASE_TITLES[id], "专属转阶段横幅仅播一次 " + id)
+		game.journal.show()
+		bosses.tick(1)
+		game.journal.hide()
+		check(boss.phase_left == bosses.PHASE_DURATION and boss.cooldown == 0.8, "暂停冻结脉冲和冷却 " + id)
+		bosses.tick(0.1)
+		check(absf(boss.position.distance_to(boss.home) - config.speed * 1.12 * 0.1) < 0.01, "半血后追踪速度提高12% " + id)
+		if id == "H02":
+			bosses.tick(0.2)
+			game._update_camera()
+			game.rewards.tick(game.model, game.world_to_screen(game.player_foot), 0.3)
+			await capture("enraged")
+		boss.cooldown = 0.0
+		game.player_foot = boss.position + lane * 65
+		var skill: Dictionary = bosses.Skills.current(boss)
+		bosses.tick(0.01)
+		check(boss.windup == skill.windup, "转阶段保留完整预警 " + id)
+		bosses.tick(skill.windup + 0.01)
+		check(is_equal_approx(boss.cooldown, skill.cooldown * 0.85), "转阶段技能冷却缩短15% " + id)
+		game.health = 0
+		game._end_round(false)
+		game.recover_from_defeat()
+		check(not boss.enraged and boss.hp == boss.max_hp and boss.position == boss.home, "重整后首领恢复一阶段 " + id)
+		game._apply_enemy_damage(boss, boss.hp)
+		check(not boss.enraged and game.rewards.pending.is_empty(), "直接击杀不触发转阶段 " + id)
+		game._remove_dead()
+		game._remove_dead()
+		var drops: Array = game.states[config.region].pickups.filter(func(p): return p.get("boss_drop", false) and p.item == "crystal")
+		check(drops.size() == 1, "试炼击败首领额外掉落1灵晶且不重复 " + id)
+
 func run_checks() -> void:
 	if not str(ProjectSettings.get_setting("application/config/custom_user_dir_name", "")).begins_with("Cun-Boss-"):
 		printerr("Boss checks require an isolated Cun-Boss-* save directory.")
@@ -91,7 +137,7 @@ func run_checks() -> void:
 	data.write_save()
 	var saved := FileAccess.get_file_as_string(data.SAVE_PATH)
 	await open_fudi()
-	check(bosses.remaining() == 6, "六张当前美术各生成一只首领，排除旧版H01")
+	check(bosses.remaining() == 8, "生成八位驻地首领，排除旧版H01")
 	var occupied := {}
 	var inner_count := 0
 	var outer_count := 0
@@ -99,7 +145,7 @@ func run_checks() -> void:
 		occupied[config.region] = true
 		inner_count += 1 if config.region in Maps.INNER_RING else 0
 		outer_count += 1 if config.region in Maps.OUTER_RING else 0
-	check(occupied.size() == 6 and inner_count == 3 and outer_count == 3, "六首领分驻六地，内外环各三只")
+	check(occupied.size() == 8 and inner_count == 3 and outer_count == 5, "八首领分驻八地，内三外五")
 	check(bosses.targets("causeway").size() == 1 and bosses.targets("snowridge").size() == 1 and bosses.targets("archive").size() == 1 and bosses.targets("refuge").size() == 1, "新增三地驻守首领，救援营只留一只")
 	for id: String in Catalog.DEFINITIONS:
 		var config: Dictionary = Catalog.DEFINITIONS[id]
@@ -235,12 +281,12 @@ func run_checks() -> void:
 	for boss: Dictionary in bosses.bosses.values():
 		boss.hp = 0
 	game._remove_dead()
-	check(game.finished and game.round_cleared and bosses.remaining() == 0, "全部守卫与六首领击败后胜利")
+	check(game.finished and game.round_cleared and bosses.remaining() == 0, "全部守卫与八首领击败后胜利")
 	await capture("victory")
 	game.resume_exploration()
 	check(not game.finished and bosses.remaining() == 0, "胜后继续自由探索，首领保持死亡")
 	await open_fudi()
-	check(bosses.remaining() == 6 and bosses.bosses.H02.hp == 220, "重开重置六首领与血量")
+	check(bosses.remaining() == 8 and bosses.bosses.H02.hp == 220, "重开重置八首领与血量")
 	game.enter_region("grove")
 	target = bosses.bosses.H02
 	game.player_foot = target.home + Vector2(65, 0)
@@ -249,6 +295,9 @@ func run_checks() -> void:
 	var distant: Dictionary = bosses.targets("causeway")[0]
 	distant.hp -= 7
 	game.health = 1
+	game.mana = 1
+	game.inventory.field_bandage = 1
+	game.inventory.dewleaf_potion = 1
 	game._refresh_ui()
 	game.hurt_timer = 0
 	target.cooldown = 0.0
@@ -256,10 +305,15 @@ func run_checks() -> void:
 	bosses.tick(2)
 	check(game.health == 0 and game.finished and not game.continue_button.visible and game.recover_button.visible, "首领致死进入重伤结算")
 	check(game.health_label.text == "生命 0 / 100" and game.health_bar.value == 0, "致命一击当帧更新生命文字和血条")
+	check(game.potion_buttons.health.disabled and game.potion_buttons.mana.disabled, "首领致命一击当帧禁用快捷回血和回蓝")
 	check(target.hp == target.max_hp - 33, "重整前首领仍保留伤势")
 	game.recover_from_defeat()
 	check(target.hp == target.max_hp and target.position == target.home and target.skill_index == 0 and bosses.casts.is_empty(), "重整恢复本区首领血量、位置和招式，清除攻击")
 	check(distant.hp == distant.max_hp - 7 and game.inventory.crystal == 0, "重整不影响外区首领，灵晶不足不倒扣")
+	await verify_enrage()
 	check(FileAccess.get_file_as_string(data.SAVE_PATH) == saved, "灵伴实际隔离存档逐字不变")
 	print("BOSS_RESULT: %d checks, %d failures" % [checks, failures])
+	current_scene.free()
+	current_scene = null
+	await create_timer(0.25).timeout
 	quit(0 if failures == 0 else 1)

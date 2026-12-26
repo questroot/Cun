@@ -1,5 +1,20 @@
-extends "res://scripts/scenes/hero_walk_sprite.gd"
+extends Sprite2D
 
+const TRAVELER := preload("res://assets/characters/hero/fudi-traveler.png")
+const REGALIA := preload("res://assets/characters/hero/regalia.png")
+const ANCHORS := preload("res://assets/characters/hero/fudi-anchors.json")
+const DIRECTIONS := ["E", "SE", "S", "SW", "W", "NW", "N", "NE"]
+const FPS := 10.0
+const BASE_SCALE := 1.04
+const MANTLES := ["s4", "s5", "s1", "s2", "s3"]
+# Cloth, greaves, boots, pendant and wrist setting. Each is equipped independently.
+const DYES := {
+	"s1": ["#46b588", "#2e7e69", "#8a5434", "#fadd78", "#a2ff88"],
+	"s2": ["#d43a21", "#9a4535", "#e56429", "#ffb835", "#ff5c1a"],
+	"s3": ["#5992de", "#435eaa", "#6097df", "#84fcff", "#57dfff"],
+	"s4": ["#059f9f", "#145084", "#0c999d", "#40ffcf", "#efb22c"],
+	"s5": ["#7851bd", "#553475", "#363065", "#fe3466", "#f24aa0"],
+}
 const ATTACK_ART := preload("res://assets/characters/hero/fudi-attacks.png")
 const DODGE_ART := preload("res://assets/characters/hero/fudi-dodge.png")
 const GEAR := preload("res://scripts/scenes/equipment_catalog.gd")
@@ -22,12 +37,48 @@ const FRAME_ENDS := {
 	"o": [0.07, 0.15, 0.24, 0.39, 0.50, 0.60],
 }
 var pose_scale := BASE_SCALE
+var facing := "S"
+var walking := false
+var walk_elapsed := 0.0
 var first_frame := 0
 var elapsed := 0.0
 var action := ""
 var reward_material := ShaderMaterial.new()
 var weapon_art: Texture2D
 var dodge_row := 0
+var mantle := Sprite2D.new()
+var cloth_time := 0.0
+var dressed := false
+var glowing := false
+
+func _init() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	reward_material.shader = preload("res://scripts/scenes/fudi_reward_aura.gdshader")
+	mantle.texture = REGALIA
+	mantle.hframes = 6
+	mantle.vframes = MANTLES.size()
+	mantle.offset = Vector2(0, -60)
+	mantle.show_behind_parent = true
+	mantle.hide()
+	add_child(mantle)
+	reset_strike()
+
+func dress(equipped: Dictionary) -> void:
+	var dyes := PackedColorArray()
+	dressed = false
+	for slot: String in ["top", "legs", "boots", "necklace", "ring"]:
+		if equipped.has(slot):
+			var id: String = equipped[slot].get_slice("-", 0)
+			dyes.append(Color(DYES[id][dyes.size()]))
+			dressed = true
+		else:
+			dyes.append(Color.TRANSPARENT)
+	mantle.visible = equipped.has("top")
+	if mantle.visible:
+		mantle.frame_coords = Vector2i(0, MANTLES.find(equipped.top.get_slice("-", 0)))
+		mantle.flip_h = flip_h
+	reward_material.set_shader_parameter("dyes", dyes)
+	material = reward_material if dressed or glowing else null
 
 func set_weapon(sheet: Texture2D) -> void:
 	weapon_art = sheet
@@ -49,12 +100,8 @@ func draw_demo(art: Control, foot: Vector2, index: int) -> void:
 	art.draw_texture_rect_region(weapon_art if armed else ATTACK_ART, Rect2(foot - FOOT, CELL), Rect2(cell, CELL))
 
 func set_reward_progress(progress: float) -> void:
-	if progress >= 1.0:
-		material = null
-		return
-	if material == null:
-		reward_material.shader = preload("res://scripts/scenes/fudi_reward_aura.gdshader")
-		material = reward_material
+	glowing = progress < 1.0
+	material = reward_material if glowing or dressed else null
 	reward_material.set_shader_parameter("progress", progress)
 
 func strike(kind: String, direction: Vector2, combo: int) -> void:
@@ -76,12 +123,13 @@ func _sheet(sheet: Texture2D, grid: Vector2i, foot := FOOT) -> void:
 	hframes = grid.x
 	vframes = grid.y
 	offset = sheet.get_size() / Vector2(grid) * 0.5 - foot
-	pose_scale = BASE_SCALE * 4
 	scale = Vector2.ONE * pose_scale
 
 func _show_attack() -> void:
 	var ends: Array = FRAME_ENDS[action]
 	var step := ends.bsearch(elapsed, false)
+	var anchor: Array = ANCHORS.data["dodge" if action == "dodge" else "attack"][first_frame + step]
+	mantle.position = Vector2(anchor[0], anchor[1])
 	if action == "dodge":
 		_sheet(DODGE_ART, Vector2i(16, 12), DODGE_FOOT)
 		frame = dodge_row * 32 + first_frame + step
@@ -96,14 +144,15 @@ func reset_strike() -> void:
 	action = ""
 	if weapon_art != null:
 		_sheet(weapon_art, WEAPON_GRID)
-		frame = 0
-		return
-	offset = Vector2(0, -248)
-	pose_scale = BASE_SCALE
-	scale = Vector2.ONE * pose_scale
-	_show_idle()
+	else:
+		_sheet(TRAVELER, Vector2i(13, 5))
+	frame = 0
+	mantle.position = Vector2.ZERO
 
 func update_movement(displacement: Vector2, delta: float) -> void:
+	if mantle.visible:
+		cloth_time = fposmod(cloth_time + delta, 0.84)
+		mantle.frame_coords = Vector2i(int(cloth_time / 0.14), mantle.frame_coords.y)
 	if action != "":
 		elapsed += delta
 		var ends: Array = FRAME_ENDS[action]
@@ -111,15 +160,15 @@ func update_movement(displacement: Vector2, delta: float) -> void:
 			_show_attack()
 			return
 		reset_strike()
-	if weapon_art == null:
-		super.update_movement(displacement, delta)
-		return
 	walking = displacement.length_squared() > 0.0001
 	if not walking:
 		walk_elapsed = 0.0
 		frame = 0
+		mantle.position = Vector2.ZERO
 		return
 	var sector := posmod(roundi(displacement.angle() / (PI / 4.0)), 8)
 	facing = DIRECTIONS[sector]
 	walk_elapsed = fposmod(walk_elapsed + delta, 8.0 / FPS)
 	frame = 1 + sector * 8 + int(walk_elapsed * FPS)
+	var anchor: Array = ANCHORS.data.walk[frame - 1]
+	mantle.position = Vector2(-anchor[0] if flip_h else anchor[0], anchor[1])

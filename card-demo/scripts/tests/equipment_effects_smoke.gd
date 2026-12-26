@@ -12,8 +12,9 @@ func wear(id: String = "", amount: int = 0, weapon: String = "") -> void:
 	if weapon != "":
 		gear.equip_item(weapon)
 	game.health = 100
+	game.mana = game.MAX_MANA
 	game.hurt_timer = 0.0
-	game.cooldowns = {"j": 0.0, "k": 0.0, "l": 0.0}
+	game.cooldowns = {"j": 0.0, "k": 0.0, "l": 0.0, "u": 0.0, "i": 0.0, "o": 0.0}
 	game.effects.clear()
 	game.projectiles.clear()
 	game.states[game.region].enemies.clear()
@@ -43,7 +44,7 @@ func run_checks() -> void:
 	game.player_foot = Maps.MAPS.grove.spawn * Maps.MAPS.grove.size
 	game.facing = Vector2.RIGHT
 	var counts: Dictionary = game.inventory.duplicate()
-	check(Catalog.set_counts(gear.equipped) == {"s1": 0, "s2": 0, "s3": 0}, "背包副本与武器不计入套装数量")
+	check(Catalog.set_counts(gear.equipped) == {"s1": 0, "s2": 0, "s3": 0, "s4": 0, "s5": 0}, "背包副本与武器不计入套装数量")
 	for id: String in Loot.SETS:
 		for n in [1, 2, 3, 4, 5]:
 			wear(id, n)
@@ -121,7 +122,12 @@ func run_checks() -> void:
 	enemy = target(220)
 	check(game.attack("l") and enemy.hp == 500 - (42 + int(gear.bonuses().attack) + 12), "烽炉5件L扩大范围并额外造成12伤害")
 	check(fx.attack_radius("l", 180) == 230 and fx.attack_radius("j", 112) == 112, "烽炉仅扩大L范围")
+	enemy = target()
+	check(game.attack("u") and enemy.hp == 500 - (32 + gear.bonuses().attack + 8), "烽炉5件回旋斩额外造成8点直接伤害")
 	gear.unequip_slot("ring")
+	game.cooldowns.u = 0
+	before = enemy.hp
+	check(game.attack("u") and enemy.hp == before - 32 - gear.bonuses().attack, "卸至4件取消回旋斩额外直伤")
 	check(fx.attack_radius("l", 180) == 180, "卸至4件取消L范围加成")
 	wear("s3", 2)
 	check(gear.bonuses().defense == 10, "镜潮2件额外减伤3")
@@ -200,15 +206,38 @@ func run_checks() -> void:
 	game.cooldowns.j = 0
 	game.attack("j")
 	check(fx.pending.is_empty(), "换武器不能刷新回响内置冷却")
+	check(game.attack("u") and fx.pending.is_empty(), "回旋斩不能绕开斩击的回响冷却")
+	fx.tick(1.65)
+	game.cooldowns.u = 0
+	game.attack("u")
+	before = enemy.hp
+	fx.tick(0.35)
+	check(enemy.hp == before - 10, "共享冷却结束后回旋斩触发10点延迟回响")
+	game.cooldowns.j = 0
+	check(game.attack("j") and fx.pending.is_empty(), "回旋斩触发后斩击也要等待共享冷却")
 	wear("", 0, "w02-ruinsplitter")
-	enemy = target(80, 175)
+	game.mana = 60
+	# Keep random drops outside auto-pickup range (64 px offset + 32 px pickup).
+	enemy = target(100, 175)
 	game.attack("j")
-	check(enemy.hp == 175 - ceili((26 + 18) * 1.6), "裂墟重刃在35%生命阈值增伤60%")
+	check(enemy.hp == 175 - ceili((26 + 18) * 1.6) and game.mana == 60, "裂墟重刃在35%生命阈值增伤60%，未击杀不返蓝")
 	check(fx.visuals[-1].fx == "proc-execute", "破墟斩出现处决星芒")
 	enemy.hp = 176
 	game.cooldowns.j = 0
 	game.attack("j")
 	check(enemy.hp == 176 - 26 - 18, "高于35%时不触发破墟斩")
+	enemy.hp = 70
+	enemy.max_hp = 200
+	game.cooldowns.j = 0
+	check(game.attack("j") and enemy.hp == 0 and game.mana == 68, "35%血线触发破墟斩击杀返还8法力")
+	enemy = target(100, 40)
+	enemy.max_hp = 100
+	game.cooldowns.j = 0
+	check(game.attack("j") and enemy.hp == 0 and game.mana == 68, "高于35%时一般击杀不返蓝")
+	game.mana = 98
+	enemy = target(100, 10)
+	game.cooldowns.j = 0
+	check(game.attack("j") and game.mana == game.MAX_MANA, "破墟斩返还法力不超过上限")
 	wear("", 0, "w03-prism-saber")
 	enemy = target()
 	game.attack("k")
@@ -216,6 +245,18 @@ func run_checks() -> void:
 	game._tick_projectiles(0.1)
 	check(enemy.hp == 500 - 3 * (20 + 14), "近距离三颗灵弹均可实际命中")
 	check(game.enemy_feedback.bursts[-1].impact == "impact-bolt-prism", "棱光弹真实命中后碎裂")
+	game.enemy_feedback.clear()
+	before = enemy.hp
+	game.attack("i")
+	game._process(0.14)
+	var angles := []
+	for shot: Dictionary in game.projectiles:
+		angles.append(roundi(shot.velocity.angle() * 100))
+	angles.sort()
+	check(angles == [-10, 0, 10], "棱光穿云箭两侧各折射0.10弧度")
+	game._tick_projectiles(0.1)
+	game._tick_projectiles(0.01)
+	check(enemy.hp == before - (36 + 14) - 2 * (18 + 14), "三支穿云箭各穿透一次，侧箭基础伤害减半后加装备")
 	wear("", 0, "w05-bone-halberd")
 	enemy = target(170)
 	game.attack("j")
@@ -226,6 +267,13 @@ func run_checks() -> void:
 	check(absf(start.distance_to(enemy.position) - 76.0 * 0.65 * 0.1) < 0.1, "小怪追踪实际使用缚根减速")
 	fx.tick(2.0)
 	check(fx.enemy_speed_scale(enemy) == 1.0, "缚根2秒到期恢复移速")
+	enemy.position = game.player_foot - Vector2(180, 0)
+	var outside := target(181)
+	before = enemy.hp
+	game.attack("u")
+	check(enemy.hp == before - 32 - 15 and outside.hp == 500 and fx.enemy_speed_scale(enemy) == 0.65, "骨枝回旋斩扩大半径至180，身后命中也缚根")
+	fx.tick(2)
+	check(fx.enemy_speed_scale(enemy) == 1.0, "回旋斩缚根2秒结束")
 	boss.position = game.player_foot + Vector2(160, 0)
 	boss.home = boss.position
 	boss.cooldown = 10.0
@@ -257,6 +305,19 @@ func run_checks() -> void:
 	var pickups: int = game.states[game.region].pickups.size()
 	fx.tick(1.0)
 	check(game.states[game.region].pickups.size() == pickups, "追加伤害致死不重复结算掉落")
+	game.enemy_feedback.clear()
+	enemy = target(200)
+	var rim := target(310)
+	outside = target(311)
+	for guard in [enemy, rim, outside]: guard.speed = 0
+	game.attack("o")
+	check(fx.pending.is_empty(), "坠岩引雷蓄力时尚未开始余震计时")
+	game._process(0.24)
+	before = enemy.hp
+	fx.tick(0.44)
+	check(before == 500 - 56 - 20 and enemy.hp == before, "坠岩引雷从落地开始延迟0.45秒")
+	fx.tick(0.01)
+	check(enemy.hp == before - 14 and rim.hp == before - 14 and outside.hp == before, "落雷点半径110以内追加14伤害，圈外只受引雷直伤")
 	wear("", 0, "w01-ashen-echo")
 	fx.echo_ready = fx.elapsed
 	enemy = target()

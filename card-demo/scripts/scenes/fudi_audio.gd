@@ -209,6 +209,8 @@ func update_audio(delta: float) -> void:
 			cue("hurt")
 		_observe_warnings()
 		var boss := _boss_candidate(delta)
+		if boss == "H07": boss = "H03"
+		if boss == "H08": boss = "H02"
 		request_track("map_" + game.region if boss.is_empty() else "boss_" + boss)
 	elif game.finished:
 		request_track("")

@@ -92,7 +92,8 @@ func run() -> void:
 		var b: Dictionary = game.get_node("Bosses").bosses[id]
 		game.player_foot = b.position + Vector2(-100, 0)
 		settle()
-		check(audio.current_track == "boss_" + id and audio.music[audio.active_slot].playing, "engagement " + id)
+		var theme: String = "boss_" + {"H07": "H03", "H08": "H02"}.get(id, id)
+		check(audio.engaged == id and audio.current_track == theme and audio.music[audio.active_slot].playing, "engagement " + id)
 		game.player_foot = Maps.MAPS[game.region].spawn * Maps.MAPS[game.region].size
 		settle()
 		settle()
@@ -227,7 +228,7 @@ func run() -> void:
 		root.get_texture().get_image().save_png("user://audio_settings.png")
 		print("AUDIO_CAPTURE: " + ProjectSettings.globalize_path("user://audio_settings.png"))
 	game.queue_free()
-	await frames()
+	await create_timer(0.12).timeout
 	check(root.get_node_or_null("Fudi") == null, "audio players freed with scene")
 	print("AUDIO_RESULT: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)

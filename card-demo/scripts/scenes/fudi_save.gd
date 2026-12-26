@@ -1,7 +1,7 @@
 extends Node
 ## A data-only expedition snapshot. Spirit and sea saves are never read or written.
 const PATH := "user://fudi_expedition_v1.json"
-const VERSION := 5
+const VERSION := 6
 const Maps = preload("res://scripts/scenes/fudi_maps.gd")
 const Items = preload("res://scripts/scenes/exploration_catalog.gd")
 const Loot = preload("res://scripts/scenes/loot_catalog.gd")
@@ -103,7 +103,7 @@ func show_notice(failed: bool) -> void:
 
 func _actor(actor: Dictionary) -> Dictionary:
 	var result: Dictionary = {}
-	for key: String in ["position", "home", "hp", "max_hp", "cooldown", "paid", "equipment_paid", "skill_index", "behavior"]:
+	for key: String in ["position", "home", "hp", "max_hp", "cooldown", "paid", "equipment_paid", "skill_index", "behavior", "enraged"]:
 		if actor.has(key): result[key] = actor[key]
 	return result
 
@@ -131,6 +131,9 @@ func capture() -> Dictionary:
 	var fx = game.equipment.effects
 	return {"region": game.region, "health": game.health, "mana": game.mana, "facing": game.facing, "finished": game.finished, "cleared": game.round_cleared,
 		"main_step": game.main_quest.step,
+		"camp_rewarded": game.camp_games.rewarded,
+		"hard_mode": game.hard_mode, "stats": {"injuries": game.injuries, "consumed_gear": game.consumed_gear},
+		"craft_bonus_counter": game.supplies.craft_bonus_counter,
 		"supply_buffs": game.supplies.buffs.duplicate(true),
 		"explored": game.fog.memory.merged(game.interiors.fog.memory),
 		"routes": game.routes.state.duplicate(), "interiors": game.interiors.state.duplicate(), "field_events": game.field_events.state.duplicate(),
@@ -193,10 +196,10 @@ static func item_valid(id: String) -> bool:
 func _valid_actor(actor: Variant, id: String, boss: bool = false) -> bool:
 	if not actor is Dictionary or not point(actor.get("position"), id) or not point(actor.get("home"), id): return false
 	for key: String in actor:
-		if key not in ["position", "home", "hp", "max_hp", "cooldown", "paid", "equipment_paid", "skill_index", "behavior"]: return false
+		if key not in ["position", "home", "hp", "max_hp", "cooldown", "paid", "equipment_paid", "skill_index", "behavior", "enraged"]: return false
 	if actor.has("behavior") and actor.behavior not in game.Guards.KINDS: return false
 	if not integer(actor.get("hp"), 0, 10000) or not integer(actor.get("max_hp"), 1, 10000) or actor.hp > actor.max_hp: return false
-	for key: String in ["paid", "equipment_paid"]:
+	for key: String in ["paid", "equipment_paid", "enraged"]:
 		if actor.has(key) and not actor[key] is bool: return false
 	if actor.has("cooldown") and not number(actor.cooldown, 0, 60): return false
 	if actor.has("skill_index") and not integer(actor.skill_index, 0, 4): return false
@@ -206,8 +209,12 @@ func _valid_actor(actor: Variant, id: String, boss: bool = false) -> bool:
 func valid(data: Variant) -> bool:
 	if not data is Dictionary or not Maps.IDS.has(data.get("region")): return false
 	if data.has("explored") and not game.fog.valid(data.explored): return false
+	if not data.get("camp_rewarded", false) is bool: return false
 	var tracked: Variant = data.get("tracked_task", "") # Pre-journal v1 saves have no tracked task.
 	if not integer(data.get("main_step"), -1, 31): return false
+	if not data.get("hard_mode", false) is bool or not integer(data.get("craft_bonus_counter", 0), 0, 1): return false
+	if data.has("stats"):
+		if not data.stats is Dictionary or not integer(data.stats.get("injuries")) or not integer(data.stats.get("consumed_gear", 0)): return false
 	if not game.routes.valid_state(data.get("routes")) or not game.interiors.valid_state(data.get("interiors")) or not game.field_events.valid_state(data.get("field_events")): return false
 	if not tracked is String or (tracked not in ["", "stove", "main"] and not game.npcs.DEFINITIONS.has(tracked)): return false
 	if tracked == "main" and data.main_step == 31: return false
@@ -338,7 +345,22 @@ func decode_snapshot(raw: Variant) -> Dictionary:
 		data["routes"] = game.Routes.INITIAL.duplicate()
 		data["interiors"] = game.Interiors.INITIAL.duplicate()
 		data["field_events"] = game.FieldEvents.INITIAL.duplicate()
-	return data if valid(data) else {}
+	# Early v6 saves already had the new guards, but still only H01–H06.
+	if data.get("bosses") is Dictionary and (raw.version < 6 or data.bosses.size() == 6):
+		if not data.get("hard_mode", false) is bool: return {}
+		for id: String in ["H07", "H08"]:
+			if not data.bosses.has(id):
+				data.bosses[id] = _actor(game.Bosses.spawn(id, data.get("hard_mode", false)))
+	if not valid(data): return {}
+	if raw.version < 6:
+		# Match surviving guards to their original spawn even after movement or kills.
+		for id: String in Maps.IDS:
+			for actor: Dictionary in data.regions[id].enemies:
+				for spawn: Dictionary in game.states[id].enemies:
+					if spawn.behavior in game.Guards.BEASTS and spawn.home.is_equal_approx(actor.home):
+						actor["behavior"] = spawn.behavior
+						break
+	return data
 
 static func parse_text(text: String) -> Variant:
 	var parser := JSON.new()
@@ -372,6 +394,12 @@ func write_snapshot(data: Dictionary) -> Error:
 
 func apply(data: Dictionary) -> void:
 	# Call only after validating the entire snapshot; no partial restore on errors.
+	game.hard_mode = data.get("hard_mode", false)
+	game.camp_games.rewarded = data.get("camp_rewarded", false)
+	var stats: Dictionary = data.get("stats", {})
+	game.injuries = stats.get("injuries", 0)
+	game.consumed_gear = stats.get("consumed_gear", 0)
+	game.supplies.craft_bonus_counter = data.get("craft_bonus_counter", 0)
 	game.fog.area = ""
 	game.fog.memory.clear()
 	game.interiors.fog.area = ""
@@ -383,9 +411,11 @@ func apply(data: Dictionary) -> void:
 		if item.contains("@fusion"):
 			game.equipment.fusion.register_item(item.get_slice("@fusion", 0), int(item.get_slice("@fusion", 1)))
 	game.inventory = data.inventory.duplicate()
+	for item: String in Loot.ITEMS:
+		if not game.inventory.has(item): game.inventory[item] = 0
 	game.supplies.buffs = data.get("supply_buffs", {}).duplicate(true)
 	game.equipment.equipped = data.equipped.duplicate()
-	game.equipment.sync_weapon()
+	game.equipment.sync_appearance()
 	game.region = data.region
 	game.player_foot = data.regions[data.region].foot
 	game.health = int(data.health)
@@ -423,7 +453,9 @@ func apply(data: Dictionary) -> void:
 				chest.boss.cooldown = maxf(1.8, float(chest.boss.cooldown))
 			chests.regions[id].append(chest)
 	for id: String in data.bosses:
-		game.get_node("Bosses").bosses[id].merge(data.bosses[id], true)
+		var boss: Dictionary = game.get_node("Bosses").bosses[id]
+		boss.merge(data.bosses[id], true)
+		boss.enraged = data.bosses[id].get("enraged", boss.hp * 2 <= boss.max_hp)
 	game.buildings.states = data.building_states.duplicate(true)
 	game.buildings.active = data.building_active.duplicate(true)
 	game.buildings.region = data.region
@@ -457,4 +489,4 @@ func apply(data: Dictionary) -> void:
 	game.npcs.refresh()
 	game._refresh_ui()
 	if data.finished:
-		game._end_round(data.health > 0 and data.cleared)
+		game._end_round(data.health > 0 and data.cleared, true)

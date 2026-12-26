@@ -1,7 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-uniform float progress;
+uniform float progress = 1.0;
+uniform vec4 dyes[5] : source_color;
 const vec2 CHEST = vec2(0.0, 52.0);
 const float EXPANSION = 0.64;
 const vec2 CARDINAL[4] = vec2[4](vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(-1.0, 0.0), vec2(0.0, -1.0));
@@ -13,6 +14,7 @@ void vertex() {
 	vec2 scale = vec2(length(MODEL_MATRIX[0].xy), length(MODEL_MATRIX[1].xy));
 	// Expand from the chest, including the furthest reach of the weapon.
 	vec2 padding = (EXPANSION * (VERTEX * scale + CHEST) + sign(VERTEX) * 7.0) / scale;
+	if (progress >= 1.0) { padding = vec2(0.0); }
 	VERTEX += padding;
 	UV += padding * TEXTURE_PIXEL_SIZE;
 	pixel = VERTEX * scale + CHEST;
@@ -38,6 +40,21 @@ vec3 silk(float phase) {
 
 void fragment() {
 	vec4 body = COLOR;
+	// The lossless sprites encode the equipped slot in the blue channel of neutral cloth.
+	vec3 ink = texture(TEXTURE, UV).rgb;
+	int slot = int(round((ink.b - ink.r) * 255.0)) - 1;
+	int edge = int(round((ink.r - ink.g) * 255.0));
+	if (slot >= 0 && slot < 5 && edge >= 0 && edge <= 1 && dyes[slot].a > 0.0) {
+		float value = ink.r;
+		vec3 dye = dyes[slot].rgb;
+		if (edge == 1) {
+			dye = dye.b > dye.g ? vec3(0.77, 0.8, 1.0) : vec3(1.0, 0.69, 0.23);
+		}
+		vec3 dyed = dye * (value * value * 1.52 + 0.05);
+		float shine = smoothstep(0.80, 1.0, value);
+		vec3 trim = slot < 3 ? vec3(1.0, 0.87, 0.56) : vec3(1.0);
+		body.rgb = mix(dyed, trim, shine * 0.76) * tint.rgb;
+	}
 	if (!inside(UV, REGION_RECT)) { body.a = 0.0; }
 	vec2 p = floor(pixel * 0.5) * 2.0 + 1.0;
 	float phase = progress * 1.58 + (p.y + p.x * 0.32 + sin(p.x * 0.09 + progress * 7.0) * 6.0) / 126.0;
@@ -51,7 +68,7 @@ void fragment() {
 	float alpha = 0.0;
 	// Two silhouettes travel outwards in succession behind the original pose.
 	for (int i = 0; i < 2; i++) {
-		if (body.a == 1.0) { break; }
+		if (progress >= 1.0 || body.a == 1.0) { break; }
 		float t = progress * 1.4 - float(i) * 0.4;
 		if (t < 0.0 || t > 1.0) { continue; }
 		float grow = t * (2.0 - t);

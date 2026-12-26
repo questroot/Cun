@@ -69,7 +69,7 @@ func run_checks() -> void:
 	data.write_save()
 	var saved := FileAccess.get_file_as_string(data.SAVE_PATH)
 	await open_fudi()
-	check(Loot.BASE_ITEMS.size() == 20 and Loot.ITEMS.size() == 40, "20件原装备及对应20件异变品质均已登记")
+	check(Loot.BASE_ITEMS.size() == 30 and Loot.ITEMS.size() == 60, "30件原装备及对应30件异变品质均已登记")
 	for id: String in Loot.ITEMS:
 		var texture: Texture2D = Loot.ITEMS[id].icon
 		check(Catalog.ITEMS.has(id) and game.inventory.has(id) and texture.get_size() == Vector2(160, 160), "图标可加载且可入行囊 " + id)
@@ -96,8 +96,8 @@ func run_checks() -> void:
 			valid = valid and not item.is_empty() and Loot.pool(Loot.BOSSES[id]).has(item)
 			seen[item] = true
 			all_seen[item] = true
-		check(valid and seen.size() == 6, "首领1000次均掉一件对应装备 " + id)
-	check(all_seen.size() == 20, "全部20张物品图片均可实际抽到")
+		check(valid and seen.size() == (1 if id in ["H07", "H08"] else 6), "首领1000次均掉一件对应装备 " + id)
+	check(all_seen.size() == 30, "全部30张物品图片均可实际抽到")
 	# Exercise death and pickup via the live game, including both random branches.
 	game.states.grove.pickups.clear()
 	var foot: Vector2 = Maps.MAPS.grove.spawn * Maps.MAPS.grove.size
@@ -163,7 +163,7 @@ func run_checks() -> void:
 	await capture("atlas")
 	game.tools.atlas.close()
 	await open_fudi()
-	check(game._inventory_total() == 0 and game.get_node("Bosses").remaining() == 6, "重开清空装备并恢复六首领")
+	check(game._inventory_total() == 0 and game.get_node("Bosses").remaining() == 8, "重开清空装备并恢复八首领")
 	var empty := true
 	for id: String in Maps.IDS:
 		empty = empty and equipment(id).is_empty()

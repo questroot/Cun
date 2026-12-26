@@ -19,6 +19,7 @@ func run() -> void:
 	game.get_node("Weather").tick(80)
 	await check_poses()
 	await check_counter()
+	await check_spin_counter()
 	await check_limits()
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
 	current_scene.free()
@@ -55,7 +56,10 @@ func check_counter() -> void:
 	game._update_camera()
 	game.facing = Vector2.UP
 	game.hurt_timer = 0
+	game.mana = 40
 	var enemy: Dictionary = game.Guards.create(START + Vector2(78, 0), "melee")
+	enemy.hp = 89
+	enemy.max_hp = 89
 	game.states.grove.enemies.assign([enemy])
 	enemy.guard_phase = "windup"
 	enemy.guard_direction = Vector2.LEFT
@@ -69,40 +73,75 @@ func check_counter() -> void:
 	check(game.model.action == "dodge" and game.facing == Vector2.RIGHT, "空格按 WASD 输入方向闪身")
 	game._process(0.04)
 	check(enemy.guard_phase == "recover" and game.health == 100 and game.hurt_timer == 0 and game.dodge_success, "在已锁定的拳击判定内精准闪避")
+	check(is_equal_approx(game.mana, 55.16) and game.counter_left == 1.2, "首次看破回蓝15并开启1.2秒反击窗")
 	check(game.player_ailments.is_empty() and game.enemy_feedback.splatters.is_empty() and game.equipment.effects.shield_points == 5, "不受灼烧，不溅血，不消耗护盾")
 	game.equipment.effects.shield_points = 0
 	var paused: Vector2 = game.player_foot
 	game.menu.show()
 	game._process(1.2)
 	game.menu.hide()
+	check(game.counter_left == 1.2, "暂停冻结看破窗口")
 	check(game.player_foot == paused and game.dodge_age == 0.04 and game.model.frame == 1, "菜单冻结闪避位移、姿势和免伤窗")
 	game._process(0.05)
 	check(game.dodge_trail.size() >= 3 and game.take_enemy_hit(10) == 0, "拖影随实际位移生成，连续来袭仍免伤")
+	check(is_equal_approx(game.mana, 55.36) and is_equal_approx(game.counter_left, 1.15), "同一次闪身不重复回蓝或延长反击")
 	await capture("dodge")
 	await tap(KEY_J)
-	check(game.slash_queued and enemy.hp == 60, "闪身中提前按 J 不立即判伤")
+	check(game.slash_queued and enemy.hp == 89, "闪身中提前按 J 不立即判伤")
 	hold(KEY_A, true)
 	game._process(0.10)
 	hold(KEY_A, false)
 	check(game.player_foot.distance_to(START + Vector2.RIGHT * 156) < 0.01 and game.facing == Vector2.LEFT, "固定距离，收势时可转向反击")
-	check(game.slash_step == 0 and not game.slash_queued and enemy.hp == 34, "只在收势后出一刀")
+	check(game.slash_step == 0 and not game.slash_queued and enemy.hp == 52 and game.cooldowns.j == 0 and game.counter_left == 0, "看破斩击造成37伤害并立即刷新 J")
+	check(game.enemy_feedback.hitstop > 3.5 * 0.012 and game.equipment.effects.notice == "看破反击", "看破触发加强顿帧与金色浮字")
+	await capture("counter")
 	await tap(KEY_SPACE)
 	check(game.model.action == "j", "闪避冷却不得重复施放")
+	game._process(0.1)
+	await tap(KEY_J)
+	check(game.slash_step == 1 and enemy.hp == 26, "立即衔接第二斩，不重复增伤")
 	await tap(KEY_J)
 	check(not game.slash_queued, "过早按键不会储存下一刀")
 	var force: float = game.enemy_feedback.hitstop
-	for step in [1, 2]:
-		game._process(0.22)
-		await tap(KEY_J)
-		await tap(KEY_J)
-		check(game.slash_queued and game.slash_step == step - 1, "冷却末段可缓存一刀 %d" % step)
-		game._process(0.11)
-		check(game.slash_step == step and not game.slash_queued and enemy.hp == maxi(0, 60 - (step+1)*26), "预输入连斩不重复判伤 %d" % step)
-		check(game.enemy_feedback.hitstop > force and game.enemy_feedback.finishing == (step == 2), "连招逐段加重，仅末段触发交叉冲击 %d" % step)
-		force = game.enemy_feedback.hitstop
+	game._process(0.22)
+	await tap(KEY_J)
+	await tap(KEY_J)
+	check(game.slash_queued and game.slash_step == 1, "冷却末段可缓存一刀")
+	game._process(0.11)
+	check(game.slash_step == 2 and not game.slash_queued and enemy.hp == 0, "预输入连斩不重复判伤")
+	check(game.enemy_feedback.hitstop > force and game.enemy_feedback.finishing, "末段触发交叉冲击")
 	await capture("finisher")
 	game._process(1.0)
 	check(game.attack("j") and game.slash_step == 0 and game.enemy_feedback.hitstop == 0, "连击超时重置，空挥不顿帧")
+
+func check_spin_counter() -> void:
+	game.enter_region("grove")
+	game.cooldowns.u = 0.0
+	game.hurt_timer = 0.0
+	game.mana = 99
+	await tap(KEY_SPACE)
+	game.take_enemy_hit(20)
+	check(game.mana == 100, "看破回蓝不越过上限")
+	game._process(0.2)
+	game.cooldowns.j = 0.2
+	var first: Dictionary = game.Guards.create(game.player_foot + Vector2.RIGHT * 50, "melee")
+	var second: Dictionary = game.Guards.create(game.player_foot + Vector2.LEFT * 50, "melee")
+	game.states.grove.enemies.assign([first, second])
+	await tap(KEY_U)
+	check(first.hp == 15 and second.hp == 28 and game.cooldowns.j == 0 and game.counter_left == 0, "回旋斩只强化首个命中目标并刷新 J")
+	game.counter_left = 1.2
+	game.states.grove.enemies.clear()
+	game.attack("j")
+	check(game.counter_left == 1.2 and game.cooldowns.j > 0, "空挥保留看破且不刷新冷却")
+	game._process(1.21)
+	var guard: Dictionary = game.Guards.create(game.player_foot + game.facing * 50, "melee")
+	game.states.grove.enemies.append(guard)
+	game.attack("j")
+	check(game.counter_left == 0 and guard.hp == 34 and game.cooldowns.j > 0, "看破到期后斩击恢复普通伤害与冷却")
+	game.states.grove.enemies.clear()
+	game.enter_region("grove")
+	game.cooldowns.j = 0.0
+	game.attack("j")
 
 func check_limits() -> void:
 	game._process(0.22)
@@ -125,9 +164,14 @@ func check_limits() -> void:
 	game._process(0.15)
 	check(game.player_foot.y < edge.y and game.player_foot.y > edge.y - 145 and Maps.walkable("grove", game.player_foot), "无方向键时按朝向闪身，受路沿阻挡")
 	check(game.take_enemy_hit(11) == 11, "闪身末段已可受伤")
+	check(game.counter_left == 0, "普通闪身不触发反击")
 	await tap(KEY_J)
+	game.counter_left = 1.0
 	game.enter_region("post")
+	check(game.counter_left == 0, "过图清除看破")
 	check(not game.slash_queued and not game.dodge_success and game.dodge_trail.is_empty() and game.dodge_age == game.DODGE_COOLDOWN and game.model.action == "", "旅行清除瞬态，保留武学点数")
 	await tap(KEY_SPACE)
+	game.counter_left = 1.0
 	game._end_round(false)
+	check(game.counter_left == 0, "结算清除看破")
 	check(game.dodge_trail.is_empty() and game.model.action == "", "结算时清除闪身")

@@ -1,5 +1,5 @@
 extends RefCounted
-## Transparent runtime art from the approved Fudi paintings.
+## Fudi paintings and the pixel atlases used in the field.
 
 const BUILDINGS := {
 	"grove": preload("res://assets/fudi/fine/buildings/grove.png"),
@@ -40,12 +40,12 @@ static func building_rect(id: String, door: Vector2) -> Rect2:
 	return Rect2(door + LAYOUT[id][0] - Vector2(size.x * 0.5, size.y), size)
 
 const CHESTS := {
-	"normal_closed": preload("res://assets/fudi/fine/chests/normal_closed.png"),
-	"normal_open": preload("res://assets/fudi/fine/chests/normal_open.png"),
-	"mutated_closed": preload("res://assets/fudi/fine/chests/mutated_closed.png"),
-	"mutated_guarding": preload("res://assets/fudi/fine/chests/mutated_guarding.png"),
-	"mutated_cleared": preload("res://assets/fudi/fine/chests/mutated_cleared.png"),
-	"mutated_open": preload("res://assets/fudi/fine/chests/mutated_open.png"),
+	"normal_closed": preload("res://assets/fudi/ecology/chests/normal_closed.png"),
+	"normal_open": preload("res://assets/fudi/ecology/chests/normal_open.png"),
+	"mutated_closed": preload("res://assets/fudi/ecology/chests/mutated_closed.png"),
+	"mutated_guarding": preload("res://assets/fudi/ecology/chests/mutated_guarding.png"),
+	"mutated_cleared": preload("res://assets/fudi/ecology/chests/mutated_cleared.png"),
+	"mutated_open": preload("res://assets/fudi/ecology/chests/mutated_open.png"),
 }
 
 const HERBS := {
@@ -89,9 +89,7 @@ static func season(elapsed: float) -> int:
 	return floori(elapsed / 300.0) % 4
 
 static func scenery_frame(kind: String, season_id: int) -> Array:
-	if season_id == 1:
-		return [SCENERY[kind], Rect2(Vector2.ZERO, SCENERY[kind].get_size())]
-	return [SEASONS, Rect2(scenery_columns.find(kind) * 224, maxi(0, season_id - 1) * 224, 224, 224)]
+	return [SEASONS, Rect2(scenery_columns.find(kind) * 224, season_id * 224, 224, 224)]
 
 static func wind_strength(climate: String) -> float:
 	const STRENGTH := {"wind": 1.0, "storm": 0.85, "rain": 0.60, "snow": 0.50, "clear": 0.42, "fog": 0.30, "heat": 0.25}

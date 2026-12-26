@@ -76,7 +76,7 @@ func _draw_chart() -> void:
 	markers.clear()
 	if id == "snowridge":
 		draw_set_transform(CHART.position, 0, map_scale)
-		Landscape.paint(self, id, Maps.bounds(id))
+		Landscape.paint(self, id, Maps.bounds(id), game.get_node("Weather").elapsed)
 		draw_set_transform(Vector2.ZERO)
 	draw_texture(FRAME, Vector2.ZERO)
 	var font := ThemeDB.fallback_font

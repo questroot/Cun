@@ -75,12 +75,17 @@ vec3 windblown(vec3 base, vec2 uv, vec2 p) {
 		float shift = round(5.0 * mask.r * bend);
 		base = texture(painting, uv - vec2(shift, 0.0) / vec2(textureSize(painting, 0))).rgb;
 	}
-	if (mask.b > 0.04 && season != 1) {
+	if (mask.b > 0.04) {
 		float cover = mask.b * smoothstep(0.015,0.12, base.g - base.b) * smoothstep(-0.06,0.035, base.g - base.r);
 		float value = dot(base, vec3(0.30,0.59,0.11));
 		float tuft = relief(1, ivec2(p));
-		vec3 leaves = base * vec3(1.02,1.14,0.98) + vec3(0.025,0.045,0.0);
-		if (season == 2) {
+		// Cluster highlights on the painted canopy, leaving roofs and paths intact.
+		float sun = smoothstep(0.25, 0.62, value + tuft);
+		vec3 leaves = base * mix(vec3(0.83, 0.96, 1.05), vec3(1.12, 1.06, 0.93), sun);
+		leaves += vec3(0.10, 0.07, 0.02) * floor(sun * 3.0) / 3.0;
+		if (season == 0) {
+			leaves += vec3(0.018, 0.052, 0.01);
+		} else if (season == 2) {
 			leaves = vec3(1.48,0.88,0.42) * value + vec3(0.11,0.045,0.01) + tuft * vec3(0.32,0.67,0.04);
 		} else if (season == 3) {
 			float frost = smoothstep(0.19,0.57, value + tuft);

@@ -1,0 +1,188 @@
+extends "res://scripts/tests/fudi_progress_smoke.gd"
+
+const Skills := preload("res://scripts/scenes/boss_skills.gd")
+const Feedback := preload("res://scripts/scenes/fudi_enemy_feedback.gd")
+var bosses
+var boss: Dictionary
+
+func stand(point: Vector2) -> void:
+	check(Maps.walkable(game.region, point), "站位可通行 %s %s" % [game.region, point])
+	game.player_foot = point
+	game.model.position = point
+	game._update_camera()
+
+func step(delta: float) -> void:
+	game._process(delta)
+	bosses.tick(delta)
+
+func shot(label: String) -> void:
+	bosses.refresh()
+	game._refresh_ui()
+	game.world_canvas.queue_redraw()
+	await capture(boss.id + "_" + label)
+
+func encounter(id: String) -> void:
+	bosses = game.get_node("Bosses")
+	boss = bosses.bosses[id]
+	var region: String = bosses.Catalog.DEFINITIONS[id].region
+	game.states[region].enemies.clear()
+	game.enter_region(region)
+	game.routes.tick(4.0)
+	stand(boss.home + Vector2(-215, 0))
+	check(game.fog.visible and game.fog.in_sight(boss.home) and game.fog.in_sight(boss.home - Vector2(0, 240)), id + " 支路脚点与头顶均在视野内")
+	check(Feedback.boss_sheet(boss) == id and not boss.enraged, id + " 初态")
+	await shot("idle")
+
+func start_move(index: int, offset := Vector2(-155, 0)) -> void:
+	# 各场单独起手，保留当前阶段。预警、锁定和判伤均由首领逻辑推进。
+	bosses.enter_region()
+	game.enemy_feedback.clear()
+	game.health = 100
+	game.hurt_timer = 0.0
+	boss.position = boss.home
+	boss.skill_index = index
+	boss.cooldown = 0.0
+	stand(boss.home + offset)
+	step(0.01)
+	check(boss.windup == Skills.current(boss).windup, "完整预警 " + Skills.current(boss).name)
+
+func defeat(sheet: String) -> void:
+	game._damage(boss, boss.hp)
+	game._remove_dead()
+	var burst: Dictionary = game.enemy_feedback.bursts.back()
+	check(burst.fallen and burst.id == sheet, "倒地保留终态 " + sheet)
+	check(boss.windup == 0 and bosses.casts.is_empty() and not boss.has("hunt_left") and not boss.has("shadow_bite"), boss.id + " 死亡清除攻击和猎印")
+	var drops: int = game.states[game.region].pickups.size()
+	var hp: int = game.health
+	step(2.0)
+	check(game.health == hp and boss.paid and boss.equipment_paid and game.states[game.region].pickups.size() == drops, boss.id + " 死亡后不再伤人或重复掉落")
+
+func check_tide() -> void:
+	await encounter("H07")
+	start_move(0)
+	var edge: Vector2 = boss.home + Vector2.LEFT * 185
+	check(not Skills.hits(boss, boss.home) and Skills.hits(boss, edge), "逆潮环内圈安全、外圈危险")
+	step(boss.windup - 0.2)
+	await shot("ring")
+	game._damage(boss, 210)
+	check(boss.enraged and boss.windup == 0 and boss.skill_index == 0 and Feedback.boss_sheet(boss) == "H07-tide", "半血破壳取消旧环形预警")
+	stand(game.move_world(game.player_foot, Vector2.LEFT * 92))
+	step(0.4)
+	check(game.health == 100 and bosses.casts.is_empty() and boss.phase_left > 0, "超过旧预警时限也无残留命中")
+	await shot("phase")
+	stand(game.move_world(game.player_foot, Vector2.RIGHT * 62))
+	step(boss.phase_left + 0.01)
+	check(Skills.current(boss) == Skills.INVERTED_TIDE and boss.windup == Skills.INVERTED_TIDE.windup, "倒悬海心重新给出完整预警")
+	check(Skills.hits(boss, boss.position) and not Skills.hits(boss, boss.position + Vector2.LEFT * 185), "真身圆形中心危险、原外圈安全")
+	step(boss.windup - 0.25)
+	await shot("heart_warning")
+	step(boss.windup)
+	check(game.health == 75, "倒悬海心命中一次")
+	step(0.16)
+	await shot("heart_hit")
+	game.enter_region("grove")
+	game.enter_region("wetland")
+	check(boss.hp == 210 and boss.enraged and boss.phase_left == 0 and boss.skill_index == 1, "切图保留渊君阶段、伤势和下一招")
+	check(game.persistence.save_now(), "保存真身阶段")
+	await open_game()
+	bosses = game.get_node("Bosses")
+	boss = bosses.bosses.H07
+	game.routes.tick(4.0)
+	check(game.region == "wetland" and boss.hp == 210 and boss.phase_left == 0 and boss.skill_index == 1 and Feedback.boss_sheet(boss) == "H07-tide", "读档保留真身与下一招，不重播转阶段")
+	start_move(2)
+	var target: Vector2 = game.player_foot
+	check(boss.zones == [target, target + Vector2.LEFT * 130, target + Vector2.RIGHT * 130], "真身海眼沿出招方向纵列排开")
+	check(Skills.hits(boss, target + Vector2.LEFT * 130) and not Skills.hits(boss, target + Vector2.UP * 130), "海眼判伤跟随纵列")
+	start_move(4)
+	check(boss.direction.is_equal_approx(Vector2.LEFT.rotated(PI/4)), "镜潮十字转过 45 度")
+	check(Skills.hits(boss, target + Vector2(90, 90)) and not Skills.hits(boss, target + Vector2(110, 0)), "旋转后斜线命中、正侧安全")
+	step(1.2)
+	await shot("mirror")
+	defeat("H07-tide")
+
+func mark() -> void:
+	start_move(0)
+	step(boss.windup)
+	check(game.health == 81 and boss.has("hunt_left") and not boss.has("shadow_bite"), "裂爪实伤留下猎印，追咬未锁定")
+
+func check_wolf() -> void:
+	await encounter("H08")
+	var weather = game.get_node("Weather")
+	start_move(0)
+	step(boss.windup)
+	check(weather.hour() == 7 and game.health == 81 and not boss.has("hunt_left"), "白天初态裂爪命中无印")
+	start_move(1, Vector2(-75, -75))
+	step(boss.windup)
+	var distance: float = boss.position.distance_to(boss.home)
+	check(distance > 100 and distance < 240 and Maps.walkable(game.region, boss.position) and not Maps.walkable(game.region, boss.position + boss.direction * 6), "疾扑在斜向墙前最后一个可通行点停下")
+	weather.tick(175)
+	check(weather.hour() == 21, "入夜")
+	game.supplies.buffs.moss_powder = {"left": 20.0, "points": 19}
+	start_move(0)
+	step(boss.windup)
+	check(game.health == 100 and not boss.has("hunt_left"), "夜间盾全吸收无猎印")
+	mark()
+	var previous: Vector2 = game.player_foot
+	stand(game.move_world(previous, Vector2.LEFT * 110))
+	step(0.63)
+	await shot("mark")
+	step(boss.hunt_left - 0.01)
+	check(boss.windup == 0 and not boss.has("shadow_bite"), "猎印倒计时内跟随玩家")
+	step(0.02)
+	var locked: Vector2 = boss.target
+	check(locked == game.player_foot and locked != previous and Skills.current(boss) == Skills.SHADOW_BITE and boss.windup == 1.1, "猎印结束才锁定新脚点并给足追咬预警")
+	step(0.8)
+	await shot("shadow_warning")
+	stand(game.move_world(locked, Vector2.RIGHT * 110))
+	step(boss.windup)
+	check(boss.target == locked and game.health == 81 and boss.skill_index == 1, "移出追咬无伤且不跳招")
+	mark()
+	game.enter_region("wetland")
+	game.enter_region("kilnwood")
+	check(not boss.has("hunt_left") and not boss.has("shadow_bite") and boss.windup == 0, "切图清除猎印")
+	weather.tick(125)
+	stand(boss.home + Vector2(-290, 0))
+	game._damage(boss, 190)
+	step(0.35)
+	check(weather.hour() == 7 and boss.enraged and Feedback.boss_sheet(boss) == "H08-eclipse", "白天半血转蚀月")
+	await shot("phase")
+	step(1.5)
+	start_move(2, Vector2(-220, 0))
+	stand(game.move_world(game.player_foot, Vector2.DOWN * 50))
+	step(1.2)
+	await shot("pack_warning")
+	step(boss.windup)
+	check(game.health == 79 and boss.has("hunt_left"), "半血后白天狼群命中也有猎印")
+	step(0.22)
+	await shot("pack_hit")
+	step(boss.hunt_left + 0.01)
+	step(boss.windup)
+	check(game.health == 67 and not boss.has("hunt_left") and not boss.has("shadow_bite") and boss.skill_index == 3, "追咬扣 12，不递归挂印，不改变招序")
+	step(0.2)
+	await shot("shadow_hit")
+	mark()
+	check(game.persistence.save_now(), "猎印生效时保存")
+	defeat("H08-eclipse")
+	await open_game()
+	bosses = game.get_node("Bosses")
+	boss = bosses.bosses.H08
+	check(boss.hp == 190 and boss.enraged and not boss.has("hunt_left") and boss.windup == 0, "读档保留蚀月，不恢复临时猎印")
+	check(bosses.bosses.H07.hp == 0 and bosses.bosses.H07.paid and bosses.bosses.H07.equipment_paid, "湿地已结算的首领不复活")
+	mark()
+	step(boss.hunt_left + 0.01)
+	check(boss.has("shadow_bite"), "击杀前狼影已锁定")
+	defeat("H08-eclipse")
+
+func run() -> void:
+	if not str(ProjectSettings.get_setting("application/config/custom_user_dir_name", "")).begins_with("Cun-Fudi-Progress-"):
+		quit(2)
+		return
+	root.get_node("GameManager").set_meta("fudi_new_expedition", true)
+	await open_game()
+	await check_tide()
+	await check_wolf()
+	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
+	current_scene.free()
+	current_scene = null
+	await frames()
+	quit(1 if failures else 0)

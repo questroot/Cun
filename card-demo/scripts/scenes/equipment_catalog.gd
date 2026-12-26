@@ -18,20 +18,22 @@ const WEAPONS := {
 	"w06-falling-crag": {"attack": 20, "defense": 0, "speed": 0},
 }
 const SET_EFFECTS := {
-	"s1": {"name": "追归", "tiers": {2: "移速额外 +20", 4: "J/K/L 冷却缩短15%", 5: "攻击命中恢复4生命，间隔1秒"}},
-	"s2": {"name": "烽炉", "tiers": {2: "伤害额外 +6", 4: "命中附加灼烧，每秒6伤害，持续3秒；刷新不叠加", 5: "L 震荡半径 +50，伤害额外 +12"}},
+	"s1": {"name": "追归", "tiers": {2: "移速额外 +20", 4: "六招冷却缩短15%", 5: "攻击命中恢复4生命，间隔1秒"}},
+	"s2": {"name": "烽炉", "tiers": {2: "伤害额外 +6", 4: "命中附加灼烧，每秒6伤害，持续3秒；刷新不叠加", 5: "L 震荡半径 +50、伤害 +12，U 回旋斩伤害 +8"}},
 	"s3": {"name": "镜潮", "tiers": {2: "防御额外 +3", 4: "防御减伤后再减少20%伤害，向上取整", 5: "每8秒补充18护盾，吸收伤害；护盾不叠加"}},
+	"s4": {"name": "覆潮", "tiers": {2: "防御额外 +4", 4: "六招冷却缩短12%", 5: "灵弹、穿云箭与引雷诀伤害 +10"}},
+	"s5": {"name": "蚀月", "tiers": {2: "移速额外 +18", 4: "伤害额外 +6", 5: "斩击、震荡与回旋斩伤害 +10"}},
 }
 const WEAPON_EFFECTS := {
-	"w01-ashen-echo": "余烬回响：J命中后0.35秒追加10伤害，间隔2秒。",
-	"w02-ruinsplitter": "破墟斩：命中时目标生命≤35%，该次直接伤害提高60%，向上取整。",
-	"w03-prism-saber": "棱光分流：K发射三向灵弹，每颗独立命中；近距离可命中同一目标。",
-	"w05-bone-halberd": "骨枝缚根：J范围+70；命中使目标移速降低35%，持续2秒，刷新不叠加。",
-	"w06-falling-crag": "坠岩余震：L施放后0.45秒在原地追加范围18伤害。",
+	"w01-ashen-echo": "余烬回响 · J或U命中后0.35秒追加10伤害，两招共享2秒冷却。",
+	"w02-ruinsplitter": "破墟斩 · 命中前目标生命≤35%时，直伤提高60%，击杀回复8法力。",
+	"w03-prism-saber": "棱光分流 · K发射三向灵弹，I向两侧各加射一支基础伤害减半的穿云箭。",
+	"w05-bone-halberd": "骨枝缚根 · J范围+70，U半径+36，两招命中均减速35%，持续2秒。",
+	"w06-falling-crag": "坠岩余震 · L原地追加18伤害，O落点半径110内追加14伤害，均延迟0.45秒。",
 }
 
 static func set_counts(loadout: Dictionary) -> Dictionary:
-	var counts := {"s1": 0, "s2": 0, "s3": 0}
+	var counts := {"s1": 0, "s2": 0, "s3": 0, "s4": 0, "s5": 0}
 	for item: String in loadout.values():
 		var id := item.get_slice("-", 0)
 		if counts.has(id):
@@ -51,6 +53,12 @@ static func loadout_stats(loadout: Dictionary) -> Dictionary:
 		total.attack += 6
 	if counts.s3 >= 2:
 		total.defense += 3
+	if counts.s4 >= 2:
+		total.defense += 4
+	if counts.s5 >= 2:
+		total.speed += 18
+	if counts.s5 >= 4:
+		total.attack += 6
 	return total
 
 static func effect_text(item: String) -> String:
@@ -94,8 +102,8 @@ static func stats(item: String) -> Dictionary:
 	var values: Dictionary = ARMOR[key].duplicate()
 	match item.get_slice("-", 0):
 		"s1": values.speed += 3
-		"s2": values.attack += 1
-		"s3": values.defense += 1
+		"s2", "s5": values.attack += 1
+		"s3", "s4": values.defense += 1
 	return values
 
 static func text(values: Dictionary, signed: bool = false) -> String:

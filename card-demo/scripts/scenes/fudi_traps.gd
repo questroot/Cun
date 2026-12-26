@@ -56,6 +56,7 @@ func initialize() -> void:
 	canvas.draw.connect(_draw_hazards)
 	game.world_canvas.add_child(canvas)
 	game.minimap.draw.connect(_draw_minimap)
+	game.tools.atlas.set_meta("trap_provider", summary)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(380, 12)
 	panel.add_theme_stylebox_override("panel", UI.hud_panel(Color(0.09, 0.065, 0.035, 0.9)))
@@ -67,7 +68,7 @@ func initialize() -> void:
 	_refresh()
 
 func enter_region(id: String) -> void:
-	if not initialized or id == region:
+	if not initialized:
 		return
 	# Cancel outgoing telegraphs so returning never causes an immediate offscreen hit.
 	hazards.clear()
@@ -82,10 +83,11 @@ func movement_scale() -> float:
 	return slow_scale if slow_left > 0 else 1.0
 
 func summary(id: String) -> String:
-	if not Catalog.ENABLED:
-		return Catalog.describe(id)
+	var detail := Catalog.describe(id, game.hard_mode)
+	if not (Catalog.ENABLED or game.hard_mode):
+		return detail
 	var record: Dictionary = records[id]
-	return "%s\n本轮预警%d次 · 命中%d次 · 闪避%d次。转图取消正在发生的危险，保留本地倒计时。" % [Catalog.describe(id), record.spawned, record.hits, record.dodged]
+	return "%s\n本轮预警%d次 · 命中%d次 · 闪避%d次。转图取消正在发生的危险，保留本地倒计时。" % [detail, record.spawned, record.hits, record.dodged]
 
 func _process(delta: float) -> void:
 	if not initialized:
@@ -96,7 +98,7 @@ func _process(delta: float) -> void:
 	_refresh()
 
 func tick(delta: float) -> void:
-	if not Catalog.ENABLED or not initialized or game.finished or game._paused() or delta <= 0:
+	if not initialized or not (Catalog.ENABLED or game.hard_mode) or game.finished or game._paused() or delta <= 0:
 		return
 	if region != game.region:
 		enter_region(game.region)
@@ -163,7 +165,7 @@ func choose_point(id: String, radius: float) -> Vector2:
 	return Vector2.INF
 
 func spawn(kind: String, point: Vector2) -> bool:
-	if not Catalog.ENABLED or not initialized or game.finished or game._paused() or not hazards.is_empty() or grace > 0:
+	if not initialized or not (Catalog.ENABLED or game.hard_mode) or game.finished or game._paused() or not hazards.is_empty() or grace > 0:
 		return false
 	if not kind in Catalog.REGIONS[region] or not valid_point(region, point, float(Catalog.TRAPS[kind].radius)):
 		return false
@@ -192,9 +194,12 @@ func _try_hit(hazard: Dictionary, config: Dictionary) -> void:
 	if game.player_foot.distance_to(hazard.position) > float(config.radius):
 		return
 	hazard.hit = true
-	records[region].hits += 1
 	var direction: Vector2 = Vector2(hazard.position).direction_to(game.player_foot)
 	var damage: int = game.take_enemy_hit(int(hazard.damage), "", direction)
+	if game.dodge_age < game.DODGE_SAFE:
+		records[region].dodged += 1
+		return
+	records[region].hits += 1
 	if float(config.duration) > 0:
 		slow_left = maxf(slow_left, float(config.duration))
 		slow_scale = float(config.slow)

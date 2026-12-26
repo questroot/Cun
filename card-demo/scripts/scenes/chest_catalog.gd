@@ -1,13 +1,14 @@
 extends RefCounted
 const NORMAL_PER_REGION := 2
 const MUTATION_CHANCE := 0.35
+const TRIAL_MUTATION_CHANCE := 0.60
 const GUARD_COUNT := 4
 const BOSS_DROP_CHANCE := 0.60
 const BOSS_HP_SCALE := 0.60
 const BOSS_DAMAGE_SCALE := 0.60
 const REGION_BOSS := {
 	"grove": "H02", "post": "H01", "quarry": "H06", "ruins": "H05", "refuge": "H03",
-	"wetland": "H03", "causeway": "H01", "kilnwood": "H02", "archive": "H05", "snowridge": "H04",
+	"wetland": "H07", "causeway": "H01", "kilnwood": "H08", "archive": "H05", "snowridge": "H04",
 }
 
 static func rules() -> String:

@@ -199,4 +199,6 @@ func run_checks() -> void:
 	check(weather.elapsed > 151 and weather.elapsed < 152, "真实场景逐帧自动推进天气，无需手动触发")
 	check(data.save_data == progress and FileAccess.get_file_as_string(data.SAVE_PATH) == saved, "天气、生长、掉落与重开均不修改灵伴存档")
 	print("WEATHER_RESULT: %d checks, %d failures" % [checks, failures])
+	current_scene.free()
+	await create_timer(0.15).timeout
 	quit(1 if failures else 0)

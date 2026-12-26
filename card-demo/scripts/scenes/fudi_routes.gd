@@ -14,7 +14,7 @@ const SIGNS := {
 	"grove": [Vector2(2500, 1600), "南市向西 · 百味摊"],
 	"post": [Vector2(1976, 494), "总邮驿 · 往西南"],
 	"quarry": [Vector2(1880, 1742), "铸造大殿 · 东北山道"],
-	"wetland": [Vector2(1120, 2200), "沿北堤去渡口开闸"],
+	"wetland": [Vector2(950, 1860), "北上开闸 · 南行遇渊君"],
 	"causeway": [Vector2(990, 1420), "西南取木 · 东行架桥"],
 	"kilnwood": [Vector2(1702, 2336), "向东北取井水"],
 	"archive": [Vector2(2770, 1184), "西北星穹档案馆"],
