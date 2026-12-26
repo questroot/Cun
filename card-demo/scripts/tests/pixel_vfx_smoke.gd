@@ -34,6 +34,23 @@ func capture(label: String) -> void:
 	check(root.get_texture().get_image().save_png("user://vfx_"+label+".png")==OK,"capture "+label)
 	print("VFX_CAPTURE: "+ProjectSettings.globalize_path("user://vfx_"+label+".png"))
 
+func check_storm_arc() -> void:
+	var view := SubViewport.new()
+	view.transparent_bg = true
+	view.size = Vector2i(32, 40)
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	root.add_child(view)
+	var cue := Node2D.new()
+	view.add_child(cue)
+	cue.draw.connect(func():
+		# Same 300px countdown ring as the snowridge storm, cropped at its right edge.
+		VFX.cue_arc(cue, Vector2(-284, 4), 300, 0, TAU * 0.000001 / 2.8, 6, Color.WHITE)
+		VFX.cue_arc(cue, Vector2(-284, 20), 300, 0, TAU * 0.02 / 2.8, 6, Color.WHITE))
+	await RenderingServer.frame_post_draw
+	var ink := view.get_texture().get_image().get_used_rect()
+	check(ink.has_area() and ink.position.y >= 19, "storm arc skips subpixel sweep and keeps visible countdown")
+	view.free()
+
 func check_area(boss: Dictionary, skill: Dictionary) -> void:
 	# Sample the actual warning material without scenery, sprites or the HUD.
 	var area: ColorRect = bosses.area
@@ -137,6 +154,7 @@ func run() -> void:
 	game.set_process(false)
 	await frames()
 	bosses = game.get_node("Bosses")
+	if DisplayServer.get_name() != "headless": await check_storm_arc()
 	var manifest = JSON.parse_string(FileAccess.get_file_as_string("res://assets/effects/pixel/manifest.json"))
 	check(manifest.effects.size()==56,"56 authored VFX assets")
 	for entry: Dictionary in manifest.effects:

@@ -239,7 +239,8 @@ func run_checks() -> void:
 	game.camera_origin = Vector2.ZERO
 	check(npcs.play_visible().is_empty(), "屏外人物不进入观察")
 	check(FileAccess.get_file_as_string(data.SAVE_PATH) == save_before, "NPC位置/任务不写实际灵伴存档")
-	game.queue_free()
-	await frames()
+	game.free()
+	var until := Time.get_ticks_msec() + 200
+	while Time.get_ticks_msec() < until: await process_frame
 	print("NPC_RESULT: checks=", checks, " failures=", failures)
 	quit(0 if failures == 0 else 1)

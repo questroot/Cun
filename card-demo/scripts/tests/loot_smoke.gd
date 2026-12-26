@@ -172,5 +172,8 @@ func run_checks() -> void:
 		empty = empty and equipment(id).is_empty()
 	check(empty, "新局地面没有上一轮掉落")
 	check(FileAccess.get_file_as_string(data.SAVE_PATH) == saved, "掉落、拾取、旅行与重开不修改灵伴存档")
+	game.free()
+	var until := Time.get_ticks_msec() + 200
+	while Time.get_ticks_msec() < until: await process_frame
 	print("LOOT_RESULT: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)

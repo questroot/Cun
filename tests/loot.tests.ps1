@@ -40,7 +40,7 @@ function Invoke-LootCheck([string]$Name, [string[]]$EngineArgs) {
     } finally { $process.Dispose() }
     $log = Join-Path $testRoot ($Name + '.log')
     [IO.File]::WriteAllText($log, $output, [Text.Encoding]::UTF8)
-    if ($code -ne 0 -or $output -match '(?m)(SCRIPT ERROR:|ERROR:|Parse Error|^FAIL:)') { throw "$Name failed (exit $code). See $log" }
+    if ($code -ne 0 -or $output -match '(?m)(SCRIPT ERROR:|ERROR:|Parse Error|^FAIL:|Leaked instance:|ObjectDB instances?.*leaked|resources? still in use|RID.*leaked)') { throw "$Name failed (exit $code). See $log" }
     $output -split '\r?\n' | Where-Object { $_ -match 'LOOT_RESULT:|LOOT_CAPTURE:' } | Write-Output
 }
 Invoke-LootCheck 'import' @('--headless', '--path', $testRoot, '--editor', '--import', '--quit')

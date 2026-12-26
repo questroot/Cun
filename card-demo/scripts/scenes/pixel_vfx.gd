@@ -78,6 +78,7 @@ static func cue_circle(canvas: CanvasItem, center: Vector2, radius: float, color
 
 static func cue_arc(canvas: CanvasItem, center: Vector2, radius: float, start: float, end: float, width: float, color: Color) -> void:
 	var sweep := minf(end - start, TAU - 0.002)
+	if radius * sweep < 1.0: return
 	var steps := maxi(2, ceili(sweep * 10.0))
 	var points := PackedVector2Array()
 	for i in range(steps + 1):
