@@ -127,10 +127,10 @@
           0.18
         ]
       ],
-      "source": "output/imagegen/fudi-fine/01_maps_grove.png",
+      "source": "output/imagegen/fudi-open/01_grove.png",
       "texture": "res://assets/backgrounds/fudi/grove.webp",
-      "source_sha256": "1895ff56613a5244144cd9b17d8b92cab1695d1e85e0e6e43c3c1946a9dd5b01",
-      "sha256": "f3553c2f29bbd777935fc68bb3a8c6d4b736396abccfaf960030036cb661009a",
+      "source_sha256": "fd6a4d230bfec59cca7e26253512f2b8d03356cee2ce6443d7beb8bc7a87b52c",
+      "sha256": "ebad0b248a3e69be643abdf91a4a0fc6c1a11911d09dfe9ec55ca0bdd320775c",
       "size": [
         1536,
         1024
@@ -234,10 +234,10 @@
           0.16
         ]
       ],
-      "source": "output/imagegen/fudi-fine/02_maps_post.png",
+      "source": "output/imagegen/fudi-open/02_post.png",
       "texture": "res://assets/backgrounds/fudi/post.webp",
-      "source_sha256": "aa5c92e7c1b1a75fd5748456ed787626ae7a9a3c95d0ef7da4e174b643aebb0e",
-      "sha256": "34c2050777067d6b2a7c27d15a00117d504bdcdd390d34055828ab802eedc517",
+      "source_sha256": "6f423bbb5f76c13a69fd1c0f9df23dc18393762db8d0040d4d991849b19ab885",
+      "sha256": "1f467ad31f25a2b0323cf13f7eae7586cdda572bc3db6b22133ad49350f97855",
       "size": [
         1536,
         1024
@@ -351,10 +351,10 @@
           0.13
         ]
       ],
-      "source": "output/imagegen/fudi-fine/03_maps_quarry.png",
+      "source": "output/imagegen/fudi-open/03_quarry.png",
       "texture": "res://assets/backgrounds/fudi/quarry.webp",
-      "source_sha256": "dc87bbda17022fcfb1bc5fe1bb00de368893ddd7b3042f1627ce3f38ca43c335",
-      "sha256": "129ae489614a5b232ae2bbbc5368f147fc3b860033e175d13a02263f981a9d75",
+      "source_sha256": "e453b86986123327affdd8e3b4ee3810246372dcbb87ed74a0f4a5f212b91a54",
+      "sha256": "8ba808f2e0fd15bdf209d4ff410849833556555161adfb9b455e54bcdf561642",
       "size": [
         1536,
         1024
@@ -464,10 +464,10 @@
           0.2
         ]
       ],
-      "source": "output/imagegen/fudi-fine/04_maps_ruins.png",
+      "source": "output/imagegen/fudi-open/04_ruins.png",
       "texture": "res://assets/backgrounds/fudi/ruins.webp",
-      "source_sha256": "0f1115e7d850a713d3ee15d617d1cac2cb69d4a7dfe4660d55afb636279450fb",
-      "sha256": "44d3f16b76588602d6950e8f674137ac18ff2c74a5cfbd43b70281acdbb472f6",
+      "source_sha256": "a7fe46d5aae23b961d6d9c7d9bf62d91f467b05dcd7de332b5c2214f488b61c8",
+      "sha256": "6dc161e4cac2a46a271cb59a7925611fb748225f6bc66974de724ab049b96273",
       "size": [
         1536,
         1024
@@ -571,10 +571,10 @@
           0.1
         ]
       ],
-      "source": "output/imagegen/fudi-fine/05_maps_refuge.png",
+      "source": "output/imagegen/fudi-open/05_refuge.png",
       "texture": "res://assets/backgrounds/fudi/refuge.webp",
-      "source_sha256": "0a753806eba7994e1c979c479f9c6cbfe9200927c92e61c1b0f21b63f2d62bb1",
-      "sha256": "4f56119061083aed7b9c14834673873c8d6567791061d87360f52f2f2e0d1204",
+      "source_sha256": "9f3842172a0cd789c1a1b82a5d4413f0864b6d7161a45d3bb9400dc6fe80e82b",
+      "sha256": "7b492ec30219d31f1332e4576c9057babcdb530314488b54cf8dca5a2952f587",
       "size": [
         1536,
         1024
@@ -672,10 +672,10 @@
           0.16
         ]
       ],
-      "source": "output/imagegen/fudi-fine/06_maps_wetland.png",
+      "source": "output/imagegen/fudi-open/06_wetland.png",
       "texture": "res://assets/backgrounds/fudi/wetland.webp",
-      "source_sha256": "927b9ffb133c6773caacfc44e551b7c3cd4cd0d344f3d7ce1c0d949bafbc603b",
-      "sha256": "36805a42a466f02082b3ec2a225378028280587176a5a5fc5d534cffccd4e135",
+      "source_sha256": "6293f2049ee77ddcdce0fc9d3b4aed261ae5f94ec609ab64869e5acc13501a2b",
+      "sha256": "6985752aef538aca16831f93dae86af268e732a608c8b5627921e4cb7033152b",
       "size": [
         1536,
         1024
@@ -773,10 +773,10 @@
           0.13
         ]
       ],
-      "source": "output/imagegen/fudi-fine/07_maps_causeway.png",
+      "source": "output/imagegen/fudi-open/07_causeway.png",
       "texture": "res://assets/backgrounds/fudi/causeway.webp",
-      "source_sha256": "ca9b518fcd3d4e563716724068230847162bbac76f980ddcfc752329cdfb3e76",
-      "sha256": "67f48eeeee5be3a5e2caf78893a448382d6890d8de0c88f25005b2db38bea8a5",
+      "source_sha256": "d5c540dd856f050f5ffa2ea02bc96d8fb402d9c27d57f81ce0dc71d10454095c",
+      "sha256": "190546db9138ec1f441fd39fb2f77f10000f31687d1188746e2639f68e31f69a",
       "size": [
         1536,
         1024
@@ -876,10 +876,10 @@
           0.09
         ]
       ],
-      "source": "output/imagegen/fudi-fine/08_maps_kilnwood.png",
+      "source": "output/imagegen/fudi-open/08_kilnwood.png",
       "texture": "res://assets/backgrounds/fudi/kilnwood.webp",
-      "source_sha256": "6e85d14ed4f17f3d2c4ecb7ab5729fbf198d19b4c253f22f10523876f0895e35",
-      "sha256": "436c89be2f7e75272cf73df0e2c6d479b4e112631f84d55d676787ad518ebb86",
+      "source_sha256": "bb9127e1c4a3b883954b6ccb7f96de64d0bc8bc8a52f068ad4443d0792a0162b",
+      "sha256": "59484f98cdc6b7ab3a49d23dbb5f6dfd10b1ef5ac7eb58471ba4b06e76504e25",
       "size": [
         1536,
         1024
@@ -995,10 +995,10 @@
           0.14
         ]
       ],
-      "source": "output/imagegen/fudi-fine/09_maps_archive.png",
+      "source": "output/imagegen/fudi-open/09_archive.png",
       "texture": "res://assets/backgrounds/fudi/archive.webp",
-      "source_sha256": "417d6b4cf173dd781f1a1987163f56d732019e9b7c223d3c4a2bddc2a838b03e",
-      "sha256": "90973747649b239d00350909a25210e26e2942c7a69dd57dc1eb8af3a524712b",
+      "source_sha256": "b721c572722fb9256f4c129230e5574eef0690f80d03d35c255a2738608d1140",
+      "sha256": "1ffdd12ee8d2084749ae3d1fef53372c4b2070b76e7d5b9c7acedf149c560220",
       "size": [
         1536,
         1024

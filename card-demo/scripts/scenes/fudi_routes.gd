@@ -5,6 +5,7 @@ const Guards = preload("res://scripts/scenes/fudi_guards.gd")
 const UI = preload("res://scripts/scenes/exploration_style.gd")
 const INITIAL := {"wetland": 0, "causeway": 0}
 const SLUICE := Vector2(2270, 552)
+const SLUICE_HERBS := [Vector2(2320, 1100), Vector2(2190, 1930), Vector2(2490, 1870), Vector2(2800, 1760)]
 const TIMBER := Vector2(1296, 2100)
 const CROSSING := Vector2(2180, 1232)
 const MARKET := Vector2(1730, 1635)
@@ -41,7 +42,8 @@ func _ready() -> void:
 	for key: String in ["sluice", "bridge-kit", "bench", "ore-cart", "sign", "mirror"]:
 		art[key] = load("res://assets/fudi/routes/%s.png" % key)
 	notice = UI.label("", 16, Color("#ffe6ac"))
-	notice.position = Vector2(375, 62)
+	notice.position = Vector2(375, 140)
+	notice.z_index = 5
 	notice.add_theme_color_override("font_outline_color", Color("#112b33"))
 	notice.add_theme_constant_override("outline_size", 6)
 	game.world_view.add_child(notice)
@@ -106,7 +108,7 @@ func target() -> Dictionary:
 			return {}
 	var distance: float = game.player_foot.distance_to(point)
 	if distance > 95: return {}
-	return {"kind":"route", "distance":distance, "name":action}
+	return {"kind":"route", "point":point, "distance":distance, "name":action}
 
 func _drink_cost() -> int:
 	return 1 if game.interiors.state.grove == 6 else 2
@@ -131,7 +133,7 @@ func interact() -> void:
 			_show("镜面泛起涟漪 · 已穿过南廊")
 		"wetland":
 			state.wetland = 2
-			for foot: Vector2 in [Vector2(2320, 1100), Vector2(2190, 1930), Vector2(2490, 1870), Vector2(2800, 1760)]:
+			for foot: Vector2 in SLUICE_HERBS:
 				game.states.wetland.pickups.append({"item":"herb", "position":foot})
 			_show("水位下降 · 往南下浅滩采灵草，沿东岸可去长亭")
 		"causeway":
@@ -182,7 +184,7 @@ func collect_defeated() -> void:
 func _fixture(key: String, foot: Vector2, title: String) -> void:
 	if not game.visible_world().grow(170).has_point(foot): return
 	game.world_canvas.draw_texture_rect(art[key], Rect2(foot - Vector2(80,160), Vector2(160,160)), false)
-	game.draw_field_label(foot + Vector2(0,22), title, 18, Color("#ffe7af"))
+	game.draw_interaction(foot, title, game.focus.get("kind") == "route" and game.focus.point == foot)
 
 func draw_world() -> void:
 	var id: String = game.region

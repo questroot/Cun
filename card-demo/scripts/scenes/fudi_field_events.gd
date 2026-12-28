@@ -10,7 +10,7 @@ const RUNES := ["月", "泉", "雾"]
 const PILLARS := [Vector2(2600, 1408), Vector2(2394, 1200), Vector2(2188, 1408)]
 const RELIC := Vector2(1298, 1159)
 const SURVIVOR := Vector2(2456, 874)
-const CAMP := Vector2(1144, 1980)
+const CAMP := Vector2(1850, 2010)
 const SHELTER := CAMP + Vector2(204, -98)
 const LAMP := Vector2(2576, 2260)
 const MIRROR := Vector2(3036, 2260)
@@ -63,7 +63,7 @@ func _ready() -> void:
 	game.world_canvas.draw.connect(_draw_world)
 	var panel := PanelContainer.new()
 	panel.z_index = 5
-	panel.position = Vector2(380, 56)
+	panel.position = Vector2(380, 140)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", UI.hud_panel(Color("#0e2636e6")))
 	game.world_view.add_child(panel)
@@ -134,7 +134,7 @@ func _near(point: Vector2, radius: float = 92) -> bool:
 	return game.player_foot.distance_squared_to(point) <= radius * radius
 
 func _action(point: Vector2, title: String, index := -1) -> Dictionary:
-	return {"kind": "event", "name": title, "index": index, "distance": game.player_foot.distance_to(point)}
+	return {"kind": "event", "point": point, "name": title, "index": index, "distance": game.player_foot.distance_to(point)}
 
 func target() -> Dictionary:
 	match game.region:
@@ -278,7 +278,7 @@ func tick(delta: float) -> void:
 				cat.tick(game, delta, _guide_target())
 				if _near(MIRROR, 575): status = _beacon_hint()
 			if not raiders.is_empty():
-				_defend(minf(delta, 0.1))
+				_defend(game.combat.enemy_step)
 				status = summary("refuge")
 		"kilnwood":
 			if state.fires:
@@ -352,13 +352,18 @@ func _warmth_duration() -> float:
 
 func _storm(delta: float) -> void:
 	warmth = maxf(0, warmth - delta)
-	for i in BRAZIERS.size():
-		if state.braziers & (1 << i) and _near(BRAZIERS[i], 118): warmth = _warmth_duration()
 	var boss: Dictionary = game.get_node("Bosses").bosses.H04
+	if game.boss_room.active:
+		if boss.hp <= 0:
+			storm_left = 0.0
+			return
+	else:
+		for i in BRAZIERS.size():
+			if state.braziers & (1 << i) and _near(BRAZIERS[i], 118): warmth = _warmth_duration()
 	storm_cooldown = maxf(0, storm_cooldown - delta)
 	if storm_cooldown > 0: return
 	if storm_left == 0:
-		for center: Vector2 in BRAZIERS + [boss.home]:
+		for center: Vector2 in ([boss.home] if game.boss_room.active else BRAZIERS):
 			if _near(center, STORM_RADIUS):
 				storm_center = center
 				storm_left = 2.8
@@ -370,19 +375,17 @@ func _storm(delta: float) -> void:
 	storm_cooldown = 5.0
 	if warmth == 0 and _near(storm_center, STORM_RADIUS):
 		game.take_enemy_hit(9, "status-freeze")
-	elif warmth > 0 and boss.hp > 0 and boss.position.distance_to(storm_center) <= STORM_RADIUS:
+	elif game.boss_room.active and warmth > 0 and boss.hp > 0 and boss.position.distance_to(storm_center) <= STORM_RADIUS:
 		game._apply_enemy_damage(boss, 32, "status-freeze")
 		game.get_node("Bosses").damage_poise(boss, boss.max_poise)
 		game._remove_dead()
 		_message("风雪反噬 · 灰翼生命 −32", "hit")
 
-func _fixture(key: String, point: Vector2, title: String, color := Color("#ffe4b0"), tint := Color.WHITE, frame := 0) -> void:
+func _fixture(key: String, point: Vector2, title: String, tint := Color.WHITE, frame := 0) -> void:
 	var src := Rect2(Vector2(frame % MIRROR_STEPS, frame / MIRROR_STEPS) * 80, Vector2(80, 80))
 	game.world_canvas.draw_texture_rect_region(art[key], Rect2(point - Vector2(80, 160), Vector2(160, 160)), src, tint)
 	if not raiders.is_empty(): return
-	var relative: Vector2 = game.player_foot - point
-	var covered := absf(relative.x) < 90 and relative.y > 8 and relative.y < 164
-	game.draw_field_label(point + Vector2(0, -166 if covered or point == BEACON else 26), title, 18, color)
+	game.draw_interaction(point, title, game.focus.get("kind") == "event" and game.focus.point == point)
 
 func add_lights(lighting) -> void:
 	match game.region:
@@ -428,12 +431,13 @@ func _draw_beacon() -> void:
 		var echo := MIRROR + Vector2.UP * 12 * smoothstep(0.94, 1.0, -ray.x)
 		var reach := lerpf(140, MIRROR.distance_to(BEACON), smoothstep(0.86, 1.0, -ray.y))
 		_beam(echo, echo + ray * reach, mint)
-	_fixture("sunlight", LAMP, "灯座 " + ARROWS[lamp], gold)
-	_fixture("relay", MIRROR, "转镜 " + ARROWS[mirror], mint, Color.WHITE, frame)
+	_fixture("sunlight", LAMP, "灯座 " + ARROWS[lamp])
+	_fixture("relay", MIRROR, "转镜 " + ARROWS[mirror], Color.WHITE, frame)
 	_fixture("beacon-lit" if lit else "beacon", BEACON, "归航谢礼" if lit and beacon == ALIGNED else "归航灯")
 	if lit: VFX.draw(game.world_canvas, "loot-glint", BEACON - AXIS, game.loot_glint_time, Vector2.ONE, 0, mint, true)
 
 func _draw_world() -> void:
+	if game.boss_room.active and game.region != "snowridge": return
 	var canvas: Control = game.world_canvas
 	var age: float = game.loot_glint_time
 	match game.region:
@@ -442,7 +446,7 @@ func _draw_world() -> void:
 				var point: Vector2 = PILLARS[i]
 				var active: bool = state.runes > i
 				_fixture("totem", point, RUNES[i] + (" · 已亮" if active else " · 灵柱"),
-					Color("#87f9ee") if active else Color("#ffdfa6"), Color.WHITE if active else Color("#948094"))
+					Color.WHITE if active else Color("#948094"))
 				if active:
 					VFX.draw(canvas, "loot-glint", point - Vector2(0, 112), age, Vector2.ONE, 0, Color("#78ffff"), true)
 			if state.runes == 3:
@@ -458,7 +462,7 @@ func _draw_world() -> void:
 			_fixture("supplies", CAMP, "补给旗 · 安全" if state.rescue == 2 else "救援补给旗")
 			_fixture("survivor", SURVIVOR if state.rescue == 0 else SHELTER, "受伤的队员" if state.rescue == 0 else "获救的队员")
 			for enemy: Dictionary in raiders:
-				Feedback.draw_guard(canvas, enemy, CAMP, age)
+				Feedback.draw_guard(canvas, enemy, CAMP, age, game.field_sun())
 				var top: Vector2 = enemy.position - Guards.BAR_OFFSET
 				canvas.draw_rect(Rect2(top, Vector2(56, 5)), Color("#18212b"))
 				canvas.draw_rect(Rect2(top, Vector2(56.0 * enemy.hp / enemy.max_hp, 5)), Color("#ec976a"))
@@ -472,7 +476,7 @@ func _draw_world() -> void:
 				var title := "已淋湿" if state.soaked & (1 << i) else "松柴堆"
 				if burning:
 					VFX.cue_circle(canvas, point, 60, Color("#ff6e3a69"))
-				_fixture("lumber", point, "起火" if burning else title, Color("#ffa56e") if burning else Color("#bbe7eb"))
+				_fixture("lumber", point, "起火" if burning else title)
 				if burning:
 					VFX.draw(canvas, "stove-flame", point - Vector2(0, 121), age + i * 0.14, Vector2.ONE * 2, 0, Color.WHITE, true)
 		"snowridge":
@@ -485,6 +489,7 @@ func _draw_world() -> void:
 					VFX.draw(canvas, "weather-snow", storm_center + drift, age + i * 0.18, Vector2.ONE * 2, 0, Color.WHITE, true)
 			elif storm_cooldown > 5.0 - VFX.LIFETIME:
 				VFX.draw(canvas, "boss-frost", storm_center, 5.0 - storm_cooldown, Vector2.ONE * 6)
+			if game.boss_room.active: return
 			for i in BRAZIERS.size():
 				var point: Vector2 = BRAZIERS[i]
 				var lit: bool = state.braziers & (1 << i) != 0

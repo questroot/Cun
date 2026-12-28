@@ -9,6 +9,7 @@ uniform vec3 sun;
 uniform float daylight;
 uniform float snow;
 uniform float lift;
+uniform float fade;
 uniform vec4 opening;
 
 void vertex() {
@@ -77,5 +78,6 @@ void fragment() {
 		COLOR = wall;
 	} else {
 		COLOR = lit_wall(texture(TEXTURE,p),p);
+		COLOR.a *= 1.0 - fade * 0.65 * (1.0 - smoothstep(0.4, 0.72, p.y));
 	}
 }

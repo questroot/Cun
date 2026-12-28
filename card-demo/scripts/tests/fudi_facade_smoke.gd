@@ -55,16 +55,68 @@ func verify_snow(facade: Facade) -> void:
 	check(counts[1] > counts[0] and counts[0] > 0, "瓦面积雪随雪深增加")
 	layer.queue_free()
 
+func verify_streets(lighting: Lighting) -> void:
+	var old: Dictionary = game.persistence.capture()
+	old.region = "grove"
+	old.regions.grove.foot = Vector2(2265, 1196)
+	old.regions.post.foot = Vector2(2000, 956)
+	old.regions.archive.chests[0].position = Vector2(2740, 785)
+	old.regions.grove.pickups.append({"item": "wood", "position": old.regions.grove.foot, "monster_drop": true})
+	old.wander_region = "grove"
+	old.wander_foot = Vector2(2184, 1176)
+	game.persistence.apply(old)
+	check(Maps.walkable("grove", game.player_foot) and Maps.walkable("post", game.states.post.foot), "旧档当前及异地站位移至楼前")
+	check(Maps.walkable("grove", game.npcs.wander_foot, 20) and not game.npcs.wander_foot.is_equal_approx(old.wander_foot), "旧巡游者移出新墙体")
+	check(Maps.walkable("archive", game.get_node("Chests").regions.archive[0].position) and Maps.walkable("grove", game.states.grove.pickups.back().position), "旧箱和掉落物可在门前取得")
+	var viewpoints := {"grove": Vector2(525, 1220), "post": Vector2(1925, 1265), "ruins": Vector2(1930, 1030), "archive": Vector2(2575, 1050)}
+	for id: String in Maps.TOWNS:
+		var bases: Array = Maps.MAPS[id].bases
+		var blocks: Array = Maps.Art.BLOCKS[id]
+		var clear := true
+		for i in blocks.size():
+			var base: Rect2 = bases[i]
+			var rect: Rect2 = blocks[i][1]
+			clear = clear and not Maps.walkable(id, base.get_center()) and rect.encloses(base)
+			for x: float in [base.position.x, base.get_center().x, base.end.x]:
+				clear = clear and Maps.walkable(id, Save.street_landing(id, Vector2(x, base.get_center().y)))
+			for pickup: Dictionary in game.states[id].pickups:
+				if not pickup.has("monster_drop") and rect.has_point(pickup.position): clear = false
+		check(clear, id + " 街坊碰撞位于楼内，门前三处可落脚且不盖住采集点")
+		game.enter_region(id)
+		game.player_foot = viewpoints[id]
+		game.model.position = game.player_foot
+		game._update_camera()
+		game._refresh_ui()
+		game.world_canvas.queue_redraw()
+		await capture("street_" + id)
+		var shown := 0
+		for i in blocks.size():
+			var house: Facade = lighting.street.get_child(i)
+			if not house.is_visible_in_tree(): continue
+			if house.texture == Art.BUILDINGS[blocks[i][0]] and house.position == blocks[i][1].position: shown += 1
+		check(shown >= 1, id + " 沿街可见对应建筑")
+		var first: Rect2 = blocks[0][1]
+		game.player_foot = first.position + first.size * Vector2(0.5, 0.15)
+		game._update_camera()
+		await paint(game.player_foot, 0)
+		var roof: Facade = lighting.street.get_child(0)
+		check(roof.visible and roof.surface.get_shader_parameter("fade") > 0.5, id + " 行至屋后临街屋檐淡出")
+	game.enter_region("quarry")
+	game.world_canvas.queue_redraw()
+	await frames()
+	check(not lighting.street.visible, "离开城镇清除街景")
+
 func run() -> void:
 	if not str(ProjectSettings.get_setting("application/config/custom_user_dir_name", "")).begins_with("Cun-Fudi-Progress-"):
 		quit(2)
 		return
 	ProjectSettings.set_setting("fudi/persistence_enabled", false)
 	await open_game()
-	var facade: Facade
+	var lighting: Lighting
 	for child in game.world_canvas.get_children():
-		if child is Lighting: facade = child.facade
-	check(Facade.OPENINGS.keys() == game.interiors.INITIAL.keys(), "仅开放完整室内的四座建筑掀顶")
+		if child is Lighting: lighting = child
+	var facade := lighting.facade
+	check(Facade.OPENINGS.size() == 10 and Facade.OPENINGS.has_all(Maps.IDS), "十座可进入建筑均有掀顶区域")
 	for id: String in Maps.IDS:
 		var door := Buildings.entrance(id)
 		var rect := Art.building_rect(id, door)
@@ -83,13 +135,11 @@ func run() -> void:
 		await paint(door, 165)
 		var rise: float = facade.surface.get_shader_parameter("lift")
 		await paint(door, 0)
-		if id in Facade.OPENINGS:
-			check(rise > 0.0 and rise < 1.0 and facade.surface.get_shader_parameter("lift") == 1.0, "中途掀开与近门全开 " + id)
-			check(facade.surface.get_shader_parameter("room") == game.interiors.ART[id] and shot(rect).get_data() != closed.get_data(), "显露相应室内 " + id)
-			check(game.interaction_target().get("kind") == "interior" and not game.interiors.active, "门前仍按 E 进入 " + id)
-		else:
-			check(rise == 0.0 and facade.surface.get_shader_parameter("lift") == 0.0, "其他地标无掀顶 " + id)
+		check(rise > 0.0 and rise < 1.0 and facade.surface.get_shader_parameter("lift") == 1.0, "中途掀开与近门全开 " + id)
+		check(facade.surface.get_shader_parameter("room") == game.interiors.ART[id] and shot(rect).get_data() != closed.get_data(), "显露相应室内 " + id)
+		check(game.interaction_target().get("kind") == "interior" and not game.interiors.active, "门前仍按 E 进入 " + id)
 		if id == "refuge": await verify_snow(facade)
+	if DisplayServer.get_name() != "headless": await verify_streets(lighting)
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
 	current_scene.free()
 	current_scene = null

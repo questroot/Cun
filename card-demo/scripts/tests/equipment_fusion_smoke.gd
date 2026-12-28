@@ -125,7 +125,7 @@ func run_checks() -> void:
 	check(gear.panel.get_global_rect().end.y <= 720 and gear.fuse_item_button.get_global_rect().end.y < 700, "融合异变详情和操作仍在720p内")
 	# Verify real attack, damage reduction and WASD movement with upgraded stats.
 	gear.close()
-	game.player_foot = Maps.MAPS.grove.spawn * Maps.MAPS.grove.size
+	game.enter_region("kilnwood")
 	game.facing = Vector2.RIGHT
 	game.states[game.region].enemies = [game.Guards.create(game.player_foot + Vector2(80, 0), "melee").merged({"hp": 500, "max_hp": 500, "flash": 0.0}, true)]
 	game.cooldowns.j = 0
@@ -156,7 +156,9 @@ func run_checks() -> void:
 		game.enter_region(region)
 	check(game.inventory == counts and gear.equipped == loadout and Catalog.stats(prism).attack == 21, "跨全部地图保留融合物品、属性和穿戴")
 	game.open_journal()
-	check(game.journal_text.text.contains(Loot.ITEMS[prism].name) and game.journal_text.text.contains(Loot.ITEMS[mutated].name), "行囊实际显示融合后的物品名称")
+	for gear_id: String in [prism, mutated]:
+		game.book.select_item(gear_id)
+		check(game.journal_text.text.contains(Loot.ITEMS[gear_id].name) and game.book.preview.texture == Loot.ITEMS[gear_id].icon, "行囊实际显示融合后的物品名称和图标 " + gear_id)
 	game.journal.hide()
 	game.npcs.tasks["luo-zhu"] = "complete"
 	gear.open()

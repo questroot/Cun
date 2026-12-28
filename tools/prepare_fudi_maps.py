@@ -1,15 +1,12 @@
-"""Package the nine approved map paintings and their reviewed navigation routes.
-
-Run with Pillow; source PNGs and the image-generation queue are never modified.
-Coordinates follow the visible roads, bridges and entrances in the finished images.
-"""
+"""Pack the ten open landscapes and eight boss battlefields for Godot."""
 from pathlib import Path
 import hashlib
 import json
 from PIL import Image
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / 'output/imagegen/fudi-fine'
+SOURCE = ROOT / 'output/imagegen/fudi-open'
 TARGET = ROOT / 'card-demo/assets/backgrounds/fudi'
 # First road: previous/next gate; second road ends at the cross-ring gate.
 # Other roads are accessible lanes to existing painted buildings and courtyards.
@@ -44,25 +41,113 @@ LAYOUTS = {
 }
 
 
-def main():
-    TARGET.mkdir(parents=True, exist_ok=True)
+def pack(image, path):
+    rgb = image.convert('RGB')
+    rgb.save(path, lossless=True, method=4)
+    with Image.open(path) as decoded:
+        assert decoded.convert('RGB').tobytes() == rgb.tobytes(), path
+    print(path.name, image.size, flush=True)
+
+
+def arenas():
+    folder = TARGET / 'arenas'
+    folder.mkdir(exist_ok=True)
+    # The generated atlas seams are a few pixels off the midpoint.
+    for sheet, (name, y) in enumerate([('11_arenas-A', 510), ('12_arenas-B', 484)]):
+        im = Image.open(SOURCE / (name + '.png'))
+        assert im.size == (1536, 1024)
+        for i in range(4):
+            x0 = (0, 768)[i % 2]
+            y0, y1 = ((0, y), (y, 1024))[i // 2]
+            floor = im.crop((x0 + 4, y0 + 4, x0 + 764, y1 - 4))
+            pack(floor.resize((768, 512), Image.Resampling.NEAREST), folder / f'H{4*sheet+i+1:02}.webp')
+
+
+def interiors():
+    folder = ROOT / 'card-demo/assets/fudi/interiors'
+    sheets = {'13_halls-a': ['ruins', 'refuge', 'wetland'],
+              '14_halls-b': ['causeway', 'kilnwood', 'snowridge']}
+    for sheet, regions in sheets.items():
+        atlas = Image.open(SOURCE / (sheet + '.png')).convert('RGB')
+        assert atlas.size == (1536, 1024)
+        for row, name in enumerate(regions):
+            top = round(row * 1024 / 3) + 3
+            bottom = round((row + 1) * 1024 / 3) - 3
+            split = (top + bottom) // 2
+            for x, suffix in [(0, ''), (768, '_inner')]:
+                room = Image.new('RGB', (320, 144))
+                for a, b, y, h in [(top, split, 0, 60), (split, bottom, 60, 84)]:
+                    section = atlas.crop((x + 3, a, x + 765, b))
+                    room.paste(section.resize((320, h), Image.Resampling.LANCZOS), (0, y))
+                room.save(folder / f'{name}{suffix}.png')
+
+
+def channel(art, region):
+    # Reuse the very same channel shape as the five-unit collision field.
+    import runpy
+    routes = runpy.run_path(str(ROOT / 'pixel-art/fudi-routes/build.py'))
+    paths = Image.open(ROOT / f'card-demo/assets/fudi/routes/{region}-paths.png')
+    y, x = (np.indices(paths.size[::-1], dtype='f') + .5) * 5
+    river = routes['river'](region, x, y)
+    red, _, blue = np.asarray(paths).transpose(2, 0, 1)
+    bank = np.maximum(red, blue)
+    water = (river > -55) & (bank < 32)
+    depth = np.minimum(river, 170) / 170
+    rng = np.random.default_rng(22)
+    def ripple(step):
+        pattern = rng.standard_normal((paths.height//step, paths.width//(step*3))).astype('f')
+        return np.asarray(Image.fromarray(pattern).resize(paths.size, Image.Resampling.BICUBIC))
+    swell = ripple(6)
+    grain = ripple(2)
+    wave = (swell + grain * .52) * 6 + (grain > 1.65) * 26
+    shoal = np.clip(depth + wave * .003, 0, 1)
+    tone = np.array([50, 163, 157]) - shoal[..., None] * [35, 84, 59] + wave[..., None]
+    tone[bank > 12] += [40, 28, 19]
+    tone[bank > 23] += [82, 50, 41]
+    edge = (river > -55) & (bank >= 32) & (bank < 46)
+    tone[edge] = np.array([79, 79, 54]) + grain[edge, None] * 14
+    tone[edge & (bank > 39)] += [85, 69, 43]
+    layer = Image.fromarray(np.uint8(np.clip(tone, 0, 255)))
+    mask = Image.fromarray(water | edge)
+    art.paste(layer.resize(art.size, Image.Resampling.NEAREST), mask=mask.resize(art.size, Image.Resampling.NEAREST))
+
+
+def passers():
+    source = Image.open(SOURCE / '20_townsfolk.png').convert('RGBA')
+    assert source.size == (1254, 1254)
+    atlas = Image.new('RGBA', (256, 256))
+    rows = [0, 310, 622, 936, 1254]
+    for i in range(16):
+        x, y = i % 4, i // 4
+        tile = source.crop((x*314, rows[y]+2, (x+1)*314, rows[y+1]-2))
+        bounds = tile.getchannel('A').point(lambda a: 255 if a >= 125 else 0).getbbox()
+        art = tile.crop(bounds)
+        art = art.resize((round(54 * art.width / art.height), 54), Image.Resampling.LANCZOS)
+        art.putalpha(art.getchannel('A').point(lambda a: 255 if a >= 125 else 0))
+        atlas.paste(art, (x*64+32-art.width//2, y*64+6))
+    atlas.save(ROOT / 'card-demo/assets/fudi/passers.png')
+
+
+def landscapes():
     records = {}
-    for index, (region, layout) in enumerate(LAYOUTS.items(), 1):
-        source = SOURCE / f'{index:02}_maps_{region}.png'
-        with Image.open(source) as im:
-            rgba = im.convert('RGBA')
-            target = TARGET / f'{region}.webp'
-            rgba.save(target, lossless=True, method=6, exact=True)
-            with Image.open(target) as packed:
-                if packed.convert('RGBA').tobytes() != rgba.tobytes():
-                    raise ValueError(f'Lossless verification failed: {region}')
-            records[region] = dict(layout, source=str(source.relative_to(ROOT)).replace('\\','/'),
+    for index, region in enumerate([*LAYOUTS, 'snowridge'], 1):
+        source = SOURCE / f'{index:02}_{region}.png'
+        art = Image.open(source).convert('RGB')
+        assert art.size == (1536, 1024)
+        if region in ('wetland', 'causeway'):
+            channel(art, region)
+        target = TARGET / f'{region}.webp'
+        pack(art, target)
+        if region in LAYOUTS:
+            records[region] = dict(LAYOUTS[region], source=source.relative_to(ROOT).as_posix(),
                 texture=f'res://assets/backgrounds/fudi/{region}.webp',
                 source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
-                sha256=hashlib.sha256(target.read_bytes()).hexdigest(), size=list(im.size))
-            print(f'{region}: {source.stat().st_size} -> {target.stat().st_size} bytes; decoded pixels identical')
+                sha256=hashlib.sha256(target.read_bytes()).hexdigest(), size=list(art.size))
     (TARGET / 'manifest.json').write_text(json.dumps(dict(version=1, maps=records), ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
 
 
 if __name__ == '__main__':
-    main()
+    landscapes()
+    arenas()
+    interiors()
+    passers()

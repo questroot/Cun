@@ -11,9 +11,11 @@ func inspect_outfit(id: String) -> void:
 		check(gear.equip_item(item), "独立穿戴 " + item)
 	for actor: Hero in [game.model, game.interiors.hero, game.interiors.reflection, gear.equipped_portrait]:
 		var dyes: PackedColorArray = actor.reward_material.get_shader_parameter("dyes")
-		check(actor.mantle.visible and actor.mantle.frame_coords.y == Hero.MANTLES.find(id)
-			and actor.material == actor.reward_material and dyes[0] == Color(Hero.DYES[id][0])
-			and dyes[4] == Color(Hero.DYES[id][4]), "换装同步到地图、室内、倒影和装备栏 " + id)
+		var match_dyes := true
+		for i in 5:
+			match_dyes = match_dyes and dyes[i] == Color(Hero.DYES[id][i])
+		check(actor.get_child_count() == 0 and actor.material == actor.reward_material and match_dyes,
+			"衣装直接染色，地图、室内、倒影和装备栏同步 " + id)
 	game.world_canvas.queue_redraw()
 	await capture("gear_" + id)
 
@@ -38,8 +40,8 @@ func run() -> void:
 	game.player_foot = Vector2(1220, 1670)
 	game.model.position = game.player_foot
 	game._update_camera()
-	check(hero.texture == Hero.TRAVELER and not hero.mantle.visible and hero.material == null, "空手常服不带任何套装")
-	check(hero.REGALIA.get_size() == Vector2(2880, 480), "五套贴肩披风，五个转面各六帧")
+	check(hero.texture == Hero.TRAVELER and hero.get_child_count() == 0 and hero.material == null, "空手常服不带任何套装")
+	check(Hero.SNOW_TOP.keys() == Loot.SETS.keys(), "五套上衣都有绛雪配色")
 	await capture("gear_base")
 	for id: String in Loot.SETS:
 		await inspect_outfit(id)
@@ -52,8 +54,8 @@ func run() -> void:
 			gear.close()
 	for sector in 8:
 		hero.update_movement(Vector2.RIGHT.rotated(sector * TAU / 8), 0.1)
-		check(hero.mantle.show_behind_parent == (sector < 5) and hero.mantle.flip_h == (sector in [3, 4, 5]), "披风随朝向切换遮挡 " + str(sector))
-		if sector in [0, 5, 6]: await capture("cape_" + str(sector))
+		check(hero.heading == sector and hero.material == hero.reward_material and hero.get_child_count() == 0, "八向转身仅显示穿戴衣装 " + str(sector))
+		if sector in [0, 5, 6]: await capture("outfit_" + str(sector))
 	hero.update_movement(Vector2.ZERO, 0.0)
 	var weapon := "w03-prism-saber"
 	game.inventory[weapon] = 1
@@ -67,18 +69,22 @@ func run() -> void:
 	gear.equip_item(fusion)
 	gear.equip_item("s2-boots")
 	hero.set_reward_progress(1.0)
-	check(hero.frame == slash and hero.mantle.frame_coords.y == 0 and hero.material != null and gear.effects.count("s4") == 1, "出招中替换异变融合护甲，流光结束仍显示混搭")
+	check(hero.frame == slash and hero.reward_material.get_shader_parameter("dyes")[0] == Color(Hero.DYES.s4[0]) and hero.material != null and gear.effects.count("s4") == 1, "出招中替换异变融合护甲，流光结束仍显示混搭")
 	await capture("gear_strike")
 	hero.reset_strike()
+	gear.outfit_dye = "on"
+	gear.sync_appearance()
+	check(game.persistence.capture().cape_dye == "on", "沿用旧档绛雪解锁记录")
 	check(game.persistence.save_now(), "写入混搭")
 	await open_game()
 	hero = game.model
 	gear = game.equipment
-	check(gear.equipped.top == fusion and gear.equipped.boots == "s2-boots" and gear.effects.weapon() == weapon and hero.mantle.visible and hero.mantle.frame_coords.y == 0, "重新载入恢复外观与属性")
+	check(gear.equipped.top == fusion and gear.equipped.boots == "s2-boots" and gear.effects.weapon() == weapon and gear.outfit_dye == "on" and hero.reward_material.get_shader_parameter("dyes")[0] == Color(Hero.SNOW_TOP.s4), "重新载入恢复绛雪上衣与属性")
 	await capture("gear_mix")
 	for slot: String in Gear.SLOTS: gear.unequip_slot(slot)
-	check(hero.material == null and not hero.mantle.visible and hero.texture == Hero.TRAVELER, "全部卸下还原常服")
+	check(hero.material == null and hero.get_child_count() == 0 and hero.texture == Hero.TRAVELER, "全部卸下还原常服")
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
 	current_scene.free()
-	await create_timer(0.15).timeout
+	# Let the final unequip sounds finish on the audio thread before shutdown.
+	await create_timer(0.45).timeout
 	quit(1 if failures else 0)

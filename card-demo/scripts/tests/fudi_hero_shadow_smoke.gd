@@ -19,6 +19,13 @@ func run() -> void:
 	var house := Shadow.Art.building_rect("grove", Shadow.Buildings.entrance("grove"))
 	var under_roof := Shadow.Facade.shadow_transform(house, 9) * Vector2(0.5, 0.55)
 	check(Shadow.cover("grove", under_roof, 0, 9).x > 0.5, "复用建筑随日照投影")
+	var tree := Shadow.Landscape.scenery_rect("pine", OPEN)
+	var morning := Shadow.Landscape.shadow_transform(tree, Shadow.Art.sun_height(7))
+	var noon := Shadow.Landscape.shadow_transform(tree, Shadow.Art.sun_height(12))
+	check(morning.y.length() > noon.y.length() and (morning * Vector2(0.5, 0.97)).is_equal_approx(noon * Vector2(0.5, 0.97)), "早长午短，树根不漂移")
+	var direction := -Shadow.Art.shadow_projection(OPEN, 1.0).y.normalized()
+	var house_shadow := Shadow.Facade.shadow_transform(house, 9)
+	check(direction.is_equal_approx(-noon.y.normalized()) and direction.is_equal_approx(-house_shadow.y.normalized()), "树、房屋与人物朝同一方向投影")
 	if DisplayServer.get_name() != "headless": await check_render()
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
 	current_scene.free()
@@ -37,6 +44,10 @@ func ground(visible: bool) -> Image:
 func check_render() -> void:
 	var weather = game.get_node("Weather")
 	weather.tick(80)
+	check(game.field_sun() > 0.0, "标准画面白天绘制地物投影")
+	game.set_smooth_graphics(true)
+	check(game.field_sun() == 0.0, "流畅画面关闭地物长影")
+	game.set_smooth_graphics(false)
 	game.states.grove.enemies.clear()
 	game.get_node("Chests").regions.grove.clear()
 	game.player_foot = OPEN
@@ -71,6 +82,7 @@ func check_render() -> void:
 	game.model.position = OPEN
 	game._update_camera()
 	weather.tick(132.5)
+	check(game.field_sun() == 0.0, "午夜关闭地物长影")
 	clear = await ground(false)
 	var night := await ground(true)
 	check(clear.get_region(cast).get_data() == night.get_region(cast).get_data(), "夜里不残留太阳投影")

@@ -14,11 +14,11 @@ func run_checks() -> void:
 	await process_frame
 	game.set_process(false)
 	# Edge fixtures move the camera independently of the hero and the sight mask.
-	game.fog.hide()
 	var bosses = game.get_node("Bosses")
 	bosses.set_process(false)
-	var id: String = bosses.bosses.keys()[0]
-	game.region = bosses.Catalog.DEFINITIONS[id].region
+	var id := "H01"
+	game.enter_region(bosses.Catalog.DEFINITIONS[id].region)
+	game.fog.hide()
 	game.camera_origin = Vector2(9000,9000)
 	check(game.play_visible().visible_terrain.is_empty(),"offscreen terrain omitted")
 	var terrain_rect: Rect2 = game.Maps.obstacles(game.region)[0]
@@ -41,9 +41,9 @@ func run_checks() -> void:
 	enemy.position = Vector2(300,50)
 	guards = game.play_visible().objects.filter(func(t):return t.kind == "enemy")
 	check(guards.size()==1 and not guards[0].has("visible_health_bar"),"clipped guard bar omitted independently of visible body")
-	for b in bosses.bosses.values(): b.hp = 0
+	game.boss_room.enter(id)
+	game.camera_origin = Vector2.ZERO
 	var boss: Dictionary = bosses.bosses[id]
-	boss.hp = 100
 	boss.position = Vector2(3000,3000)
 	boss.windup = 0.0
 	check(bosses.play_visible().visible_bosses.is_empty(),"offscreen boss omitted")
@@ -59,10 +59,17 @@ func run_checks() -> void:
 	check(bosses.play_visible().visible_warnings.is_empty(),"offscreen warning omitted")
 	boss.windup = 0.0
 	check(bosses.play_visible().visible_warnings.is_empty(),"finished warning omitted")
+	game.boss_room.leave()
+	game.fog.hide()
 	var buildings = game.buildings
 	buildings.set_process(false)
 	var door: Vector2 = buildings.Catalog.entrance(game.region)
 	game.camera_origin = door-Vector2(600,260)
+	game.player_foot = door + Vector2(140, 0)
+	game._refresh_ui()
+	check(not buildings.play_visible().has("visible_label"), "building label hidden at exactly 140px")
+	game.player_foot = door
+	game._refresh_ui()
 	var building: Dictionary = buildings.play_visible()
 	check(building.has("entrance"),"visible building entrance described")
 	check(building.has("visible_label"),"fully visible effect label described")
@@ -92,7 +99,9 @@ func run_checks() -> void:
 	chest.position = Vector2(300,200)
 	chest.mutated = false
 	chest.state = "sealed"
-	check(chests.play_visible().any(func(t): return t.title=="普通宝箱 · E开启"),"normal sealed chest visible")
+	game.player_foot = chest.position
+	game._refresh_ui()
+	check(chests.play_visible().any(func(t): return t.title=="[E] 普通宝箱"),"normal sealed chest visible")
 	chest.state = "opened"
 	check(chests.play_visible().any(func(t): return t.title=="普通宝箱 · 已领取"),"opened chest visible")
 	chest.mutated = true
@@ -101,7 +110,11 @@ func run_checks() -> void:
 	chest.position = Vector2(9000,9000)
 	check(not chests.play_visible().any(func(t): return t.title=="异变宝箱 · 守卫中"),"offscreen chest omitted")
 	chest.mobs = [{"hp":10,"position":Vector2(300,200)},{"hp":0,"position":Vector2(320,200)},{"hp":10,"position":Vector2(9000,9000)}]
-	chest.boss = {"hp":10,"position":Vector2(350,200),"id":"H03","art":"H03","windup":0.5}
+	for mob: Dictionary in chest.mobs:
+		mob.merge({"home":mob.position, "max_hp":36, "flash":0.0, "paid":false})
+		game.Guards.reset_walk(mob)
+	chest.boss = bosses.new_boss("H03", Vector2(350,200))
+	chest.boss.merge({"art":"H03", "windup":0.5, "cast_fx":{}}, true)
 	chests.Skills.lock(chest.boss, Vector2(5,5))
 	chest.warning = 0.5
 	var encounter: Dictionary = chests.play_visible_encounters()
@@ -134,15 +147,17 @@ func run_checks() -> void:
 	enemy.position = near
 	var hidden: Dictionary = game.current_guards()[1]
 	hidden.merge({"position":far, "hp":12, "behavior":"melee", "guard_phase":"windup", "guard_target":far}, true)
-	boss.merge({"position":far, "target":far, "windup":0.5}, true)
+	boss.home = far
 	chest.state = "guarding"
 	chest.position = far
 	plot.position = far
 	traps.hazards.append({"kind":kind,"position":far,"age":0.0})
 	game.npcs.wander_region = game.region
 	game.npcs.wander_foot = far
+	game._refresh_ui()
 	view = game.play_visible()
-	check(view.boss_view.visible_bosses.size()==1 and view.visible_guard_warnings.size()==1, "current sight includes live enemies")
+	check(view.objects.any(func(t): return t.kind == "boss_enter") and view.boss_view.visible_bosses.is_empty(), "outdoor sight shows the entrance without the room boss")
+	check(view.visible_guard_warnings.size()==1, "current sight includes live guard warning")
 	check(view.chest_encounter_view.actors.size()==2 and view.visible_gardens.size()==1 and view.visible_hazards.size()==1, "current sight includes encounter, crops and hazard")
 	check(view.visible_npcs.any(func(t):return t.name=="长祷者"), "current sight includes traveller")
 	game.player_foot = near
@@ -150,6 +165,7 @@ func run_checks() -> void:
 	view = game.play_visible()
 	guards = view.objects.filter(func(t):return t.kind == "enemy")
 	check(guards.size()==1 and guards[0].visible_health_bar.fill_ratio==0.5, "hidden enemy cannot overwrite another guard's visible health")
+	check(not view.objects.any(func(t): return t.kind == "boss_enter"), "remembered ground hides the boss entrance")
 	check(view.boss_view.visible_bosses.is_empty() and view.boss_view.visible_warnings.is_empty() and view.visible_guard_warnings.is_empty(),"remembered ground hides enemies and warnings")
 	check(view.chest_encounter_view.actors.is_empty() and view.chest_encounter_view.warnings.is_empty() and not view.visible_chests.any(func(t):return t.title=="异变宝箱 · 守卫中"),"remembered ground hides chest and encounter")
 	check(view.visible_gardens.is_empty() and view.visible_hazards.is_empty() and view.visible_npcs.is_empty(), "remembered ground hides crops, hazards and traveller")

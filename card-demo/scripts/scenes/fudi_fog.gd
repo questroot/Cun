@@ -14,6 +14,7 @@ var center: Vector2i
 var area := ""
 var seen := PackedByteArray()
 var roof := Rect2i()
+var sheltered := false
 
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -42,6 +43,8 @@ func enter(id: String, art: Texture2D, extent: Vector2, obstacles: Array) -> voi
 	remember()
 	area = id
 	size = extent
+	visible = id not in Maps.TOWNS
+	sheltered = false
 	var dims := grid(id)
 	cell = extent / Vector2(dims)
 	center = Vector2i(-1, -1)
@@ -51,6 +54,13 @@ func enter(id: String, art: Texture2D, extent: Vector2, obstacles: Array) -> voi
 	else:
 		seen.resize(byte_count(dims))
 	mask = Image.create_empty(dims.x, dims.y, false, Image.FORMAT_RG8)
+	if not visible:
+		# Visited town keys also unlock return travel to the outer ring.
+		seen.fill(255)
+		mask.fill(Color.YELLOW)
+		return
+	material.set_shader_parameter("town_edge", Maps.TOWN_FRACTION if id in Maps.MIXED else 0.0)
+	material.set_shader_parameter("sheltered", false)
 	walls = Image.create_empty(dims.x, dims.y, false, Image.FORMAT_L8)
 	for block: Rect2 in obstacles:
 		walls.fill_rect(Rect2i((block.position / cell).floor(), (block.size / cell).ceil()), Color.WHITE)
@@ -66,7 +76,9 @@ func enter(id: String, art: Texture2D, extent: Vector2, obstacles: Array) -> voi
 
 func outside(game) -> void:
 	var id: String = game.region
-	var blocks := Maps.obstacles(id)
+	# Only the snowfield still has solid ridges at the old map rectangles.
+	var blocks: Array[Rect2] = []
+	if id == "snowridge": blocks = Maps.obstacles(id)
 	var building := Landscape.Art.building_rect(id, Landscape.Buildings.entrance(id))
 	blocks.append(Rect2(building.position + building.size * Vector2(0.14, 0.72), building.size * Vector2(0.72, 0.18)))
 	for prop: Array in Landscape.SCENERY[id]:
@@ -76,15 +88,22 @@ func outside(game) -> void:
 	roof = Rect2i((building.position / cell).floor(), (building.size / cell).ceil()).grow(1)
 
 func in_sight(point: Vector2) -> bool:
-	if not visible: return true
+	if not visible or Maps.safe(area, point): return true
+	if sheltered: return false
 	var p := Vector2i((point / cell).floor())
 	return Rect2i(Vector2i.ZERO, mask.get_size()).has_point(p) and mask.get_pixelv(p).r > 0
 
 func explore(foot: Vector2, scout := false) -> void:
 	var next_radius := roundi(RANGE * 1.25) if scout else RANGE
+	if not visible:
+		radius = next_radius
+		return
+	var safe := Maps.safe(area, foot)
 	material.set_shader_parameter("foot", foot / cell)
 	var tile := Vector2i((foot / cell).floor())
-	if tile == center and radius == next_radius: return
+	if safe == sheltered and radius == next_radius and (safe or tile == center): return
+	sheltered = safe
+	material.set_shader_parameter("sheltered", sheltered)
 	var dims := mask.get_size()
 	var bounds := Rect2i(Vector2i.ZERO, dims)
 	# Clear only the last patch, keeping the green exploration channel.
@@ -93,8 +112,12 @@ func explore(foot: Vector2, scout := false) -> void:
 		for y in range(patch.position.y, patch.end.y):
 			for x in range(patch.position.x, patch.end.x):
 				if mask.get_pixel(x, y).r > 0: mask.set_pixel(x, y, Color.GREEN)
-	center = tile
 	radius = next_radius
+	if sheltered:
+		center = Vector2i(-1, -1)
+		sight.update(mask)
+		return
+	center = tile
 	var rays := 8 * radius + 8
 	for i in rays:
 		var step := Vector2.from_angle(TAU * i / rays)

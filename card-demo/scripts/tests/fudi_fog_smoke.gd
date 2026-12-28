@@ -14,26 +14,34 @@ func run() -> void:
 	var fog = game.fog
 	for id: String in Maps.IDS:
 		game.enter_region(id)
-		check(fog.in_sight(game.player_foot) and fog.mask.get_size() == fog.grid(id), "出生点开雾 " + id)
-		var start: Vector2i = fog.center
-		game.player_foot = game.Maps.site_position(id, 2)
-		game._update_camera()
-		var past: Color = fog.mask.get_pixelv(start)
-		check(past.g == 1.0 and past.r == 0.0, "离开后保留地形，不显示实时情报 " + id)
+		check(fog.in_sight(game.player_foot) and fog.mask.get_size() == fog.grid(id), "出生点可见 " + id)
+		check(fog.visible == (id not in Maps.TOWNS) and game.minimap.veil.visible == fog.visible, "小地图和场景同步切雾 " + id)
+		var far: Vector2 = Maps.site_position(id, 2)
+		if id in Maps.TOWNS:
+			check(fog.in_sight(far) and fog.in_sight(Maps.MAPS[id].size - Vector2.ONE), "城镇全域可见 " + id)
+			continue
+		check(not fog.in_sight(far), "未探索的野外不可见 " + id)
+		if id in Maps.MIXED:
+			check_border(id)
+		else:
+			var start: Vector2i = fog.center
+			game.player_foot = far
+			game._update_camera()
+			var past: Color = fog.mask.get_pixelv(start)
+			check(past.g == 1.0 and past.r == 0.0, "离开后保留地形，不显示实时情报 " + id)
 	game.enter_region("grove")
 	var indoor = game.interiors
-	for room: String in indoor.fog.ROOMS:
+	for room: String in ["post", "chamber", "hoist"]:
 		indoor._open(room, Vector2(160,128))
-		check(indoor.fog.visible and indoor.fog.in_sight(indoor.foot) and not indoor.fog.in_sight(Vector2(25,65)), "独立探索 " + room)
-	indoor._open("post", Vector2(160,128))
-	check(not indoor.fog.visible, "普通房间保留完整视野")
-	check(game.persistence.save_now(), "保存十域与隐藏房间")
+		check(not indoor.fog.visible and indoor.fog.in_sight(Vector2(25,65)), "室内与秘境均无雾 " + room)
+	check(game.persistence.save_now(), "保存野区探索和城镇到访记录")
 	var data: Dictionary = game.persistence.read_save()
-	check(data.explored.size() == 12, "十二张独立的探索记录")
+	check(data.explored.size() == Maps.IDS.size() and game.can_fast_travel("archive"), "十域到访可传送，新档不写秘境迷雾")
 	await open_game()
 	check(game.persistence.capture().explored == data.explored, "读档逐位还原探索范围")
+	game.enter_region("kilnwood")
 	fog = game.fog
-	fog.enter("grove", game.ground.texture, game.ground.size, [Rect2(1200,700,80,500)])
+	fog.enter("kilnwood", game.ground.texture, game.ground.size, [Rect2(1200,700,80,500)])
 	fog.explore(Vector2(1040,940))
 	check(fog.in_sight(Vector2(1205,940)) and not fog.in_sight(Vector2(1390,940)), "墙体自身可见，墙后不可见")
 	fog.explore(Vector2(1450,940))
@@ -42,6 +50,24 @@ func run() -> void:
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
 	await close_game()
 	quit(1 if failures else 0)
+
+func check_border(id: String) -> void:
+	var fog = game.fog
+	var edge: Vector2 = Maps.MAPS[id].size * Vector2(Maps.TOWN_FRACTION, 0.50)
+	var field := edge + Vector2.RIGHT
+	var west := Vector2(10, 10)
+	var before: PackedByteArray = fog.seen.duplicate()
+	fog.explore(edge, true)
+	check(fog.sheltered and fog.in_sight(edge) and fog.in_sight(west) and not fog.in_sight(field), "分界线仍属安全区，扩大视野也不越界 " + id)
+	check(fog.seen == before, "安全区不解锁野外地形 " + id)
+	fog.explore(field, true)
+	var tile: Vector2i = fog.center
+	check(not fog.sheltered and fog.in_sight(field) and fog.in_sight(west) and fog.seen != before, "跨线一像素开始探索，远处城镇仍亮 " + id)
+	fog.explore(edge, true)
+	var past: Color = fog.mask.get_pixelv(tile)
+	check(not fog.in_sight(field) and past.g == 1.0 and past.r == 0.0, "退回城镇只保留野外地形记忆 " + id)
+	fog.explore(field)
+	check(fog.in_sight(field) and fog.radius == 19, "再次离开城镇立即刷新普通视野 " + id)
 
 func camera() -> void:
 	game.enter_region("grove")

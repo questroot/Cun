@@ -1,8 +1,9 @@
 extends RefCounted
 ## Five authored moves per boss. Geometry is shared by telegraphs, damage and observations.
 const VFX := preload("res://scripts/scenes/pixel_vfx.gd")
+const Rituals := preload("res://scripts/scenes/fudi_boss_rituals.gd")
 const Ultimate := preload("res://scripts/scenes/fudi_boss_ultimate.gd")
-const MOVES := {
+const CHEST_MOVES := {
 	"H01": [
 		{"name":"断旗斩", "fx":"H01-slash", "shape":"circle", "radius":110.0, "reach":140.0, "windup":1.05, "damage":18, "cooldown":3.4, "hint":"退出红圈"},
 		{"name":"破阵穿刺", "fx":"H01-thrust", "shape":"line", "radius":34.0, "reach":330.0, "windup":1.15, "damage":21, "cooldown":3.6, "hint":"向侧面躲避"},
@@ -24,13 +25,13 @@ const MOVES := {
 	"H04": [
 		{"name":"落羽裁决", "fx":"H04-feather", "shape":"circle", "radius":125.0, "reach":300.0, "windup":1.5, "damage":22, "cooldown":4.2, "hint":"离开羽落圈"},
 		{"name":"灰翼肃清", "fx":"H04-wing", "shape":"sector", "radius":190.0, "reach":210.0, "windup":1.4, "damage":23, "cooldown":4.0, "hint":"绕至灰翼身后"},
-		{"name":"十字圣枪", "fx":"H04-spears", "shape":"cross", "radius":32.0, "reach":330.0, "windup":1.65, "damage":24, "cooldown":4.5, "hint":"走进十字夹角"},
+		{"name":"十字圣枪", "fx":"H04-spears", "shape":"cross", "arm":180.0, "radius":32.0, "reach":330.0, "windup":1.65, "damage":24, "cooldown":4.5, "hint":"走进十字夹角"},
 		{"name":"天秤终审", "fx":"H04-verdict", "shape":"multi", "radius":72.0, "reach":360.0, "windup":1.9, "damage":25, "cooldown":4.8, "hint":"离开三处审判落点"},
 		{"name":"裁决光环", "fx":"H04-halo", "shape":"ring", "radius":185.0, "inner":100.0, "reach":260.0, "windup":1.75, "damage":24, "cooldown":4.6, "hint":"贴近或远离审判者"}],
 	"H05": [
 		{"name":"霜文封印", "fx":"H05-seal", "shape":"circle", "radius":100.0, "reach":360.0, "windup":1.3, "damage":18, "cooldown":3.8, "hint":"离开霜文圈"},
 		{"name":"冰页穿心", "fx":"H05-icicle", "shape":"line", "radius":30.0, "reach":390.0, "windup":1.25, "damage":20, "cooldown":3.7, "hint":"侧移避开冰页"},
-		{"name":"禁典十字", "fx":"H05-script", "shape":"cross", "radius":29.0, "reach":340.0, "windup":1.55, "damage":21, "cooldown":4.1, "hint":"走进符文夹角"},
+		{"name":"禁典十字", "fx":"H05-script", "shape":"cross", "arm":180.0, "radius":29.0, "reach":340.0, "windup":1.55, "damage":21, "cooldown":4.1, "hint":"走进符文夹角"},
 		{"name":"零度书环", "fx":"H05-frost", "shape":"ring", "radius":195.0, "inner":100.0, "reach":270.0, "windup":1.7, "damage":22, "cooldown":4.4, "hint":"贴近记录者避开冰环"},
 		{"name":"霜钉标记", "fx":"H05-spike", "shape":"multi", "radius":62.0, "reach":330.0, "windup":1.5, "damage":20, "cooldown":4.2, "hint":"离开三处霜钉"}],
 	"H06": [
@@ -38,24 +39,40 @@ const MOVES := {
 		{"name":"铜锤撼地", "fx":"H06-hammer", "shape":"sector", "radius":185.0, "reach":205.0, "windup":1.6, "damage":24, "cooldown":4.3, "hint":"绕至铜锤身后"},
 		{"name":"锈链贯击", "fx":"H06-chain", "shape":"line", "radius":36.0, "reach":350.0, "windup":1.4, "damage":22, "cooldown":4.0, "hint":"横移避开锈链"},
 		{"name":"暮钟禁域", "fx":"H06-resonance", "shape":"ring", "radius":210.0, "inner":110.0, "reach":280.0, "windup":1.8, "damage":25, "cooldown":4.6, "hint":"进入钟下安全区"},
-		{"name":"钟摆十字", "fx":"H06-pendulum", "shape":"cross", "radius":33.0, "reach":320.0, "windup":1.6, "damage":23, "cooldown":4.4, "hint":"走进十字夹角"}],
+		{"name":"钟摆十字", "fx":"H06-pendulum", "shape":"cross", "arm":180.0, "radius":33.0, "reach":320.0, "windup":1.6, "damage":23, "cooldown":4.4, "hint":"走进十字夹角"}],
 	"H07": [
 		{"name":"逆潮环", "fx":"H07-tide", "shape":"ring", "inner":55.0, "radius":200.0, "reach":200.0, "windup":1.45, "damage":20, "cooldown":3.5, "hint":"贴近渊君或退到外圈"},
 		{"name":"渊戟贯流", "fx":"H07-spear", "shape":"line", "radius":38.0, "reach":370.0, "windup":1.2, "damage":22, "cooldown":3.6, "hint":"向两侧避开戟锋"},
 		{"name":"三重海眼", "fx":"H07-abyss", "shape":"multi", "radius":68.0, "reach":325.0, "windup":1.65, "damage":21, "cooldown":3.8, "hint":"离开三处漩涡"},
 		{"name":"劈浪斩", "fx":"H07-cleave", "shape":"sector", "radius":185.0, "reach":185.0, "windup":1.35, "damage":23, "cooldown":3.7, "hint":"绕到渊君身后"},
-		{"name":"镜潮十字", "fx":"H07-mirror", "shape":"cross", "radius":34.0, "reach":340.0, "windup":1.6, "damage":24, "cooldown":4.0, "hint":"走进水柱夹角"}],
+		{"name":"镜潮十字", "fx":"H07-mirror", "shape":"cross", "arm":180.0, "radius":34.0, "reach":340.0, "windup":1.6, "damage":24, "cooldown":4.0, "hint":"走进水柱夹角"}],
 	"H08": [
 		{"name":"弦月裂爪", "fx":"H08-claw", "shape":"sector", "radius":175.0, "reach":175.0, "windup":1.1, "damage":19, "cooldown":3.4, "hint":"绕到狼王背后"},
 		{"name":"穿影疾扑", "fx":"H08-pounce", "shape":"line", "radius":35.0, "reach":330.0, "windup":1.25, "damage":22, "cooldown":3.6, "hint":"侧闪避开扑击"},
 		{"name":"群影围猎", "fx":"H08-pack", "shape":"multi", "radius":66.0, "reach":320.0, "windup":1.55, "damage":21, "cooldown":3.9, "hint":"离开三处狼影"},
 		{"name":"残月长嗥", "fx":"H08-howl", "shape":"ring", "radius":205.0, "inner":90.0, "reach":245.0, "windup":1.5, "damage":23, "cooldown":4.1, "hint":"贴近躲开音浪"},
-		{"name":"夜猎封途", "fx":"H08-hunt", "shape":"cross", "radius":32.0, "reach":330.0, "windup":1.55, "damage":24, "cooldown":4.2, "hint":"走进十字夹角"}],
+		{"name":"夜猎封途", "fx":"H08-hunt", "shape":"cross", "arm":180.0, "radius":32.0, "reach":330.0, "windup":1.55, "damage":24, "cooldown":4.2, "hint":"走进十字夹角"}],
 }
-const SHADOW_BITE := {"name":"猎印追咬", "fx":"H08-pack", "shape":"circle", "radius":83.0, "reach":380.0, "windup":1.1, "damage":12, "hint":"离开脚下狼影"}
-const INVERTED_TIDE := {"name":"倒悬海心", "fx":"H07-tide", "shape":"circle", "radius":165.0, "reach":165.0, "windup":1.55, "damage":25, "cooldown":3.5, "hint":"中心爆发，远离渊君"}
+const RANGE_SCALE := 1.3
+static var MOVES := _room_moves()
+
+# Scale the eight room bosses once. Chest guards keep the original geometry.
+static func _room_moves() -> Dictionary:
+	var moves := CHEST_MOVES.duplicate(true)
+	for group: Array in moves.values():
+		for skill: Dictionary in group:
+			skill.radius = roundf(skill.radius * RANGE_SCALE)
+			skill.reach = roundf(skill.reach * RANGE_SCALE)
+			if skill.shape == "cross": skill.arm *= RANGE_SCALE
+	return moves
+
+const CHAINS := {
+	"H01": {1: 2, 4: 3}, "H02": {1: 4, 2: 3}, "H03": {1: 4, 2: 3}, "H04": {2: 1, 3: 4},
+	"H05": {1: 2, 4: 3}, "H06": {2: 1, 4: 3}, "H07": {1: 3, 2: 0}, "H08": {1: 0, 2: 3},
+}
+const SHADOW_BITE := {"name":"猎印追咬", "fx":"H08-pack", "shape":"circle", "radius":108.0, "reach":494.0, "windup":1.1, "damage":12, "hint":"离开脚下狼影"}
+const INVERTED_TIDE := {"name":"倒悬海心", "fx":"H07-tide", "shape":"circle", "radius":215.0, "reach":215.0, "windup":1.55, "damage":25, "cooldown":3.5, "hint":"中心爆发，远离渊君"}
 const HALF_ANGLE := PI * 0.36
-const CROSS_ARM := 180.0
 const AREA_SHAPES := ["circle", "line", "cross", "sector", "ring", "multi"]
 const SIGILS := preload("res://assets/effects/boss-areas/sigils.png")
 const TIDE_SIGIL := preload("res://assets/effects/boss-areas/H07-sigil.png")
@@ -86,11 +103,39 @@ const CAST_STYLE := {
 static func inverted(boss: Dictionary) -> bool:
 	return boss.id == "H07" and boss.get("enraged", false)
 
+static var rng := RandomNumberGenerator.new()
+
+static func regular(boss: Dictionary, index: int) -> Dictionary:
+	if boss.has("art"): return CHEST_MOVES[boss.id][index]
+	if inverted(boss) and index == 0: return INVERTED_TIDE
+	return MOVES[boss.id][index]
+
 static func current(boss: Dictionary) -> Dictionary:
 	if boss.has("ultimate"): return boss.ultimate
-	if inverted(boss) and boss.skill_index == 0: return INVERTED_TIDE
+	if boss.has("ritual"): return boss.ritual
 	if boss.get("shadow_bite", false): return SHADOW_BITE
-	return MOVES[boss.id][int(boss.get("skill_index", 0)) % 5]
+	return regular(boss, int(boss.get("skill_index", 0)))
+
+static func weights(boss: Dictionary, distance: float) -> PackedFloat32Array:
+	var result := PackedFloat32Array()
+	for i in MOVES[boss.id].size():
+		var skill := regular(boss, i)
+		if i == boss.get("last_skill", -1) or distance > skill.reach:
+			result.append(0)
+			continue
+		var melee: bool = skill.shape in ["circle", "sector", "ring"]
+		result.append(4 if melee == (distance < 175) else 1)
+	return result
+
+static func choose(boss: Dictionary, distance: float) -> int:
+	if boss.has("follow_up"):
+		if distance <= regular(boss, boss.follow_up).reach: return boss.follow_up
+		boss.erase("follow_up")
+	# Preserve the signature opener at close range, including the tide transformation.
+	if not boss.has("last_skill") and distance < 175 and distance <= regular(boss, 0).reach:
+		return 0
+	var chances := weights(boss, distance)
+	return rng.rand_weighted(chances) if chances.has(1) or chances.has(4) else -1
 
 static func lock(boss: Dictionary, player: Vector2) -> void:
 	var skill := current(boss)
@@ -101,12 +146,15 @@ static func lock(boss: Dictionary, player: Vector2) -> void:
 	boss["cast_origin"] = boss.position
 	boss.target = player if skill.shape in ["multi", "cross"] or (skill.shape == "circle" and float(skill.reach) >= 250) else boss.position
 	boss["zones"] = [boss.target]
-	if skill.shape == "multi":
-		if inverted(boss):
-			boss.zones = [boss.target, boss.target + direction * 130, boss.target - direction * 130]
-		else:
-			var side := direction.orthogonal()
-			boss.zones = [boss.target, boss.target + side * 130 + direction * 45, boss.target - side * 130 + direction * 45]
+	if skill.shape == "multi" and boss.has("ritual"):
+		var spread := direction.orthogonal() * 280.0
+		boss.zones = [player, player + spread, player - spread]
+	elif skill.shape == "multi":
+		var scale := 1.0 if boss.has("art") else RANGE_SCALE
+		var axis := direction if inverted(boss) else direction.orthogonal()
+		var center := player if inverted(boss) else player + direction * (45.0 * scale)
+		var offset := axis * (130.0 * scale)
+		boss.zones = [player, center + offset, center - offset]
 
 static func hits(boss: Dictionary, point: Vector2) -> bool:
 	var s := current(boss)
@@ -117,7 +165,7 @@ static func hits(boss: Dictionary, point: Vector2) -> bool:
 		"line": return point.distance_to(Geometry2D.get_closest_point_to_segment(point, origin, origin + d * float(s.reach))) <= float(s.radius)
 		"cross":
 			for axis: Vector2 in [d, d.orthogonal()]:
-				if point.distance_to(Geometry2D.get_closest_point_to_segment(point, boss.target - axis * CROSS_ARM, boss.target + axis * CROSS_ARM)) <= float(s.radius): return true
+				if point.distance_to(Geometry2D.get_closest_point_to_segment(point, boss.target - axis * float(s.arm), boss.target + axis * float(s.arm))) <= float(s.radius): return true
 			return false
 		"sector": return relative.length() <= float(s.radius) and absf(d.angle_to(relative)) <= HALF_ANGLE
 		"ring": return relative.length() <= float(s.radius) and relative.length() >= float(s.inner)
@@ -136,8 +184,8 @@ static func polygons(boss: Dictionary) -> Array[PackedVector2Array]:
 		var axes: Array[Vector2] = [d]
 		if s.shape == "cross": axes.append(d.orthogonal())
 		for axis: Vector2 in axes:
-			var a: Vector2 = origin if s.shape == "line" else boss.target - axis * CROSS_ARM
-			var b: Vector2 = origin + axis * float(s.reach) if s.shape == "line" else boss.target + axis * CROSS_ARM
+			var a: Vector2 = origin if s.shape == "line" else boss.target - axis * float(s.arm)
+			var b: Vector2 = origin + axis * float(s.reach) if s.shape == "line" else boss.target + axis * float(s.arm)
 			# Rounded capsules exactly match closest-point collision, including both caps.
 			var pts := PackedVector2Array()
 			for i in range(17): pts.append(b + Vector2.from_angle(axis.angle() - PI/2 + PI*i/16.0) * float(s.radius))
@@ -191,8 +239,8 @@ static func _project(area: ColorRect, skill: Dictionary, target: Vector2, direct
 			half += arm.abs()
 			ink.set_shader_parameter("run", skill.reach)
 		"cross":
-			half += Vector2.ONE * CROSS_ARM
-			ink.set_shader_parameter("run", CROSS_ARM)
+			half += Vector2.ONE * float(skill.arm)
+			ink.set_shader_parameter("run", skill.arm)
 		"multi":
 			var b: Vector2 = zones[1] - target
 			var c: Vector2 = zones[2] - target
@@ -228,16 +276,18 @@ static func draw_warning(canvas: Control, boss: Dictionary, area: ColorRect) -> 
 	if s.fx == "ultimate":
 		Ultimate.draw(canvas, boss.id, boss.cast_origin, target, -boss.windup)
 		return
+	if boss.has("ritual"):
+		Rituals.draw(canvas, s, target, d, boss.zones, -boss.windup, color)
 	if s.fx == "H08-pack":
 		for zone: Vector2 in boss.zones:
-			VFX.draw(canvas, s.fx, zone - Vector2(0, 25), 0.16 + progress * 0.12, Vector2(2, 2), 0, Color(0.7, 0.55, 1.0, 0.35 + progress * 0.4))
+			VFX.draw(canvas, s.fx, zone - Vector2(0, 25), 0.16 + progress * 0.12, Vector2(2, 2) * (radius / (66.0 if s.shape == "multi" else 83.0)), 0, Color(0.7, 0.55, 1.0, 0.35 + progress * 0.4))
 	var seals: Array[Vector2] = []
 	match s.shape:
 		"line":
 			seals.append(target + d * float(s.reach))
 		"cross":
 			for axis: Vector2 in [d, -d, d.orthogonal(), -d.orthogonal()]:
-				seals.append(target + axis * CROSS_ARM)
+				seals.append(target + axis * float(s.arm))
 		"sector":
 			seals.append(target + d * (radius - 39.0))
 		"ring":
@@ -274,20 +324,23 @@ static func draw_cast(canvas: Control, cast: Dictionary, area: ColorRect) -> voi
 	var radius := float(skill.radius)
 	var style: Array = CAST_STYLE[id]
 	_project(area, skill, target, cast.direction, cast.zones, style[1], age / VFX.LIFETIME, true)
+	if skill.has("pose"):
+		Rituals.draw(canvas, skill, target, cast.direction, cast.zones, age, style[1])
+		return
 	if skill.fx == "ultimate":
 		Ultimate.draw(canvas, id, cast.origin, target, age)
 		return
 	match skill.shape:
 		"line", "cross":
 			var line: bool = skill.shape == "line"
-			var reach := float(skill.reach) if line else CROSS_ARM
+			var reach := float(skill.reach) if line else float(skill.arm)
 			var count := 5 if line else 2
 			for i in (1 if line else 4):
 				var axis := Vector2.from_angle(angle + i * PI * .5)
 				if line:
 					VFX.draw(canvas, skill.fx, target + axis * reach * .5, age, Vector2(reach / 70.0, radius / 14.0), angle)
 				elif i < 2:
-					VFX.draw(canvas, skill.fx, target, age, Vector2(4, 2), axis.angle())
+					VFX.draw(canvas, skill.fx, target, age, Vector2(4, 2) * (reach / 180.0), axis.angle())
 				for j in count:
 					var f := float(j + 1) / count
 					var height := 1.55 if j == count - 1 else .67 + .45 * (j % 2)
@@ -325,5 +378,6 @@ static func draw_cast(canvas: Control, cast: Dictionary, area: ColorRect) -> voi
 					_erupt(canvas, id, point, age - .05 - (i % 3)*.042, height, axis.x * .64)
 					if i % 3 == 0: VFX.draw(canvas, style[0], point, age, Vector2.ONE, axis.angle())
 				if skill.fx == "H08-pack":
+					var scale := radius / (66.0 if skill.shape == "multi" else 83.0)
 					var lunge := lerpf(-52.0, 52.0, smoothstep(0, 0.36, age))
-					VFX.draw(canvas, skill.fx, zone + Vector2(lunge, -34), age, Vector2(2, 2))
+					VFX.draw(canvas, skill.fx, zone + Vector2(lunge, -34) * scale, age, Vector2(2, 2) * scale)

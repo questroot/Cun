@@ -31,15 +31,20 @@ func capture(filename: String) -> void:
 	if DisplayServer.get_name() == "headless": return
 	await frames()
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png(ProjectSettings.globalize_path("res://" + filename + ".png"))
+	var path := "user://" + filename + ".png"
+	check(root.get_texture().get_image().save_png(path) == OK, "截图 " + filename)
+	print("NPC_CAPTURE: " + ProjectSettings.globalize_path(path))
 
 func report_task(id: String) -> void:
 	var expected: Dictionary = game.inventory.duplicate()
 	for item: String in NPCs.REWARDS[id]:
 		expected[item] += NPCs.REWARDS[id][item]
 	var notices: int = game.rewards.pending.size()
+	game.book.set_tracked(id)
+	check(game.book.target().point == game.npcs.position_of(id), id + "可回报时追踪人物实际位置")
 	await tap(KEY_E)
 	check(game.npcs.tasks[id] == "complete" and not game.npcs.actors[id].get_node("QuestMarker").visible, id + "真实E回报后隐藏标记")
+	check(game.book.tracked == "" and game.book.target().is_empty() and not game.book.track_label.visible, id + "回报后清除追踪")
 	check(game.inventory == expected and game.rewards.pending.size() == notices + 1 and game.rewards.pending.back().caption == "完成委托", id + "一次发放灵晶与全部特色材料并提示")
 	await tap(KEY_ESCAPE)
 	await tap(KEY_E)
@@ -117,11 +122,13 @@ func run_checks() -> void:
 		game._update_camera()
 		npcs.refresh()
 		check(game.interaction_target().get("npc_id", "") == id, id + "附近E优先正确交谈")
-		check(npcs.actors[id].visible and npcs.actors[id].get_node("QuestMarker").visible, id + "本地图人物和头顶标记可见")
-		check(npcs.task_state(id) == "available" and npcs.marker_kind(id) == "exclamation", id + "未接任务为感叹号")
+		var marker: Sprite2D = npcs.actors[id].get_node("QuestMarker")
+		check(npcs.actors[id].visible and npcs.task_state(id) == "available" and not marker.visible, id + "未接任务隐藏信标，保留人物")
+		game.book.set_tracked(id)
+		check(game.book.target().is_empty() and game.book.tracked == "", id + "未接委托不能追踪")
 		await tap(KEY_E)
 		check(game.dialogue.visible and npcs.tasks[id] == "active", id + "真实E接取并打开对白")
-		check(npcs.task_state(id) == "active" and npcs.marker_kind(id) == "question", id + "接取后暗问号")
+		check(npcs.task_state(id) == "active" and marker.visible and marker.texture.resource_path.ends_with("-question.png") and marker.modulate != Color.WHITE, id + "接取后暗问号")
 		check(game._paused() and game.play_visible().get("world_occluded", false), id + "对白暂停并遮挡观察")
 		await tap(KEY_ESCAPE)
 		check(not game.dialogue.visible, id + "真实Esc关闭对白")
@@ -135,7 +142,7 @@ func run_checks() -> void:
 			# Test fixture supplies existing investigation progress; no gameplay shortcut added.
 			game.states[need[0]].visited[int(need[1])] = true
 		npcs.refresh()
-		check(npcs.task_state(id) == "ready" and npcs.actors[id].get_node("QuestMarker").modulate == Color.WHITE, id + "调查达成后亮问号")
+		check(npcs.task_state(id) == "ready" and marker.visible and marker.modulate == Color.WHITE, id + "调查达成后亮问号")
 		if id in ["shen-heng", "ye-ting", "cen-chi"]:
 			await capture("npc-ready-" + id)
 		game.player_foot = foot + Vector2(0, 45)
@@ -159,7 +166,7 @@ func run_checks() -> void:
 	game.player_foot = npcs.wander_foot
 	game._update_camera()
 	npcs.refresh()
-	check(game.interaction_target().get("npc_id", "") == "changdaozhe", "巡游人物可交谈")
+	check(game.interaction_target().get("npc_id", "") == "changdaozhe" and not npcs.actors.changdaozhe.get_node("QuestMarker").visible, "巡游人物未接时隐藏信标且可交谈")
 	var stay: Vector2 = npcs.wander_foot
 	npcs.tick(0.1)
 	check(npcs.wander_foot == stay, "玩家靠近时停步等候")
@@ -232,7 +239,7 @@ func run_checks() -> void:
 	game._update_camera()
 	npcs.refresh()
 	var visible: Array = npcs.play_visible()
-	check(visible.any(func(item: Dictionary) -> bool: return item.name == "叶汀"), "实际屏内人物进入公开观察")
+	check(visible.any(func(item: Dictionary) -> bool: return item.name == "叶汀" and item.head_marker == "无"), "未接时公开观察保留人物，头顶无信标")
 	check(not visible.any(func(item: Dictionary) -> bool: return item.name == "沈衡"), "其他地图人物不泄漏")
 	for item: Dictionary in visible:
 		check(not item.has("needs") and not item.has("route") and not item.has("quest"), "公开观察仅画面人物及标记")

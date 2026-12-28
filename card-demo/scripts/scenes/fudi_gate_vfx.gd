@@ -49,8 +49,12 @@ func draw(canvas: CanvasItem, foot: Vector2, destination: String) -> void:
 		var frame := roundi(amount * (OPENING_FRAMES - 1))
 		_draw_frame(canvas, OPENING_ART, frame, foot)
 
-func _draw_frame(canvas: CanvasItem, art: Texture2D, frame: int, foot: Vector2) -> void:
+func draw_portal(canvas: CanvasItem, foot: Vector2, time: float, tint := Color.WHITE) -> void:
+	var frame := floori(fposmod(time, FLOW_PERIOD) * FLOW_FRAMES / FLOW_PERIOD)
+	_draw_frame(canvas, FLOW_ART, frame, foot, tint)
+
+func _draw_frame(canvas: CanvasItem, art: Texture2D, frame: int, foot: Vector2, tint := Color.WHITE) -> void:
 	@warning_ignore("integer_division")
 	var row := frame / COLUMNS
 	var origin := Vector2(frame % COLUMNS, row) * DOOR_CELL
-	canvas.draw_texture_rect_region(art, Rect2(foot.round() - Vector2(144, 252), DOOR_CELL * 2), Rect2(origin, DOOR_CELL))
+	canvas.draw_texture_rect_region(art, Rect2(foot.round() - Vector2(144, 252), DOOR_CELL * 2), Rect2(origin, DOOR_CELL), tint)

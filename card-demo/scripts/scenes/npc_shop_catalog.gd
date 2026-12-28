@@ -1,5 +1,9 @@
 extends RefCounted
-## Prices use the existing round-local crystal material. No new currency or save.
+## 金算盘的珍藏按需开匣，独立于限量库存。
+const TREASURE_BOSSES := 4
+const TREASURE_SETS := {"s4": "H07", "s5": "H08"}
+const BOX_PRICE := 18
+const DYE_PRICE := 32
 const ROLES := {
 	"lu-yan": "行商 · 地方材料", "jin-suanpan": "交易所 · 登记货品",
 	"shen-heng": "续灯商会 · 运输调度", "luo-zhu": "铁匠 · 护具与金属材料",

@@ -58,7 +58,8 @@ func initialize() -> void:
 	game.minimap.draw.connect(_draw_minimap)
 	game.tools.atlas.set_meta("trap_provider", summary)
 	var panel := PanelContainer.new()
-	panel.position = Vector2(380, 12)
+	panel.position = Vector2(380, 98)
+	panel.z_index = 5
 	panel.add_theme_stylebox_override("panel", UI.hud_panel(Color(0.09, 0.065, 0.035, 0.9)))
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	game.world_view.add_child(panel)
@@ -83,6 +84,7 @@ func movement_scale() -> float:
 	return slow_scale if slow_left > 0 else 1.0
 
 func summary(id: String) -> String:
+	if id in Maps.TOWNS: return "安全城镇无随机陷阱。"
 	var detail := Catalog.describe(id, game.hard_mode)
 	if not (Catalog.ENABLED or game.hard_mode):
 		return detail
@@ -98,7 +100,7 @@ func _process(delta: float) -> void:
 	_refresh()
 
 func tick(delta: float) -> void:
-	if not initialized or not (Catalog.ENABLED or game.hard_mode) or game.finished or game._paused() or delta <= 0:
+	if not initialized or game.boss_room.active or game.in_safe_zone() or not (Catalog.ENABLED or game.hard_mode) or game.finished or game._paused() or delta <= 0:
 		return
 	if region != game.region:
 		enter_region(game.region)
@@ -127,6 +129,7 @@ func choose_kind(id: String) -> String:
 	return choices[rng.randi_range(0, choices.size() - 1)]
 
 func safe_zone(id: String, point: Vector2, radius: float = 0.0) -> bool:
+	if Maps.safe(id, point, radius): return true
 	var data: Dictionary = Maps.MAPS[id]
 	if point.distance_to(data.spawn * data.size) <= 220 + radius:
 		return true
@@ -165,7 +168,7 @@ func choose_point(id: String, radius: float) -> Vector2:
 	return Vector2.INF
 
 func spawn(kind: String, point: Vector2) -> bool:
-	if not initialized or not (Catalog.ENABLED or game.hard_mode) or game.finished or game._paused() or not hazards.is_empty() or grace > 0:
+	if not initialized or game.boss_room.active or game.in_safe_zone() or not (Catalog.ENABLED or game.hard_mode) or game.finished or game._paused() or not hazards.is_empty() or grace > 0:
 		return false
 	if not kind in Catalog.REGIONS[region] or not valid_point(region, point, float(Catalog.TRAPS[kind].radius)):
 		return false

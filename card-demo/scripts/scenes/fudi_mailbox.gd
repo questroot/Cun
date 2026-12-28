@@ -11,16 +11,8 @@ const WAVE_FRAMES := 48
 const WAVE_PERIOD := 2.5
 const FIRE_COLUMNS := 6
 const SCALE := 2.0
-const RADIUS := 96.0
-const EXPOSURE := 2.0
-const BURN_TIME := 5.0
-const DAMAGE_PER_SECOND := 3
-const BURN_EFFECT := "status-burn"
-
 enum Stage { IDLE, BURNING, COMPLETE }
 
-var exposure := 0.0
-var burn_left := 0.0
 var wave_time := 0.0
 
 static func stage(visited: Array) -> Stage:
@@ -28,44 +20,9 @@ static func stage(visited: Array) -> Stage:
 		return Stage.COMPLETE
 	return Stage.BURNING if visited[0] else Stage.IDLE
 
-func enter_region(game: Control) -> void:
-	exposure = 0.0
-	wave_time = 0.0
-	if burn_left > 0.0:
-		game.show_player_ailment(BURN_EFFECT, burn_left)
-
 func tick(game: Control, delta: float) -> void:
-	var burning: bool = game.region == "post" and stage(game.states.post.visited) == Stage.BURNING
-	if burning:
+	if game.region == "post" and stage(game.states.post.visited) == Stage.BURNING:
 		wave_time = fmod(wave_time + delta, WAVE_PERIOD)
-	if game.charms.has("kilnwood"):
-		exposure = 0.0
-		burn_left = 0.0
-		game.player_ailments.erase(BURN_EFFECT)
-		return
-	var near_fire: bool = burning and game.player_foot.distance_squared_to(Maps.site_position("post", 0)) <= RADIUS * RADIUS
-	if not near_fire:
-		exposure = 0.0
-	elif exposure < EXPOSURE:
-		var time_to_burn := EXPOSURE - exposure
-		exposure = minf(EXPOSURE, exposure + delta)
-		if exposure == EXPOSURE and burn_left <= time_to_burn:
-			_tick_burn(game, time_to_burn)
-			burn_left = BURN_TIME
-			_tick_burn(game, delta - time_to_burn)
-			if burn_left > 0.0:
-				game.show_player_ailment(BURN_EFFECT, burn_left)
-			return
-	_tick_burn(game, delta)
-
-func _tick_burn(game: Control, delta: float) -> void:
-	if burn_left <= 0.0:
-		return
-	var previous := burn_left
-	burn_left = maxf(0.0, burn_left - delta)
-	var ticks := ceili(previous) - ceili(burn_left)
-	if ticks > 0:
-		game.lose_health(ticks * DAMAGE_PER_SECOND)
 
 func draw(canvas: CanvasItem, point: Vector2, current: Stage, idle_cycle: float) -> void:
 	var wave_frame := IDLE_FRAMES + floori(wave_time * WAVE_FRAMES / WAVE_PERIOD)

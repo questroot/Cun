@@ -4,6 +4,9 @@ const Art = preload("res://scripts/scenes/fudi_map_art.gd")
 ## NPC scenes are short echoes of the existing character drafts, not completed revival arcs.
 const IDS := ["grove", "post", "quarry", "ruins", "refuge", "wetland", "causeway", "kilnwood", "archive", "snowridge"]
 ## Clockwise order; each spoke joins matching indices in the two rings.
+const TOWNS := ["grove", "post", "ruins", "archive"]
+const MIXED := ["quarry", "refuge", "wetland"]
+const TOWN_FRACTION := 0.30
 const INNER_RING := ["grove", "post", "quarry", "ruins", "refuge"]
 const OUTER_RING := ["wetland", "causeway", "kilnwood", "archive", "snowridge"]
 const ORIGINAL_MAPS := {
@@ -136,6 +139,14 @@ const ORIGINAL_MAPS := {
 }
 
 static var MAPS: Dictionary = Art.apply_layouts(ORIGINAL_MAPS)
+
+static func safe(id: String, point: Vector2, margin := 0.0) -> bool:
+	return id in TOWNS or (id in MIXED and point.x <= MAPS[id].size.x * TOWN_FRACTION + margin)
+
+static func zone_name(id: String) -> String:
+	if id in TOWNS: return "安全城镇"
+	if id in MIXED: return "城镇与野外"
+	return "野外"
 
 static func bounds(id: String) -> Rect2:
 	return Rect2(Vector2.ZERO, MAPS[id].size)

@@ -12,6 +12,7 @@ CLOTH = {
     "ember": ("#301928", "#542031", "#852632", "#b13627", "#e5612c", "#ffad4d", "#ffdfa0"),
     "frost": ("#192745", "#273960", "#36578b", "#4c7ab0", "#80b8d5", "#b8e3f3", "#fff8e6"),
 }
+SNOW = ("#351d43", "#692047", "#a82352", "#d8405a", "#ff9e94", "#ffdcdd", "#ffffe9")
 CREST = {
     "tide":  ("   6   ", "  565  ", " 54 45 ", "5  5  5", "  565  ", " 5 5 5 ", "  5 5  "),
     "moon":  ("   65  ", "  5    ", " 5    5", " 5     ", " 65   4", "  6554 ", "   5   "),
@@ -22,8 +23,7 @@ CREST = {
 LENGTH = {"tide": 29, "moon": 31, "grove": 23, "ember": 26, "frost": 28}
 
 
-def cape(name, view, frame):
-    colors = CLOTH[name]
+def cape(name, view, frame, colors):
     cloth = Image.new("RGBA", (48, 48))
     pen = ImageDraw.Draw(cloth)
     # 锁骨固定在 (24, 8)，下摆越远，布料摆幅越大。侧身把布收向背面。
@@ -86,14 +86,19 @@ def cape(name, view, frame):
     return rim
 
 
-if __name__ == "__main__":
+def bake(palette, output):
     atlas = Image.new("RGBA", (30 * 96, 5 * 96))
     for row, name in enumerate(CLOTH):
         for view in range(5):
             for f in range(6):
-                sprite = cape(name, view, f)
+                sprite = cape(name, view, f, palette[name])
                 left, top, right, bottom = sprite.getbbox()
                 assert min(left, top) > 0 and max(right, bottom) < 48
                 atlas.paste(sprite.resize((96, 96), Image.Resampling.NEAREST),
                             ((6*view+f)*96, row*96))
-    atlas.save(OUT)
+    atlas.save(output)
+
+
+if __name__ == "__main__":
+    bake(CLOTH, OUT)
+    bake(dict.fromkeys(CLOTH, SNOW), OUT.with_name("regalia-snow.png"))

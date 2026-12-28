@@ -87,6 +87,7 @@ func run_checks() -> void:
 	await key(KEY_C)
 	check(gear.is_open() and game._paused(), "真实C键打开装备面板并暂停")
 	check(gear.item_buttons.is_empty() and gear.equip_button.disabled and gear.unequip_button.disabled, "无装备显示空态，操作禁用")
+	check(gear.synergy_buttons.size() == 5 and gear.synergy_hint.text.contains("灰烬回响") and gear.synergy_hint.text.contains("V 学回旋斩"), "空装可查看五种流派及起手武学")
 	await capture("empty")
 	check(not gear.equip_item("s1-top") and not gear.equip_item("herb") and not gear.equip_item("unknown"), "未拥有、材料与未知ID不能穿戴")
 	await key(KEY_ESCAPE)
@@ -117,12 +118,17 @@ func run_checks() -> void:
 	check(gear.equipped.weapon == "w02-ruinsplitter" and gear.equip_button.disabled and not gear.unequip_button.disabled, "真实鼠标穿戴并刷新按钮状态")
 	await click(gear.item_buttons["w01-ashen-echo"])
 	check(gear.comparison.text.contains("-6") and gear.comparison.text.contains("+2"), "替换预览包含负伤害与正减伤")
+	var release_x: float = gear.unequip_button.global_position.x
 	await click(gear.equip_button)
+	check(gear.unequip_button.global_position.x == release_x, "切换穿戴状态时卸下按钮不移位")
 	check(gear.equipped.weapon == "w01-ashen-echo" and gear.available("w02-ruinsplitter") == 1, "真实替换释放旧武器")
+	check(gear.synergy_buttons.fire.button_pressed and gear.synergy_hint.text.begins_with("已激活"), "穿戴灰烬回响点亮风火聚爆并显示触发键")
 	await click(gear.unequip_button)
 	check(not gear.equipped.has("weapon") and gear.available("w01-ashen-echo") == 1, "真实卸下回到可用物品")
+	check(not gear.synergy_hint.text.begins_with("已激活"), "卸下唯一联动装备时熄灭徽标")
 	for item: String in ["w03-prism-saber", "s3-top", "s3-legs", "s1-boots", "s2-necklace", "s2-ring"]:
 		gear.equip_item(item)
+	await check_synergies(gear)
 	await click(gear.slot_buttons.top)
 	check(gear.filter_slot == "top" and gear.item_buttons.size() == 10 and gear.selected == "s3-top", "点击上衣栏位筛选全部品质的上衣")
 	gear.filter.select(0)
@@ -149,6 +155,7 @@ func run_checks() -> void:
 	await key(KEY_C)
 	var attack: int = gear.bonuses().attack
 	# J and K run the actual action and collision paths, against living targets.
+	game.enter_region("kilnwood")
 	game.states[game.region].enemies = [game.Guards.create(game.player_foot + Vector2(80, 0), "melee").merged({"hp": 500, "flash": 0.0}, true)]
 	var enemy: Dictionary = game.states[game.region].enemies[0]
 	game.facing = Vector2.RIGHT
@@ -164,6 +171,8 @@ func run_checks() -> void:
 	check(game.attack("l") and enemy.hp == before - 42 - attack, "L范围攻击实际使用装备伤害")
 	var defense: int = gear.bonuses().defense
 	check(defense > 0 and game.incoming_damage(20) == ceili(20.0 * 40.0 / (40.0 + defense)) and game.incoming_damage(1) == 1, "减伤计算生效且不能免疫全部伤害")
+	game.guards.tick(0.28)
+	check(enemy.hitstun_left == 0.0, "震荡硬直结束后守卫可以重新蓄力")
 	enemy.position = game.player_foot
 	enemy.damage = 20
 	enemy.behavior = "melee"
@@ -184,22 +193,20 @@ func run_checks() -> void:
 	# Trap hit also exercises the shared incoming-damage hook directly.
 	traps._try_hit(hazard, {"radius": 100.0, "duration": 0.0, "push": 0.0, "name": "测试陷阱"})
 	check(game.health == 100 - (ceili(20.0 * 40.0 / (40.0 + defense))), "地图陷阱实际经过装备减伤")
+	game.enter_region("grove")
+	game.boss_room.enter("H02")
 	game.health = 100
 	game.hurt_timer = 0
-	traps.slow_left = 0
 	var bosses = game.get_node("Bosses")
 	var boss: Dictionary = bosses.bosses.H02
 	var skill: Dictionary = bosses.Skills.current(boss)
-	var boss_position: Vector2 = boss.position
 	boss.position = game.player_foot + Vector2(70, 0)
 	bosses.Skills.lock(boss, game.player_foot)
 	boss.windup = 0.001
 	bosses.tick(0.01)
-	boss.position = boss_position
 	check(game.health == 100 - ceili(float(skill.damage) * 40.0 / (40.0 + defense)), "首领预警攻击实际经过装备减伤")
 	# Exercise real movement input rather than merely reading the computed speed.
-	enemy.position = game.player_foot + Vector2(700, 0)
-	game.player_foot = Maps.MAPS.grove.spawn * Maps.MAPS.grove.size
+	game.boss_room.leave()
 	foot = game.player_foot
 	await key(KEY_D) # key() releases after three frames; process is disabled here.
 	var held := InputEventKey.new()
@@ -235,3 +242,36 @@ func run_checks() -> void:
 	check(FileAccess.get_file_as_string(data.SAVE_PATH) == saved, "穿戴、战斗、跨图与重开未修改灵伴存档")
 	print("EQUIPMENT_RESULT: %d checks, %d failures" % [checks, failures])
 	await finish_checks()
+
+func check_synergies(gear) -> void:
+	check(gear.synergy_buttons.storm.button_pressed and gear.synergy_hint.text.contains("K / I 弹射"), "装备棱光长刀自动选中雷链弹射并显示键盘按键")
+	gear.equip_item("s3-boots")
+	await click(gear.synergy_buttons.frost)
+	check(gear.synergy_hint.text.contains("差镜潮 1 件") and gear.synergy_hint.text.contains("骨枝长戟"), "联动卡显示三件套距成型所缺件数和替代武器")
+	gear.equip_item("s3-ring")
+	await click(gear.synergy_buttons.frost)
+	check(gear.synergy_hint.text.begins_with("已激活") and gear.synergy_hint.text.contains("J 第三段"), "凑齐镜潮四件显示碎冰触发方式")
+	game.mouse_combat = true
+	game.interiors.state.archive = 3
+	game.interiors.state.quarry = 5
+	await click(gear.charm_button)
+	await click(gear.charm_buttons.archive)
+	await click(gear.charm_buttons.quarry)
+	await click(gear.charm_button)
+	check(gear.synergy_buttons.mirror.button_pressed and gear.synergy_hint.text.contains("右键 闪避后 左键 / F / 3"), "镜影印联动卡按鼠标模式显示跟斩按键")
+	check(gear.synergy_buttons.storm.tooltip_text.contains("Q / 3 弹射") and gear.synergy_buttons.crag.tooltip_text.contains("已激活  ·  破韧重置 R / 4"), "武器和重锻印联动同时点亮且按键切换")
+	await capture("synergies")
+	check(Rect2(0, 0, 1280, 720).encloses(gear.panel.get_global_rect()) and gear.panel.get_global_rect().encloses(gear.synergy_hint.get_global_rect()), "五枚流派徽标和提示完整位于装备面板内")
+	game.charms.mirror_left = 1.0
+	gear.effects.execution_ready = true
+	await click(gear.charm_button)
+	await click(gear.charm_buttons.archive)
+	check(game.charms.mirror_left == 0.0 and gear.effects.execution_ready, "仅卸下镜影印时清除镜影并保留重锻蓄势")
+	await click(gear.charm_buttons.quarry)
+	await click(gear.charm_button)
+	check(not gear.effects.execution_ready and gear.synergy_buttons.crag.tooltip_text.begins_with("缺坠岩重锤"), "卸下最后的重岳联动来源后清除双环强化")
+	game.interiors.state.archive = 0
+	game.interiors.state.quarry = 0
+	game.mouse_combat = false
+	gear.equip_item("s1-boots")
+	gear.equip_item("s2-ring")

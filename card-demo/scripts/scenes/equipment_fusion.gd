@@ -116,7 +116,9 @@ func fuse(target: String, mode: int, material: String) -> Dictionary:
 	var result_id := register_item(recipe.source, int(recipe.next_level))
 	game.inventory[target] -= 1
 	game.inventory[material] -= int(recipe.cost_count)
-	if mode == 0: game.consumed_gear += 1
+	if mode == 0:
+		game.book.codex.spent[Loot.base_item(material)] = true
+		game.consumed_gear += 1
 	game.inventory[result_id] = int(game.inventory.get(result_id, 0)) + 1
 	var slot := Catalog.slot(target)
 	if gear.equipped.get(slot, "") == target:

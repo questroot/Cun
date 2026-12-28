@@ -6,6 +6,13 @@ uniform vec4 view;
 uniform vec4 sky;
 uniform float clock;
 uniform float daylight;
+uniform sampler2D drift : filter_linear, repeat_enable;
+uniform sampler2D foliage : filter_linear, repeat_disable;
+uniform sampler2D branches : source_color, filter_linear, repeat_disable;
+uniform vec2 tile;
+uniform vec2 crown;
+uniform float canopy;
+uniform float wind;
 uniform vec2 hero;
 uniform bool water;
 uniform bool relief = true;
@@ -26,15 +33,22 @@ float falloff(float r2) {
 
 void fragment() {
 	vec2 p = view.xy + UV * view.zw;
-	vec3 base = texture(scenery, SCREEN_UV).rgb;
+	// The painted ground, buildings and foliage share the props' two-pixel grid.
+	// Actors, combat telegraphs and the HUD draw after this pass.
+	vec2 grid = (floor(p / 2.5) + 0.5) * 2.5;
+	vec2 step_px = 1.0 / (fwidth(UV) * view.zw);
+	// Snap to pixel centres, including on the boundary of two source texels.
+	vec2 shift = clamp(grid - view.xy, vec2(0.6), view.zw - 0.6) - (p - view.xy);
+	vec2 sample_uv = SCREEN_UV + floor(shift * step_px + 0.51) * SCREEN_PIXEL_SIZE;
+	vec3 base = texture(scenery, sample_uv).rgb;
 	// Read neighbouring texels for relief without filtering the visible artwork.
 	vec3 normal = vec3(0.0, 0.0, 1.0);
 	if (relief) {
-		vec2 texel = 2.5 * SCREEN_PIXEL_SIZE / (fwidth(UV) * view.zw);
+		vec2 texel = 2.5 * step_px * SCREEN_PIXEL_SIZE;
 		vec2 dx = vec2(texel.x, 0.0);
 		vec2 dy = vec2(0.0, texel.y);
-		vec2 slope = vec2(height_at(SCREEN_UV - dx) - height_at(SCREEN_UV + dx),
-			height_at(SCREEN_UV - dy) - height_at(SCREEN_UV + dy));
+		vec2 slope = vec2(height_at(sample_uv - dx) - height_at(sample_uv + dx),
+			height_at(sample_uv - dy) - height_at(sample_uv + dy));
 		normal = normalize(vec3(slope * 1.4, 1.0));
 	}
 
@@ -45,7 +59,27 @@ void fragment() {
 	color += base * sky.rgb * sun * 0.38 * daylight;
 	color += base * vec3(0.0,0.055,0.142) * (1.0 - daylight);
 	vec2 path = (p - hero + vec2(0.0, 28.0)) / vec2(455.0, 336.0);
-	color += falloff(dot(path, path)) * (base * vec3(0.45, 0.31, 0.14) + vec3(0.06, 0.042, 0.025));
+	float focus = falloff(dot(path, path));
+	// World-space gaps stay over the same ground as the camera moves.
+	// Fine leaves bend with the wind while the larger shadows stay anchored.
+	if (relief && canopy > 0.0) {
+		float sway = sin(2.5 * clock - dot(grid, vec2(0.006, 0.002))) * wind;
+		vec2 grove = grid * vec2(0.00044, 0.00074);
+		float opening = texture(drift, grove).g;
+		float leaves = texture(drift, grove * 6.6 + vec2(0.018 * sway, 0.0)).r;
+		float gaps = smoothstep(0.43, 0.72, opening * 0.76 + leaves * 0.24 + focus * 0.28);
+		vec3 shade = color * vec3(0.54, 0.69, 0.87) + vec3(0.017, 0.033, 0.052);
+		vec3 lit = color * vec3(1.13, 1.06, 0.95) + vec3(0.035, 0.023, 0.0);
+		color = mix(color, mix(shade, lit, gaps), canopy);
+		float slant = grid.x - grid.y * 0.82 + 3.0 * sway;
+		vec2 rays = texture(drift, vec2(slant / 1400.0, 0.31 + grid.y * 0.000027)).rg;
+		float shaft = smoothstep(0.52, 0.83, rays.r * 0.63 + rays.g * 0.37);
+		color += (1.0 - color) * vec3(1.0, 0.83, 0.48) * shaft * canopy * 0.37 * (1.0 - UV.y);
+	}
+	color += focus * (base * vec3(0.35, 0.24, 0.115) + vec3(0.055, 0.04, 0.022));
+	float distance_haze = (1.0 - smoothstep(0.0, 0.54, UV.y + 0.028 * haze)) * (1.0 - focus);
+	vec3 air = mix(vec3(0.13, 0.19, 0.32), vec3(0.45, 0.61, 0.69), daylight);
+	color = mix(color, air, distance_haze * (0.21 + 0.84 * sky.a));
 
 	float river = 0.0;
 	float waves = 0.0;
@@ -55,6 +89,8 @@ void fragment() {
 		vec2 q = floor(p / 2.5);
 		waves = sin(q.y * 1.52 + clock * 2.2 + sin(q.y * 0.35))
 			+ sin(q.y * 0.7 + q.x * 0.125 - clock * 1.7);
+		float glint = smoothstep(1.73 - 0.26 * wind, 1.98, waves);
+		color += vec3(0.42, 0.62, 0.70) * river * glint * (0.14 + 0.46 * daylight);
 	}
 	vec3 light = vec3(0.0);
 	for (int i = 0; i < count; i++) {
@@ -77,6 +113,21 @@ void fragment() {
 		light += glow * tint * abs(lamp.w) * (1.0 - 0.42 * daylight);
 	}
 	vec2 edge = 2.0 * UV - 1.0;
-	color *= 1.0 - 0.13 * smoothstep(0.45, 2.0, dot(edge, edge));
-	COLOR = vec4(color + (1.0 - 0.88 * color) * (1.0 - exp(-light * 1.32)), 1.0);
+	color *= 1.0 - 0.21 * smoothstep(0.45, 2.0, dot(edge, edge)) * (1.0 - focus);
+	color *= 1.0 - vec3(0.20, 0.15, 0.085) * smoothstep(0.78, 1.0, UV.y) * (1.0 - focus);
+	color += (1.0 - 0.88 * color) * (1.0 - exp(-light * 1.32));
+	// The near bank passes faster than the ground. Only frame patches of
+	// painted foliage, never put a new obstacle on a road or over an actor.
+	if (relief && tile.x >= 0.0 && UV.y > 0.78) {
+		vec2 land = clamp(grid / extent, vec2(0.004), vec2(0.996));
+		vec3 mask = texture(foliage, (tile + land) / 3.0).rgb;
+		float cover = smoothstep(0.02, 0.73, max(mask.b, mask.g));
+		float sway = sin(clock * 2.5 - grid.x * 0.006) * wind;
+		float u = fract((grid.x + view.x * 0.16 + sway * 6.0) / 425.0);
+		float v = 0.30 + (grid.y - view.y - view.w) / 440.0 + 0.06 * sin(view.y * 0.009 + grid.x * 0.004);
+		vec4 leaf = texture(branches, (crown + vec2(u, max(0.0, v))) / vec2(7.0, 4.0));
+		vec3 near_color = leaf.rgb * sky.rgb * vec3(0.32, 0.43, 0.56) + vec3(0.013, 0.03, 0.054);
+		color = mix(color, near_color, 0.88 * leaf.a * cover * smoothstep(0.78, 0.98, UV.y));
+	}
+	COLOR = vec4(color, 1.0);
 }

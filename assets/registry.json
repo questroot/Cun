@@ -813,16 +813,18 @@
       "path": "card-demo/assets/characters/bosses/H01.png",
       "kind": "image",
       "tags": [
-        "boss",
         "fudi",
-        "runtime"
+        "boss",
+        "runtime",
+        "generated",
+        "pixelfx"
       ],
-      "source": "用户提供：美术/怪物boss/H01.png",
+      "source": "output/imagegen/fudi-open/19_h01-knight.png · pixel-art/fudi-bosses/knight.mjs · pixel-art/fudi-bosses/forest.py",
       "license": "unknown",
       "author": "unknown",
-      "status": "draft",
-      "notes": "原样复制透明单帧美术；地图配置见docs/fudi-bosses.md。",
-      "sha256": "a332fcb03027364af18f94c3bf6f5ce9a891dd69938d31632f785e0be433be37"
+      "status": "review",
+      "notes": "从甲胄底稿取头、躯干、手臂、拳与腿五个部件，用 pixelfx 重绘日轮、残旗、斗篷、巨剑和目光，再由 forest.py 装配。透明单帧立绘。",
+      "sha256": "356ac0485e8047bc7f66d7737d53dffa3ccee95f0dc0d1ff305a6a3739e84842"
     },
     {
       "id": "asset_8aecfa937d7e2527",
@@ -919,7 +921,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set1-zhuiGui/s1-boots.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set1-zhuiGui/s1-boots.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -936,7 +938,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set1-zhuiGui/s1-legs.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set1-zhuiGui/s1-legs.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -953,7 +955,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set1-zhuiGui/s1-necklace.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set1-zhuiGui/s1-necklace.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -970,7 +972,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set1-zhuiGui/s1-ring.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set1-zhuiGui/s1-ring.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -987,7 +989,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set1-zhuiGui/s1-top.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set1-zhuiGui/s1-top.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1004,7 +1006,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set2-fengLu/s2-boots.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set2-fengLu/s2-boots.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1021,7 +1023,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set2-fengLu/s2-legs.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set2-fengLu/s2-legs.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1038,7 +1040,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set2-fengLu/s2-necklace.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set2-fengLu/s2-necklace.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1055,7 +1057,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set2-fengLu/s2-ring.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set2-fengLu/s2-ring.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1072,7 +1074,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set2-fengLu/s2-top.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set2-fengLu/s2-top.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1089,7 +1091,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set3-jingChao/s3-boots.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set3-jingChao/s3-boots.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1106,7 +1108,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set3-jingChao/s3-legs.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set3-jingChao/s3-legs.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1123,7 +1125,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set3-jingChao/s3-necklace.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set3-jingChao/s3-necklace.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1140,7 +1142,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set3-jingChao/s3-ring.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set3-jingChao/s3-ring.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1157,7 +1159,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/物品/set3-jingChao/s3-top.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/物品/set3-jingChao/s3-top.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1174,7 +1176,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/武器/w01-ashen-echo.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/武器/w01-ashen-echo.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1191,7 +1193,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/武器/w02-ruinsplitter.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/武器/w02-ruinsplitter.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1208,7 +1210,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/武器/w03-prism-saber.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/武器/w03-prism-saber.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1225,7 +1227,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/武器/w05-bone-halberd.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/武器/w05-bone-halberd.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1242,7 +1244,7 @@
         "loot",
         "equipment"
       ],
-      "source": "用户指定的仓库原图：美术/武器/w06-falling-crag.png",
+      "source": "用户指定的仓库原图：card-demo/games/fudi/art-source/武器/w06-falling-crag.png",
       "license": "unknown",
       "author": "unknown",
       "status": "draft",
@@ -1906,12 +1908,12 @@
         "generated",
         "lossless"
       ],
-      "source": "Existing gpt-image-2 gateway generation; output/imagegen/fudi-fine/",
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/09_archive.png",
       "license": "unknown",
       "author": "unknown",
       "status": "review",
-      "notes": "Nine finished map paintings requested for scene replacement, 2026-10-20. Lossless WebP decoded pixels verified against source PNG; hashes and reviewed navigation in adjacent manifest.json. Release rights not independently verified.",
-      "sha256": "90973747649b239d00350909a25210e26e2942c7a69dd57dc1eb8af3a524712b"
+      "notes": "福地十域底图，1536×1024。tools/prepare_fudi_maps.py 打包。无损 WebP，区域布局见同目录 manifest.json。",
+      "sha256": "1ffdd12ee8d2084749ae3d1fef53372c4b2070b76e7d5b9c7acedf149c560220"
     },
     {
       "id": "asset_32a265829b0006f3",
@@ -1924,12 +1926,12 @@
         "generated",
         "lossless"
       ],
-      "source": "Existing gpt-image-2 gateway generation; output/imagegen/fudi-fine/",
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/07_causeway.png",
       "license": "unknown",
       "author": "unknown",
       "status": "review",
-      "notes": "Nine finished map paintings requested for scene replacement, 2026-10-20. Lossless WebP decoded pixels verified against source PNG; hashes and reviewed navigation in adjacent manifest.json. Release rights not independently verified.",
-      "sha256": "67f48eeeee5be3a5e2caf78893a448382d6890d8de0c88f25005b2db38bea8a5"
+      "notes": "福地十域底图，1536×1024。tools/prepare_fudi_maps.py 打包。按通行图同步河道和岸边后进行无损 WebP 编码。",
+      "sha256": "190546db9138ec1f441fd39fb2f77f10000f31687d1188746e2639f68e31f69a"
     },
     {
       "id": "asset_fe331a556b44c105",
@@ -1942,12 +1944,12 @@
         "generated",
         "lossless"
       ],
-      "source": "Existing gpt-image-2 gateway generation; output/imagegen/fudi-fine/",
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/01_grove.png",
       "license": "unknown",
       "author": "unknown",
       "status": "review",
-      "notes": "Nine finished map paintings requested for scene replacement, 2026-10-20. Lossless WebP decoded pixels verified against source PNG; hashes and reviewed navigation in adjacent manifest.json. Release rights not independently verified.",
-      "sha256": "f3553c2f29bbd777935fc68bb3a8c6d4b736396abccfaf960030036cb661009a"
+      "notes": "福地十域底图，1536×1024。tools/prepare_fudi_maps.py 打包。无损 WebP，区域布局见同目录 manifest.json。",
+      "sha256": "ebad0b248a3e69be643abdf91a4a0fc6c1a11911d09dfe9ec55ca0bdd320775c"
     },
     {
       "id": "asset_9ec714d98248b3bc",
@@ -1960,12 +1962,12 @@
         "generated",
         "lossless"
       ],
-      "source": "Existing gpt-image-2 gateway generation; output/imagegen/fudi-fine/",
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/08_kilnwood.png",
       "license": "unknown",
       "author": "unknown",
       "status": "review",
-      "notes": "Nine finished map paintings requested for scene replacement, 2026-10-20. Lossless WebP decoded pixels verified against source PNG; hashes and reviewed navigation in adjacent manifest.json. Release rights not independently verified.",
-      "sha256": "436c89be2f7e75272cf73df0e2c6d479b4e112631f84d55d676787ad518ebb86"
+      "notes": "福地十域底图，1536×1024。tools/prepare_fudi_maps.py 打包。无损 WebP，区域布局见同目录 manifest.json。",
+      "sha256": "59484f98cdc6b7ab3a49d23dbb5f6dfd10b1ef5ac7eb58471ba4b06e76504e25"
     },
     {
       "id": "asset_0e59d6057666c095",
@@ -1978,12 +1980,12 @@
         "generated",
         "lossless"
       ],
-      "source": "Existing gpt-image-2 gateway generation; output/imagegen/fudi-fine/",
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/02_post.png",
       "license": "unknown",
       "author": "unknown",
       "status": "review",
-      "notes": "Nine finished map paintings requested for scene replacement, 2026-10-20. Lossless WebP decoded pixels verified against source PNG; hashes and reviewed navigation in adjacent manifest.json. Release rights not independently verified.",
-      "sha256": "34c2050777067d6b2a7c27d15a00117d504bdcdd390d34055828ab802eedc517"
+      "notes": "福地十域底图，1536×1024。tools/prepare_fudi_maps.py 打包。无损 WebP，区域布局见同目录 manifest.json。",
+      "sha256": "1f467ad31f25a2b0323cf13f7eae7586cdda572bc3db6b22133ad49350f97855"
     },
     {
       "id": "asset_960b36bf6cc51b83",
@@ -1996,12 +1998,12 @@
         "generated",
         "lossless"
       ],
-      "source": "Existing gpt-image-2 gateway generation; output/imagegen/fudi-fine/",
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/03_quarry.png",
       "license": "unknown",
       "author": "unknown",
       "status": "review",
-      "notes": "Nine finished map paintings requested for scene replacement, 2026-10-20. Lossless WebP decoded pixels verified against source PNG; hashes and reviewed navigation in adjacent manifest.json. Release rights not independently verified.",
-      "sha256": "129ae489614a5b232ae2bbbc5368f147fc3b860033e175d13a02263f981a9d75"
+      "notes": "福地十域底图，1536×1024。tools/prepare_fudi_maps.py 打包。无损 WebP，区域布局见同目录 manifest.json。",
+      "sha256": "8ba808f2e0fd15bdf209d4ff410849833556555161adfb9b455e54bcdf561642"
     },
     {
       "id": "asset_7946708d7de0c094",
@@ -2014,12 +2016,12 @@
         "generated",
         "lossless"
       ],
-      "source": "Existing gpt-image-2 gateway generation; output/imagegen/fudi-fine/",
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/05_refuge.png",
       "license": "unknown",
       "author": "unknown",
       "status": "review",
-      "notes": "Nine finished map paintings requested for scene replacement, 2026-10-20. Lossless WebP decoded pixels verified against source PNG; hashes and reviewed navigation in adjacent manifest.json. Release rights not independently verified.",
-      "sha256": "4f56119061083aed7b9c14834673873c8d6567791061d87360f52f2f2e0d1204"
+      "notes": "福地十域底图，1536×1024。tools/prepare_fudi_maps.py 打包。无损 WebP，区域布局见同目录 manifest.json。",
+      "sha256": "7b492ec30219d31f1332e4576c9057babcdb530314488b54cf8dca5a2952f587"
     },
     {
       "id": "asset_911f87439f76fd2f",
@@ -2032,12 +2034,12 @@
         "generated",
         "lossless"
       ],
-      "source": "Existing gpt-image-2 gateway generation; output/imagegen/fudi-fine/",
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/04_ruins.png",
       "license": "unknown",
       "author": "unknown",
       "status": "review",
-      "notes": "Nine finished map paintings requested for scene replacement, 2026-10-20. Lossless WebP decoded pixels verified against source PNG; hashes and reviewed navigation in adjacent manifest.json. Release rights not independently verified.",
-      "sha256": "44d3f16b76588602d6950e8f674137ac18ff2c74a5cfbd43b70281acdbb472f6"
+      "notes": "福地十域底图，1536×1024。tools/prepare_fudi_maps.py 打包。无损 WebP，区域布局见同目录 manifest.json。",
+      "sha256": "6dc161e4cac2a46a271cb59a7925611fb748225f6bc66974de724ab049b96273"
     },
     {
       "id": "asset_8fba303e084f0545",
@@ -2050,12 +2052,12 @@
         "generated",
         "lossless"
       ],
-      "source": "Existing gpt-image-2 gateway generation; output/imagegen/fudi-fine/",
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/06_wetland.png",
       "license": "unknown",
       "author": "unknown",
       "status": "review",
-      "notes": "Nine finished map paintings requested for scene replacement, 2026-10-20. Lossless WebP decoded pixels verified against source PNG; hashes and reviewed navigation in adjacent manifest.json. Release rights not independently verified.",
-      "sha256": "36805a42a466f02082b3ec2a225378028280587176a5a5fc5d534cffccd4e135"
+      "notes": "福地十域底图，1536×1024。tools/prepare_fudi_maps.py 打包。按通行图同步河道和岸边后进行无损 WebP 编码。",
+      "sha256": "6985752aef538aca16831f93dae86af268e732a608c8b5627921e4cb7033152b"
     },
     {
       "id": "asset_bd81f9cf05496952",
@@ -3316,6 +3318,960 @@
         "hybrid-v4"
       ],
       "notes": "三味线疾速摇滚; band opener: shamisen; 4/4; 72 bars; 12 instrumental parts; editable MIDI: tools/audio/scores/boss_H08.mid; human listening review pending"
+    },
+    {
+      "id": "asset_79c2ef1ef3b992b8",
+      "name": "snowridge",
+      "path": "card-demo/assets/backgrounds/fudi/snowridge.webp",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "map",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/10_snowridge.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地十域底图，1536×1024。tools/prepare_fudi_maps.py 打包。雪岭使用独立地形网格和雪地着色器。",
+      "sha256": "12e51bf9ee0243734590540256b88cbe7718050eeef301e00e01a701a7f91baa"
+    },
+    {
+      "id": "asset_a86d68b7b5930093",
+      "name": "H01",
+      "path": "card-demo/assets/backgrounds/fudi/arenas/H01.webp",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "arena",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/11_arenas-A.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地独立首领战场。tools/prepare_fudi_maps.py 裁取原画左上区域，去除拼缝后按最近邻缩放至 768×512。",
+      "sha256": "6e83ed013a363b8accd5c764c608619f087d590d835772380d9a2ec47a126b09"
+    },
+    {
+      "id": "asset_819be1bf748a6c8e",
+      "name": "H02",
+      "path": "card-demo/assets/backgrounds/fudi/arenas/H02.webp",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "arena",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/11_arenas-A.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地独立首领战场。tools/prepare_fudi_maps.py 裁取原画右上区域，去除拼缝后按最近邻缩放至 768×512。",
+      "sha256": "f0e48533fdc9452d8a7aed196f36de39a864599ca6b9daa528f6d9c357e946e9"
+    },
+    {
+      "id": "asset_532509c771bf7cba",
+      "name": "H03",
+      "path": "card-demo/assets/backgrounds/fudi/arenas/H03.webp",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "arena",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/11_arenas-A.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地独立首领战场。tools/prepare_fudi_maps.py 裁取原画左下区域，去除拼缝后按最近邻缩放至 768×512。",
+      "sha256": "ea80b04e4f830c84fea8811b77c57bb2f6e3829b70484ec6d1896e020d5899a7"
+    },
+    {
+      "id": "asset_14164a4520eb7147",
+      "name": "H04",
+      "path": "card-demo/assets/backgrounds/fudi/arenas/H04.webp",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "arena",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/11_arenas-A.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地独立首领战场。tools/prepare_fudi_maps.py 裁取原画右下区域，去除拼缝后按最近邻缩放至 768×512。",
+      "sha256": "d414f34b0f0a7a3256766b0aca6f2f0de329c93c0957037905341391165185a9"
+    },
+    {
+      "id": "asset_3a722d2b0a9b151a",
+      "name": "H05",
+      "path": "card-demo/assets/backgrounds/fudi/arenas/H05.webp",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "arena",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/12_arenas-B.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地独立首领战场。tools/prepare_fudi_maps.py 裁取原画左上区域，去除拼缝后按最近邻缩放至 768×512。",
+      "sha256": "0d0f2ce168ff36ca973277cb95791fffbbdaac4f8c3ab9f8eaaca2fa8603ca9b"
+    },
+    {
+      "id": "asset_6d3faa1b270ad134",
+      "name": "H06",
+      "path": "card-demo/assets/backgrounds/fudi/arenas/H06.webp",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "arena",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/12_arenas-B.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地独立首领战场。tools/prepare_fudi_maps.py 裁取原画右上区域，去除拼缝后按最近邻缩放至 768×512。",
+      "sha256": "a532c4c08fc909e86645825e3c25018b3375db62611f26142cf2cb1782cec9e6"
+    },
+    {
+      "id": "asset_567b2cd0142e85a7",
+      "name": "H07",
+      "path": "card-demo/assets/backgrounds/fudi/arenas/H07.webp",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "arena",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/12_arenas-B.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地独立首领战场。tools/prepare_fudi_maps.py 裁取原画左下区域，去除拼缝后按最近邻缩放至 768×512。",
+      "sha256": "2650a454e6100d210d2ba6209227fb56fbbf6696ef31f6aefb5aecdfe6cc6196"
+    },
+    {
+      "id": "asset_69b5d515cc4bea41",
+      "name": "H08",
+      "path": "card-demo/assets/backgrounds/fudi/arenas/H08.webp",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "arena",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/12_arenas-B.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地独立首领战场。tools/prepare_fudi_maps.py 裁取原画右下区域，去除拼缝后按最近邻缩放至 768×512。",
+      "sha256": "41df3338489805333511ff0f8fda876fe360d55604dbf12ceb98d5cd3b2fb21a"
+    },
+    {
+      "id": "asset_0b63c57928c2c683",
+      "name": "ruins",
+      "path": "card-demo/assets/fudi/interiors/ruins.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "interior",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/13_halls-a.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地室内前厅。tools/prepare_fudi_maps.py 裁取原画第 1 行左列，分段缩放至 320×144。",
+      "sha256": "2b0cd54a47e597e048fdf274fba271091bc760563b218a45735779346d9a09ae"
+    },
+    {
+      "id": "asset_28ec69000fe43616",
+      "name": "ruins_inner",
+      "path": "card-demo/assets/fudi/interiors/ruins_inner.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "interior",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/13_halls-a.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地室内内室。tools/prepare_fudi_maps.py 裁取原画第 1 行右列，分段缩放至 320×144。",
+      "sha256": "21ac5b33a21f4aeb826dba935eee0192d68e5c687c5ea17d876067b80e556c73"
+    },
+    {
+      "id": "asset_56f12c54dc2e5572",
+      "name": "refuge",
+      "path": "card-demo/assets/fudi/interiors/refuge.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "interior",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/13_halls-a.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地室内前厅。tools/prepare_fudi_maps.py 裁取原画第 2 行左列，分段缩放至 320×144。",
+      "sha256": "646c9532f5561e326e04e5ecb47b5a1f15aa6aea19fb7841519ab7438e817429"
+    },
+    {
+      "id": "asset_9768fdf91249bd3a",
+      "name": "refuge_inner",
+      "path": "card-demo/assets/fudi/interiors/refuge_inner.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "interior",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/13_halls-a.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地室内内室。tools/prepare_fudi_maps.py 裁取原画第 2 行右列，分段缩放至 320×144。",
+      "sha256": "4fac49ed41b9a3047641628f7d9932740d4df8145fc5bcb78edda41f502430a0"
+    },
+    {
+      "id": "asset_1f728168f1ca96f1",
+      "name": "wetland",
+      "path": "card-demo/assets/fudi/interiors/wetland.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "interior",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/13_halls-a.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地室内前厅。tools/prepare_fudi_maps.py 裁取原画第 3 行左列，分段缩放至 320×144。",
+      "sha256": "d515efaf073b25a5cefd41aeec3b8b8c12a2e9ad866513f3c8b9987be101a9f7"
+    },
+    {
+      "id": "asset_d92909071d62b762",
+      "name": "wetland_inner",
+      "path": "card-demo/assets/fudi/interiors/wetland_inner.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "interior",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/13_halls-a.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地室内内室。tools/prepare_fudi_maps.py 裁取原画第 3 行右列，分段缩放至 320×144。",
+      "sha256": "370b13ffd11d3e4d5a82f89bcea6999be77e011b458890bae2ec868a4fb74b00"
+    },
+    {
+      "id": "asset_4bf9c7f60d5292b1",
+      "name": "causeway",
+      "path": "card-demo/assets/fudi/interiors/causeway.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "interior",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/14_halls-b.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地室内前厅。tools/prepare_fudi_maps.py 裁取原画第 1 行左列，分段缩放至 320×144。",
+      "sha256": "0ea8f42aac3042c4a4960a2b4ace0726ec473a960294eb6f4be79320ce94a689"
+    },
+    {
+      "id": "asset_663557e5f4543f61",
+      "name": "causeway_inner",
+      "path": "card-demo/assets/fudi/interiors/causeway_inner.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "interior",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/14_halls-b.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地室内内室。tools/prepare_fudi_maps.py 裁取原画第 1 行右列，分段缩放至 320×144。",
+      "sha256": "79bc95d101b47194000ca81b210b71f297fb26f3a428bff484d92683d9bacd6f"
+    },
+    {
+      "id": "asset_7339fc6937766308",
+      "name": "kilnwood",
+      "path": "card-demo/assets/fudi/interiors/kilnwood.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "interior",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/14_halls-b.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地室内前厅。tools/prepare_fudi_maps.py 裁取原画第 2 行左列，分段缩放至 320×144。",
+      "sha256": "240ccfcf089f33a32100e2a95acc73104bcd141390dd16753eba6787b30859c6"
+    },
+    {
+      "id": "asset_2e7b440964e6cf9d",
+      "name": "kilnwood_inner",
+      "path": "card-demo/assets/fudi/interiors/kilnwood_inner.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "interior",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/14_halls-b.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地室内内室。tools/prepare_fudi_maps.py 裁取原画第 2 行右列，分段缩放至 320×144。",
+      "sha256": "6672ab568b683b7e32d8d7f6d969a3537927cf7b1433dd28343240fd18014b34"
+    },
+    {
+      "id": "asset_de8a983207d5efeb",
+      "name": "snowridge",
+      "path": "card-demo/assets/fudi/interiors/snowridge.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "interior",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/14_halls-b.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地室内前厅。tools/prepare_fudi_maps.py 裁取原画第 3 行左列，分段缩放至 320×144。",
+      "sha256": "75a9ef2d009ce5b2a9b785b9e1937a043f8dbcef5ca9650d2ab56ea47d777061"
+    },
+    {
+      "id": "asset_3013ec49561612e5",
+      "name": "snowridge_inner",
+      "path": "card-demo/assets/fudi/interiors/snowridge_inner.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "interior",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/14_halls-b.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "福地室内内室。tools/prepare_fudi_maps.py 裁取原画第 3 行右列，分段缩放至 320×144。",
+      "sha256": "540778fa46d53ad3093f2ce421d625f04ee248874723f5bea2b02f3eb578293f"
+    },
+    {
+      "id": "asset_e81ba790d25495a8",
+      "name": "fudi-traveler",
+      "path": "card-demo/assets/characters/hero/fudi-traveler.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hero",
+        "spritesheet",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/16_hero-walk.png, output/imagegen/fudi-open/18_hero-idle.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "pixel-art/fudi-hero/bake_traveler.py 重组八向角色并适配装备染色。基础站姿及行走，共 65 帧。",
+      "sha256": "b7fd5190b4a857527e98aeb73910f20514acc3b365e85777c6968464c0d06b9d"
+    },
+    {
+      "id": "asset_3901d6dc5791a255",
+      "name": "fudi-attacks",
+      "path": "card-demo/assets/characters/hero/fudi-attacks.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hero",
+        "spritesheet",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/18_hero-idle.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "pixel-art/fudi-hero/bake_traveler.py 重组八向角色并适配装备染色。按站姿拆分人物部件，组合九组出招动作，共 432 帧。",
+      "sha256": "cac218ddbee6a90c3161a321fa2eefdc5c50360338cdb5fa90c9bd9624af82d6"
+    },
+    {
+      "id": "asset_4e6fe7b50f4e8ce0",
+      "name": "fudi-dodge",
+      "path": "card-demo/assets/characters/hero/fudi-dodge.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hero",
+        "spritesheet",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/18_hero-idle.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "pixel-art/fudi-hero/bake_traveler.py 重组八向角色并适配装备染色。按站姿拆分人物部件，组合基础及五种持械闪避，共 192 帧。",
+      "sha256": "b54c3ff9a5e7a1092d66df55970fe66f5cfface3d1749336e2c8dc3dc30baa37"
+    },
+    {
+      "id": "asset_abdb6effa67baad3",
+      "name": "w01-ashen-echo",
+      "path": "card-demo/assets/characters/hero/w01-ashen-echo.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hero",
+        "spritesheet",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/16_hero-walk.png, output/imagegen/fudi-open/18_hero-idle.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "pixel-art/fudi-hero/bake_traveler.py 重组八向角色并适配装备染色。持械站姿、行走和五组近战动作，共 305 帧。",
+      "sha256": "ad0b6ef6b1a27ebe6d0e5fcd181fdc1caee986a2e57f4f060e4c362b5f914eb7"
+    },
+    {
+      "id": "asset_b14b280a24fae720",
+      "name": "w02-ruinsplitter",
+      "path": "card-demo/assets/characters/hero/w02-ruinsplitter.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hero",
+        "spritesheet",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/16_hero-walk.png, output/imagegen/fudi-open/18_hero-idle.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "pixel-art/fudi-hero/bake_traveler.py 重组八向角色并适配装备染色。持械站姿、行走和五组近战动作，共 305 帧。",
+      "sha256": "2ba56b920e0c30cac84614cc04dde020585a23cd58385edab16757eb669ae584"
+    },
+    {
+      "id": "asset_5aa5aae93c5ba665",
+      "name": "w03-prism-saber",
+      "path": "card-demo/assets/characters/hero/w03-prism-saber.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hero",
+        "spritesheet",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/16_hero-walk.png, output/imagegen/fudi-open/18_hero-idle.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "pixel-art/fudi-hero/bake_traveler.py 重组八向角色并适配装备染色。持械站姿、行走和五组近战动作，共 305 帧。",
+      "sha256": "66af3a1d4176a8737e9d7091919141b90c8fa49225279dde9663ec872be2c799"
+    },
+    {
+      "id": "asset_183de336fd6fe9a2",
+      "name": "w05-bone-halberd",
+      "path": "card-demo/assets/characters/hero/w05-bone-halberd.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hero",
+        "spritesheet",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/16_hero-walk.png, output/imagegen/fudi-open/18_hero-idle.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "pixel-art/fudi-hero/bake_traveler.py 重组八向角色并适配装备染色。持械站姿、行走和五组近战动作，共 305 帧。",
+      "sha256": "57fd6fa217df5eeb45b34cc1f0cc350836c4d9182f398f91013ca6aa76420aec"
+    },
+    {
+      "id": "asset_689844ae1626c6db",
+      "name": "w06-falling-crag",
+      "path": "card-demo/assets/characters/hero/w06-falling-crag.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hero",
+        "spritesheet",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/16_hero-walk.png, output/imagegen/fudi-open/18_hero-idle.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "pixel-art/fudi-hero/bake_traveler.py 重组八向角色并适配装备染色。持械站姿、行走和五组近战动作，共 305 帧。",
+      "sha256": "73d72e5bf6648d338d210bb3c8100351be561f40dd09b6b7c5982232d6666ee0"
+    },
+    {
+      "id": "asset_14119267b8d2be5f",
+      "name": "fudi-motion-base",
+      "path": "card-demo/assets/characters/hero/fudi-motion-base.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hero",
+        "spritesheet",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/17_hero-run.png, output/imagegen/fudi-open/18_hero-idle.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "pixel-art/fudi-hero/bake_traveler.py 重组八向角色并适配装备染色。待机、急停、转向和奔跑，共 136 帧。",
+      "sha256": "0a47d1ea9a934c83886ba7ca2bc04b4b63bab90523aedfaf2380df6ec30faf96"
+    },
+    {
+      "id": "asset_af3129e28292d3e3",
+      "name": "fudi-motion-w01",
+      "path": "card-demo/assets/characters/hero/fudi-motion-w01.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hero",
+        "spritesheet",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/17_hero-run.png, output/imagegen/fudi-open/18_hero-idle.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "pixel-art/fudi-hero/bake_traveler.py 重组八向角色并适配装备染色。待机、急停、转向和奔跑，共 136 帧。",
+      "sha256": "6214fa32196997ad27812d89e1826beefa0e542956ea1710fb81987e28dde604"
+    },
+    {
+      "id": "asset_e7c8245e8780c5e8",
+      "name": "fudi-motion-w02",
+      "path": "card-demo/assets/characters/hero/fudi-motion-w02.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hero",
+        "spritesheet",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/17_hero-run.png, output/imagegen/fudi-open/18_hero-idle.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "pixel-art/fudi-hero/bake_traveler.py 重组八向角色并适配装备染色。待机、急停、转向和奔跑，共 136 帧。",
+      "sha256": "b1a79d0f8d0bd22c4cefdbfe9be80a8c64ba36bde69296a8c6232bc9361a78d0"
+    },
+    {
+      "id": "asset_fbb6bf023238fed1",
+      "name": "fudi-motion-w03",
+      "path": "card-demo/assets/characters/hero/fudi-motion-w03.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hero",
+        "spritesheet",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/17_hero-run.png, output/imagegen/fudi-open/18_hero-idle.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "pixel-art/fudi-hero/bake_traveler.py 重组八向角色并适配装备染色。待机、急停、转向和奔跑，共 136 帧。",
+      "sha256": "a87c0705c1190a8ab9ed501726e092fc83f3ce29e90fa7f6d508ec7bfd290e4e"
+    },
+    {
+      "id": "asset_9f4e1364840c02a0",
+      "name": "fudi-motion-w05",
+      "path": "card-demo/assets/characters/hero/fudi-motion-w05.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hero",
+        "spritesheet",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/17_hero-run.png, output/imagegen/fudi-open/18_hero-idle.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "pixel-art/fudi-hero/bake_traveler.py 重组八向角色并适配装备染色。待机、急停、转向和奔跑，共 136 帧。",
+      "sha256": "7b6e05763284a245ec6cf908e44caf8e8d2a7ccf80a7f72019879728515c2b5b"
+    },
+    {
+      "id": "asset_7aad32e690312210",
+      "name": "fudi-motion-w06",
+      "path": "card-demo/assets/characters/hero/fudi-motion-w06.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hero",
+        "spritesheet",
+        "generated",
+        "lossless"
+      ],
+      "source": "gpt-image-2.6-flare · output/imagegen/fudi-open/17_hero-run.png, output/imagegen/fudi-open/18_hero-idle.png",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "pixel-art/fudi-hero/bake_traveler.py 重组八向角色并适配装备染色。待机、急停、转向和奔跑，共 136 帧。",
+      "sha256": "7b014f6d787a866c7d6fcee21ba8541195f81eeee762bb824f24de3471eb78cf"
+    },
+    {
+      "id": "asset_0a913300dc30fdbd",
+      "name": "残旗剑士动作",
+      "path": "card-demo/assets/fudi/boss-motion/H01.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "boss",
+        "spritesheet",
+        "generated",
+        "pixelfx"
+      ],
+      "source": "output/imagegen/fudi-open/19_h01-knight.png · pixel-art/fudi-bosses/knight.mjs · pixel-art/fudi-bosses/forest.py",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "从甲胄底稿取头、躯干、手臂、拳与腿五个部件，用 pixelfx 重绘日轮、残旗、斗篷、巨剑和目光，再由 forest.py 装配。与同目录 H01.json 的 76 个分层姿势配套。",
+      "sha256": "7f43308b64d24555e32bfd447680ba3c98830f4b0576cc7e93207502ada9c1bc"
+    },
+    {
+      "id": "asset_56bc1c5897d3a639",
+      "name": "街坊与行旅",
+      "path": "card-demo/assets/fudi/passers.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "npc",
+        "spritesheet",
+        "generated"
+      ],
+      "source": "output/imagegen/fudi-open/20_townsfolk.png · tools/prepare_fudi_maps.py",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "16 名街坊与行旅共用 4 × 4 图集，每格 64 × 64 像素。",
+      "sha256": "32d5f7463e8440499fa249c12d16728199659b3c7c0cecc16facedb1bac63c7b"
+    },
+    {
+      "id": "asset_4aa9c602b034f998",
+      "name": "宝石商人琢玉",
+      "path": "card-demo/assets/fudi/jeweler.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "npc",
+        "pixel-art"
+      ],
+      "source": "card-demo/assets/fudi/passers.png · pixel-art/fudi-jeweler/build.py",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "在街坊图集第六格工匠的基础上绘制翡翠围裙、玉簪、工具和切面宝石，供赤岩钟楼商人和切割界面使用。",
+      "sha256": "81c65a8325c7583b0b37ca47a7991cef1a147364e2e70fc5a2e9c8d6f47aa339"
+    },
+    {
+      "id": "asset_92d4ae8986f090b9",
+      "name": "福地青玉界面",
+      "path": "card-demo/assets/fudi/jade-hud.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hud",
+        "spritesheet",
+        "pixel-art"
+      ],
+      "source": "pixel-art/fudi-hud/build.py",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "使用 pixel-art-studio 绘制野外界面框饰、按钮及状态条。",
+      "sha256": "6e376770bfe9b9994cd2321686212c78257e40233af124b6a5a6bd11f2913626"
+    },
+    {
+      "id": "asset_5d800aee4f765267",
+      "name": "矿脉与采集碎片",
+      "path": "card-demo/assets/fudi/minerals.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "harvest",
+        "spritesheet",
+        "pixel-art"
+      ],
+      "source": "pixel-art/fudi-minerals/build.py",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "四类矿脉、破损状态、矿石碎片与伐木效果。",
+      "sha256": "3526218f8c1487b0215beb12d32a6448a48228046e048fbdc3214e70489f4942"
+    },
+    {
+      "id": "asset_c52641442ec5eed5",
+      "name": "街屋地基与石阶",
+      "path": "card-demo/assets/fudi/terrain/footings.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "terrain",
+        "building",
+        "spritesheet"
+      ],
+      "source": "card-demo/assets/fudi/fine/buildings/ · pixel-art/fudi-footings/build.py",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "按八种街屋的底部轮廓烘焙贴地暗带，绘制石阶、碎石和草簇。每格 176 × 80 像素。",
+      "sha256": "3ab11addd7ae10da86e4b3a5a8c1ec359db8d31fe81634981dc25c977875cd90"
+    },
+    {
+      "id": "asset_f4114d264051a74b",
+      "name": "小地图建筑图标",
+      "path": "card-demo/assets/fudi/terrain/roofs.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "minimap",
+        "building",
+        "spritesheet"
+      ],
+      "source": "pixel-art/fudi-terrain/roofs.py",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "按十域顺序排列的十种屋顶图标，每格 24 × 18 像素。",
+      "sha256": "36067923d84f0d9bfc91e18a85aae943ef74e24adadab43912c66527a8a3271e"
+    },
+    {
+      "id": "asset_d9c646ec7141de29",
+      "name": "首领卡牌",
+      "path": "card-demo/assets/fudi/boss-cards.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "boss",
+        "ui",
+        "spritesheet"
+      ],
+      "source": "card-demo/assets/fudi/boss-ultimate.png · pixel-art/fudi-bosses/cards.py",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "八张卡牌，每张 48 × 64 像素，纹章取自各首领绝技。",
+      "sha256": "35c00d6e3981cc8cff1409b6403e64dcebcf91cb1124dd3684317d2cee521cc7"
+    },
+    {
+      "id": "asset_8d44d995f6570669",
+      "name": "奥术光束",
+      "path": "card-demo/assets/effects/boss-areas/ritual-arcane-beam.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "boss",
+        "effects",
+        "spritesheet",
+        "pixelfx"
+      ],
+      "source": "pixelfx · arcane/arcane-beam",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "由 pixelfx 渲染，重排为四列共 16 帧，供首领的十字裂空使用。",
+      "sha256": "b74f9cca468bad54c2e4ed9db0a1bf61030cb98cd271fc5d55f070284d4ee65d"
+    },
+    {
+      "id": "asset_82fca9c5f9bb26b2",
+      "name": "圣光柱",
+      "path": "card-demo/assets/effects/boss-areas/ritual-holy-pillar.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "boss",
+        "effects",
+        "spritesheet",
+        "pixelfx"
+      ],
+      "source": "pixelfx · holy/holy-pillar",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "由 pixelfx 渲染，重排为四列共 24 帧，供首领的八方镇狱使用。",
+      "sha256": "ec1838ba2740c70c8722beb1870a9f67d5e6d6f59551bdbefff46f9b382942ec"
+    },
+    {
+      "id": "asset_5c036443bbdd3fec",
+      "name": "火陨石",
+      "path": "card-demo/assets/effects/boss-areas/ritual-meteor.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "boss",
+        "effects",
+        "spritesheet",
+        "pixelfx"
+      ],
+      "source": "pixelfx · fire/meteor",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "由 pixelfx 渲染，重排为四列共 24 帧，供首领的三星陨火使用。",
+      "sha256": "f30a63aa82693faaabe5c911373b1edb191c4cc1221f189a6dea4aadc3c179aa"
+    },
+    {
+      "id": "asset_9bbfb5218ef6108a",
+      "name": "雷击",
+      "path": "card-demo/assets/effects/boss-areas/ritual-thunderclap.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "boss",
+        "effects",
+        "spritesheet",
+        "pixelfx"
+      ],
+      "source": "pixelfx · lightning/thunderclap",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "由 pixelfx 渲染，重排为四列共 12 帧，供首领的八方镇狱和十字裂空使用。",
+      "sha256": "b04bd192050668e9c8973ba5cbad96865a2ce5130e4bff97d7c0a9720a98af4a"
+    },
+    {
+      "id": "asset_b1883fb62c7bf3ee",
+      "name": "原石与宝石图标",
+      "path": "card-demo/assets/fudi/gems.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "gems",
+        "spritesheet",
+        "pixel-art"
+      ],
+      "source": "pixel-art/fudi-gems/build.py",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "原石及五种切割宝石，每格 48 × 48 像素。",
+      "sha256": "0defcf82d172e474f4dbcf10925af99f3315a967e1090ad61a698d1ba5a79350"
+    },
+    {
+      "id": "asset_5ebee9a9777d2f2f",
+      "name": "切面宝石旋转",
+      "path": "card-demo/assets/fudi/gem-turn.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "gems",
+        "spritesheet",
+        "pixel-art"
+      ],
+      "source": "pixel-art/fudi-gems/build.py",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "五种宝石，每种 24 帧，每格 80 × 80 像素。",
+      "sha256": "b45baa87f808f61d48878503e1e0bb55f50de99188f8b08ebe86474f2f8e4b0b"
+    },
+    {
+      "id": "asset_b1f18828aeddf76b",
+      "name": "宝石切割台",
+      "path": "card-demo/assets/fudi/gem-cut.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "gems",
+        "spritesheet",
+        "pixel-art"
+      ],
+      "source": "pixel-art/fudi-gems/build.py",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "砂轮、切削碎片与火花共 32 帧，每格 212 × 164 像素。",
+      "sha256": "af5b8426c6e63b7e65f522edb8d238f5a3edc84d78436116bbb5ce8bc96d2313"
+    },
+    {
+      "id": "asset_f28aaaeddfb0e381",
+      "name": "福地异常状态图标",
+      "path": "card-demo/assets/fudi/status-icons.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "hud",
+        "spritesheet",
+        "pixel-art"
+      ],
+      "source": "pixel-art/fudi-status-icons/build.py",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "玩家与敌人共用的灼烧、中毒、冰冻、眩晕、减速、感电状态图集。每格 24 × 24 像素。",
+      "sha256": "7cf821a2d1d5aea3edc63510ac9e6c201cfa984168ffd595dfa8d6a934561fc8"
+    },
+    {
+      "id": "asset_4db8a42246ee6a55",
+      "name": "福地四季花木",
+      "path": "card-demo/assets/fudi/terrain/flowers.png",
+      "kind": "image",
+      "tags": [
+        "fudi",
+        "terrain",
+        "spritesheet",
+        "pixel-art"
+      ],
+      "source": "pixel-art/fudi-terrain/flowers.py",
+      "license": "unknown",
+      "author": "unknown",
+      "status": "review",
+      "notes": "四种街屋盆栽和八种野花、蕨草、芦苇及浆果枝。春夏秋冬四行，每格 48 × 48 像素。",
+      "sha256": "e5d74a3ba456d322058a84a48505cc1c9a8739063f54da9682342fe2b60cbf56"
     }
   ]
 }

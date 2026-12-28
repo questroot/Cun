@@ -99,32 +99,33 @@ func run_checks() -> void:
 		check(valid and seen.size() == (1 if id in ["H07", "H08"] else 6), "首领1000次均掉一件对应装备 " + id)
 	check(all_seen.size() == 30, "全部30张物品图片均可实际抽到")
 	# Exercise death and pickup via the live game, including both random branches.
-	game.states.grove.pickups.clear()
-	var foot: Vector2 = Maps.MAPS.grove.spawn * Maps.MAPS.grove.size
+	game.enter_region("kilnwood")
+	game.states.kilnwood.pickups.clear()
+	var foot: Vector2 = Maps.MAPS.kilnwood.spawn * Maps.MAPS.kilnwood.size
 	game.player_foot = foot
 	game.facing = Vector2.RIGHT
 	for wanted: bool in [false, true]:
-		game.states.grove.enemies = [game.Guards.create(foot + Vector2(80, 0), "melee").merged({"hp": 1, "flash": 0.0, "drop": "dewleaf"}, true)]
+		game.states.kilnwood.enemies = [game.Guards.create(foot + Vector2(80, 0), "melee").merged({"hp": 1, "flash": 0.0, "drop": "dewleaf"}, true)]
 		set_next_drop(wanted)
 		game.cooldowns.j = 0.0
-		check(game.attack("j") and game.states.grove.enemies.is_empty(), "真实战斗入口击杀小怪，掉落分支 " + str(wanted))
-		check(equipment("grove").size() == (1 if wanted else 0) and game.states.grove.pickups.size() == (2 if wanted else 0), "随机命中才掉装备和天气材料 " + str(wanted))
-	var drops := equipment("grove")
-	var pickup_count: int = game.states.grove.pickups.size()
+		check(game.attack("j") and game.states.kilnwood.enemies.is_empty(), "真实战斗入口击杀小怪，掉落分支 " + str(wanted))
+		check(equipment("kilnwood").size() == (1 if wanted else 0) and game.states.kilnwood.pickups.size() == (2 if wanted else 0), "随机命中才掉装备和天气材料 " + str(wanted))
+	var drops := equipment("kilnwood")
+	var pickup_count: int = game.states.kilnwood.pickups.size()
 	game._remove_dead()
-	check(game.states.grove.pickups.size() == pickup_count, "重复清理尸体不能再抽奖")
+	check(game.states.kilnwood.pickups.size() == pickup_count, "重复清理尸体不能再抽奖")
 	var pickup: Dictionary = drops[0]
 	var item: String = pickup.item
-	check(Maps.walkable("grove", pickup.position, 28), "装备落在可拾取的合法地面")
+	check(Maps.walkable("kilnwood", pickup.position, 28), "装备落在可拾取的合法地面")
 	game.player_foot = foot
 	await capture("monster_drop")
 	game.player_foot = pickup.position
 	game._collect_nearby()
-	check(game.inventory[item] == 1 and equipment("grove").is_empty(), "靠近图标实际拾取入行囊")
+	check(game.inventory[item] == 1 and equipment("kilnwood").is_empty(), "靠近图标实际拾取入行囊")
 	game._collect_nearby()
 	check(game.inventory[item] == 1, "重复拾取不增加装备")
 	game.enter_region("post")
-	game.enter_region("grove")
+	game.enter_region("kilnwood")
 	check(game.inventory[item] == 1, "跨地图保留装备")
 	# Each real boss death pays once, including when deaths are settled off-region.
 	var bosses = game.get_node("Bosses")
@@ -152,11 +153,17 @@ func run_checks() -> void:
 		game.states.quarry.pickups.append({"item": ["s2-top", "s2-ring", "w06-falling-crag"][i], "position": game.player_foot + Vector2(100 + 140 * i, 0), "boss_drop": true})
 	await capture("boss_loot")
 	game.open_journal()
-	check(game.journal_text.text.contains(Loot.ITEMS[item].name), "物品页有装备数量与图片")
+	game.book.select_item(item)
+	var tile: Button = game.book.item_buttons[item]
+	check(tile.icon == Loot.ITEMS[item].icon and tile.get_child(0).text == str(game.inventory[item]) and game.journal_text.text.contains(Loot.ITEMS[item].name), "物品格显示装备图标和数量，详情显示对应名称")
 	game.book.select_page(3)
 	check(game.journal_text.text.contains("小怪35%") and game.journal_text.text.contains("Boss必掉1件"), "帮助页保留完整掉率规则")
 	await capture("inventory")
 	game.journal.hide()
+	for town: String in Maps.TOWNS:
+		check(not Loot.summary(town).contains("小怪") and Loot.summary(town).contains("普通箱"), town + " 安全城镇只列可得装备")
+	check(not Loot.summary("post").contains("100%") and not Loot.summary("ruins").contains("100%"), "无战场城镇不提示首领掉落")
+	check(Loot.summary("refuge").contains("烽炉") and Loot.summary("snowridge").contains("镜潮"), "不同于当地的首领奖池会单独注明")
 	game.tools.atlas.open("quarry")
 	var map_text := ""
 	for child in game.tools.atlas.detail.get_children():

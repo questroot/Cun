@@ -5,9 +5,22 @@ const Loot = preload("res://scripts/scenes/loot_catalog.gd")
 const UI = preload("res://scripts/scenes/exploration_style.gd")
 const Hero = preload("res://scripts/scenes/fudi_hero.gd")
 const Effects = preload("res://scripts/scenes/equipment_effects.gd")
+const Hotbar = preload("res://scripts/scenes/fudi_hotbar.gd")
 const Fusion = preload("res://scripts/scenes/equipment_fusion.gd")
+const Gems = preload("res://scripts/scenes/fudi_gems.gd")
+const GemSlots = preload("res://scripts/scenes/fudi_gem_slots.gd")
+const SYNERGIES := {
+	"fire": ["风火聚爆", 6], "mirror": ["镜影看破", 7], "storm": ["雷链弹射", 5],
+	"frost": ["寒霜碎冰", 16], "crag": ["重岳破韧", 2],
+}
 var game
 var equipped: Dictionary = {}
+var gems := Gems.new()
+var gem_view: GemSlots
+var gem_button: Button
+var gem_icons := {}
+var outfit_dye := "locked"
+var dye_button: Button
 var selected := ""
 var filter_slot := ""
 var modal: Control
@@ -31,6 +44,8 @@ var close_button: Button
 var entry_button: Button
 var effects: Effects
 var special_label: Label
+var synergy_buttons := {}
+var synergy_hint: Label
 var set_label: Label
 var equipment_view: HBoxContainer
 var effects_view: RichTextLabel
@@ -65,7 +80,7 @@ func is_open() -> bool:
 	return modal != null and modal.visible
 
 func bonuses() -> Dictionary:
-	return Catalog.loadout_stats(equipped)
+	return gems.bonuses(equipped)
 
 func sync_appearance() -> void:
 	var weapon := effects.weapon()
@@ -74,7 +89,17 @@ func sync_appearance() -> void:
 		sheet = load("res://assets/characters/hero/%s.png" % weapon)
 	for actor: Hero in [game.model, game.interiors.hero, game.interiors.reflection, equipped_portrait]:
 		if actor.weapon_art != sheet: actor.set_weapon(sheet)
-		actor.dress(equipped)
+		actor.dress(equipped, outfit_dye == "on")
+
+func _toggle_dye() -> void:
+	outfit_dye = "off" if outfit_dye == "on" else "on"
+	sync_appearance()
+	_refresh_dye()
+	game.persistence.request_save()
+
+func _refresh_dye() -> void:
+	dye_button.visible = outfit_dye != "locked"
+	dye_button.text = "上衣 · 绛雪" if outfit_dye == "on" else "上衣 · 原色"
 
 func equip_item(item: String) -> bool:
 	var key := Catalog.slot(item)
@@ -109,6 +134,7 @@ func open() -> void:
 		return
 	refresh()
 	modal.show()
+	game.sound_requested.emit("ui_scroll")
 	game.model.update_movement(Vector2.ZERO, 0)
 	close_button.grab_focus()
 
@@ -165,10 +191,15 @@ func _build() -> void:
 	layout.add_child(heading)
 	var title := _label(heading, "人物装备", 28, Color("#f4daa0"))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dye_button = UI.button("", _toggle_dye)
+	dye_button.tooltip_text = "切换上衣原色与绛雪。穿戴上衣后生效。"
+	heading.add_child(dye_button)
 	effects_button = UI.button("套装与特效", func() -> void: show_view("equipment" if effects_view.visible else "effects"))
 	heading.add_child(effects_button)
 	fusion_button = UI.button("装备融合", func() -> void: show_view("equipment" if fusion.view.visible else "fusion"))
 	heading.add_child(fusion_button)
+	gem_button = UI.button("宝石镶嵌", func() -> void: show_view("equipment" if gem_view.visible else "gems"))
+	heading.add_child(gem_button)
 	charm_button = UI.button("地脉护符", func() -> void: show_view("equipment" if charm_view.visible else "charms"))
 	heading.add_child(charm_button)
 	close_button = UI.button("继续探索  C / Esc", close)
@@ -214,6 +245,11 @@ func _build() -> void:
 		button.add_theme_font_size_override("font_size", 15)
 		(left if i < 3 else right).add_child(button)
 		slot_buttons[key] = button
+		if key in Gems.SLOTS:
+			var icon := _art(button, null, Vector2(28, 28))
+			icon.position = Vector2(5, 5)
+			icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			gem_icons[key] = icon
 	stats_label = _label(character, "", 18, Color("#f0d89e"))
 	stats_label.custom_minimum_size.y = 90
 	set_label = _label(character, "", 16, Color("#9ebbb6"))
@@ -234,7 +270,7 @@ func _build() -> void:
 		refresh())
 	bag_heading.add_child(filter)
 	scroll = ScrollContainer.new()
-	scroll.custom_minimum_size.y = 200
+	scroll.custom_minimum_size.y = 150
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	bag.add_child(scroll)
@@ -249,10 +285,12 @@ func _build() -> void:
 	empty_label = _label(contents, "", 19, Color("#a5beb6"))
 	empty_label.custom_minimum_size.y = 80
 	var details := PanelContainer.new()
-	details.add_theme_stylebox_override("panel", UI.panel(Color("#1a353a")))
+	var detail_skin := UI.panel(Color("#1a353a"))
+	detail_skin.set_content_margin_all(12)
+	details.add_theme_stylebox_override("panel", detail_skin)
 	bag.add_child(details)
 	var detail_layout := VBoxContainer.new()
-	detail_layout.add_theme_constant_override("separation", 6)
+	detail_layout.add_theme_constant_override("separation", 5)
 	details.add_child(detail_layout)
 	var summary := HBoxContainer.new()
 	detail_layout.add_child(summary)
@@ -264,6 +302,7 @@ func _build() -> void:
 	detail_stats = _label(words, "", 16)
 	comparison = _label(detail_layout, "", 16, Color("#9fc8c0"))
 	comparison.custom_minimum_size.y = 42
+	comparison.mouse_filter = Control.MOUSE_FILTER_PASS
 	special_label = _label(detail_layout, "", 15, Color("#e6d099"))
 	special_label.max_lines_visible = 3
 	special_label.custom_minimum_size.y = 40
@@ -272,10 +311,31 @@ func _build() -> void:
 	detail_layout.add_child(actions)
 	equip_button = UI.button("穿戴装备", func() -> void: equip_item(selected))
 	unequip_button = UI.button("卸下装备", func() -> void: unequip_slot(Catalog.slot(selected)))
+	# Keep the adjacent action in place when 已穿戴 uses the narrower disabled style.
+	equip_button.custom_minimum_size.x = 108
+	unequip_button.custom_minimum_size.x = 108
 	actions.add_child(equip_button)
 	actions.add_child(unequip_button)
 	fuse_item_button = UI.button("融合此装备", func() -> void: fusion.open_for(selected))
 	actions.add_child(fuse_item_button)
+	var badges := HBoxContainer.new()
+	detail_layout.add_child(badges)
+	for id: String in SYNERGIES:
+		var badge := UI.button("", _show_synergy.bind(id))
+		badge.toggle_mode = true
+		badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		badge.custom_minimum_size.y = 32
+		badge.icon = Hotbar.icon(SYNERGIES[id][1])
+		badge.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		badge.add_theme_font_size_override("font_size", 14)
+		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+			var skin := UI.hud_panel(Color("#11282e") if state == "normal" else Color("#315456"))
+			skin.set_content_margin_all(4)
+			if state.ends_with("pressed"): skin.border_color = Color("#f4daa0")
+			badge.add_theme_stylebox_override(state, skin)
+		badges.add_child(badge)
+		synergy_buttons[id] = badge
+	synergy_hint = _label(detail_layout, "", 15, Color("#e7d9aa"))
 	effects_view = RichTextLabel.new()
 	effects_view.bbcode_enabled = true
 	effects_view.custom_minimum_size.y = 508
@@ -284,6 +344,9 @@ func _build() -> void:
 	layout.add_child(effects_view)
 	effects_view.hide()
 	fusion.build(layout)
+	gem_view = GemSlots.new()
+	layout.add_child(gem_view)
+	gem_view.build(self)
 	charm_view = VBoxContainer.new()
 	charm_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	charm_view.add_theme_constant_override("separation", 16)
@@ -310,7 +373,13 @@ func show_view(page: String) -> void:
 	effects_view.visible = page == "effects"
 	fusion.view.visible = page == "fusion"
 	charm_view.visible = page == "charms"
-	footer.text = "本轮探索有效 · 跨地图保留，重开清空  |  %s  |  打开面板时探索暂停" % ("点击护符佩戴或卸下，悬停可查看解锁条件" if charm_view.visible else "点击装备查看对比，点击左侧栏位筛选")
+	gem_view.visible = page == "gems"
+	gem_button.text = "返回装备栏" if gem_view.visible else "宝石镶嵌"
+	var hint := "点击护符佩戴或卸下，悬停可查看解锁条件" if charm_view.visible else "点击装备查看对比，点击左侧栏位筛选"
+	if gem_view.visible:
+		gem_view.select_first()
+		hint = "换装保留镶嵌，空部位暂停生效，拆卸无损退回"
+	footer.text = "本轮探索有效 · 跨地图保留，重开清空  |  %s  |  打开面板时探索暂停" % hint
 	charm_button.text = "返回装备栏" if charm_view.visible else "地脉护符"
 	if charm_view.visible: _refresh_charms()
 	effects_button.text = "返回装备栏" if effects_view.visible else "套装与特效"
@@ -322,11 +391,15 @@ func _toggle_charm(id: String) -> void:
 	var charms = game.charms
 	if charms.has(id):
 		charms.equipped.erase(id)
-		if id == "archive": charms.mirror_left = 0.0
+		charms.clear_transients(id)
+		if id == "quarry" and not effects.synergy("crag"): effects.execution_ready = false
 	else:
 		charms.equipped.append(id)
+		if id == "kilnwood" and game.player_ailments.erase("status-burn"):
+			game.status_canvas.queue_redraw()
 	game.persistence.request_save()
 	_refresh_charms()
+	_refresh_synergies()
 	game._refresh_ui()
 
 func _refresh_charms() -> void:
@@ -352,12 +425,49 @@ func select_slot(key: String) -> void:
 	selected = equipped.get(key, "")
 	refresh()
 
+func _refresh_synergies() -> void:
+	var keys: Hotbar = game.skills
+	var missing := {
+		"fire": "差烽炉 %d 件或灰烬回响" % (4 - effects.count("s2")),
+		"mirror": "缺镜影印", "storm": "缺棱光长刀",
+		"frost": "差镜潮 %d 件或骨枝长戟" % (4 - effects.count("s3")),
+		"crag": "缺坠岩重锤或重锻印",
+	}
+	var moves := {
+		"fire": "%s%s 聚拢小怪，引爆灼烧并追加爆燃" % ["" if game.cooldowns.has("u") else "V 学回旋斩后按 ", keys.cap(3)],
+		"mirror": "%s 闪避后 %s / %s / %s 触发 60%% 镜影跟斩" % [keys.cap(7), keys.cap(0), keys.cap(3), keys.cap(4)],
+		"storm": "%s / %s 弹射，%s 留下 4 秒雷阵" % [keys.cap(1), keys.cap(4), keys.cap(5)],
+		"frost": "%s / %s 两击冻结小怪，%s 或 %s 第三段碎冰" % [keys.cap(0), keys.cap(3), keys.cap(2), keys.cap(0)],
+		"crag": "破韧重置 %s / %s，下次 %s 触发双环震波" % [keys.cap(2), keys.cap(5), keys.cap(2)],
+	}
+	var first := ""
+	for id: String in synergy_buttons:
+		var badge: Button = synergy_buttons[id]
+		var active := effects.synergy(id)
+		if active and first.is_empty(): first = id
+		badge.text = ("◆ " if active else "◇ ") + SYNERGIES[id][0]
+		badge.tooltip_text = ("已激活" if active else missing[id]) + "  ·  " + moves[id]
+		badge.add_theme_color_override("font_color", Color("#ffdf99") if active else Color("#a2bcbb"))
+	_show_synergy("fire" if first.is_empty() else first)
+
+func _show_synergy(id: String) -> void:
+	for key: String in synergy_buttons:
+		synergy_buttons[key].button_pressed = key == id
+	synergy_hint.text = synergy_buttons[id].tooltip_text
+
 func refresh() -> void:
 	if modal == null:
 		return
+	_refresh_dye()
+	_refresh_synergies()
 	if charm_view.visible: _refresh_charms()
+	if gem_view.visible: gem_view.refresh()
 	var bonus := bonuses()
-	stats_label.text = "装备加成  /  " + Catalog.text(bonus, true) + "\nJ %d   K %d   L %d  ·  移速 %d\n已穿戴 %d / 6  ·  生命 %d / 100" % [26 + bonus.attack + effects.set_damage("j"), 20 + bonus.attack + effects.set_damage("k"), 42 + bonus.attack + effects.set_damage("l"), 260 + bonus.speed, equipped.size(), game.health]
+	stats_label.text = "装备加成  /  " + Catalog.text(bonus, true) + "\n%s %d   %s %d   %s %d  ·  移速 %d\n已穿戴 %d / 6  ·  生命 %d / 100" % [
+		game.skills.binding("j"), 26 + bonus.attack + effects.set_damage("j"),
+		game.skills.binding("k"), 20 + bonus.attack + effects.set_damage("k"),
+		game.skills.binding("l"), 42 + bonus.attack + effects.set_damage("l"),
+		260 + bonus.speed, equipped.size(), game.health]
 	stats_label.text += "\n防御减伤 %.0f%%（收益递减，上限70%%）" % (minf(0.70, float(bonus.defense) / (float(bonus.defense) + 40.0)) * 100.0)
 	var counts := Catalog.set_counts(equipped)
 	set_label.text = "追归 %d/5  ·  烽炉 %d/5  ·  镜潮 %d/5\n覆潮 %d/5  ·  蚀月 %d/5\n技能冷却 ×%.2f  ·  护盾 %d/18" % [counts.s1, counts.s2, counts.s3, counts.s4, counts.s5, effects.cooldown_scale(), effects.shield_points]
@@ -368,6 +478,12 @@ func refresh() -> void:
 		button.text = Catalog.NAMES[key] + "\n" + (Loot.ITEMS[item].name if not item.is_empty() else "空栏位")
 		button.icon = Loot.ITEMS[item].icon if not item.is_empty() else null
 		button.tooltip_text = "点击查看此部位的装备"
+		if key in Gems.SLOTS:
+			var id: String = gems.sockets.get(key, "")
+			gem_icons[key].texture = gem_view.icons.get(id)
+			gem_icons[key].modulate.a = 0.48 if item.is_empty() else 1.0
+			if not id.is_empty():
+				button.tooltip_text += "\n%s  ·  %s%s" % [Gems.TYPES[id].name, Gems.TYPES[id].hint, "（未穿戴，暂停生效）" if item.is_empty() else ""]
 	for child in grid.get_children():
 		grid.remove_child(child)
 		child.queue_free()
@@ -415,6 +531,7 @@ func _refresh_detail() -> void:
 	fuse_item_button.disabled = not valid
 	unequip_button.disabled = true
 	if not valid:
+		comparison.tooltip_text = ""
 		equip_button.text = "穿戴装备"
 		detail_name.text = "选择一件装备"
 		detail_stats.text = "拾取后会自动出现在上方列表。"
@@ -428,11 +545,27 @@ func _refresh_detail() -> void:
 	detail_stats.text = Catalog.text(values, true) + "  ·  可用 %d 件" % available(selected)
 	var preview := equipped.duplicate()
 	preview[key] = selected
-	var difference := Catalog.loadout_stats(preview)
+	if gems.sockets.has(key):
+		var gem: Dictionary = Gems.TYPES[gems.sockets[key]]
+		var state := "重新生效" if worn.is_empty() else ("已镶嵌" if selected == worn else "继承")
+		detail_name.text += "    ·    %s%s" % [state, gem.name]
+	var difference := gems.bonuses(preview)
 	var old := bonuses()
 	for stat: String in difference:
 		difference[stat] -= old[stat]
-	comparison.text = "当前：%s\n替换变化：%s" % [Loot.ITEMS[worn].name if worn != "" else "空栏位", Catalog.text(difference, true)]
+	comparison.text = "当前：%s" % [Loot.ITEMS[worn].name if worn != "" else "空栏位"]
+	var counts := Catalog.set_counts(equipped)
+	var next := Catalog.set_counts(preview)
+	var changes := PackedStringArray()
+	for id: String in Catalog.SET_EFFECTS:
+		var suit: Dictionary = Catalog.SET_EFFECTS[id]
+		for tier: int in suit.tiers:
+			if (counts[id] >= tier) == (next[id] >= tier): continue
+			var change := "%s%s%d件" % ["激活" if next[id] >= tier else "失去", suit.name, tier]
+			comparison.text += "    ·    " + change
+			changes.append("%s  %s" % [change, suit.tiers[tier]])
+	comparison.tooltip_text = "\n".join(changes)
+	comparison.text += "\n替换变化：" + Catalog.text(difference, true)
 	special_label.text = Catalog.effect_text(selected)
 	special_label.tooltip_text = special_label.text
 	equip_button.text = "已穿戴" if worn == selected else ("替换穿戴" if worn != "" else "穿戴装备")

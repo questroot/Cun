@@ -1,4 +1,5 @@
 extends SceneTree
+const Skills = preload("res://scripts/scenes/boss_skills.gd")
 const Catalog = preload("res://scripts/scenes/boss_catalog.gd")
 const Maps = preload("res://scripts/scenes/fudi_maps.gd")
 var game
@@ -68,19 +69,70 @@ func capture(label: String) -> void:
 	check(root.get_texture().get_image().save_png(path) == OK, "真实渲染截图 " + label)
 	print("BOSS_CAPTURE: " + ProjectSettings.globalize_path(path))
 
-func lane_direction(id: String, point: Vector2) -> Vector2:
-	var direction := Vector2.RIGHT
-	var nearest := INF
-	if Maps.Art.has_art(id):
-		for road: Array in Maps.MAPS[id].roads:
-			for i in range(road.size() - 1):
-				var a: Vector2 = road[i] * Maps.MAPS[id].size
-				var b: Vector2 = road[i + 1] * Maps.MAPS[id].size
-				var distance := point.distance_to(Geometry2D.get_closest_point_to_segment(point, a, b))
-				if distance < nearest:
-					nearest = distance
-					direction = (b - a).normalized()
-	return direction
+func verify_ranges(boss: Dictionary) -> void:
+	var guard := {"id":boss.id, "art":boss.id, "position":boss.position}
+	var config: Dictionary = Catalog.DEFINITIONS[boss.id]
+	for i in 5:
+		var move := Skills.regular(boss, i)
+		var small := Skills.regular(guard, i)
+		check(move.radius == roundf(small.radius * 1.3) and move.reach == roundf(small.reach * 1.3)
+			and move.windup == small.windup and move.damage == small.damage, "战场扩大招式，守箱保留原范围 " + move.name)
+		if i == 0:
+			check(move.radius == config.radius and move.reach == config.reach, "首招范围与图鉴一致 " + boss.id)
+		boss.skill_index = i
+		guard.skill_index = i
+		for actor: Dictionary in [boss, guard]:
+			Skills.lock(actor, actor.position + Vector2(120, 0))
+			var skill := Skills.current(actor)
+			var end: Vector2 = actor.target
+			match skill.shape:
+				"ring":
+					check(skill.inner == small.inner and not Skills.hits(actor, end + Vector2.RIGHT * (skill.inner - 1)), "保留内圈安全区 " + skill.name)
+				"cross": end += Vector2.RIGHT * (180 if actor.has("art") else 234)
+				"line": end += Vector2.RIGHT * skill.reach
+				"multi":
+					check(absf(actor.zones[1].y - end.y) == (130 if actor.has("art") else 169), "三点覆盖宽度 " + skill.name)
+					end = actor.zones[1]
+			var edge := end + Vector2.RIGHT * float(skill.radius)
+			check(Skills.hits(actor, edge) and not Skills.hits(actor, edge + Vector2.RIGHT), "命中外缘与外侧一格 " + skill.name)
+	boss.skill_index = 0
+
+func verify_chains(boss: Dictionary, lane: Vector2) -> void:
+	var id: String = boss.id
+	check(Skills.choose(boss, 510) == -1, "无招可达时追击 " + id)
+	for distance in [150, 175]:
+		var weights := Skills.weights(boss, distance)
+		for i in 5:
+			var move := Skills.regular(boss, i)
+			var close: bool = move.shape in ["circle", "sector", "ring"]
+			var expected := 4 if close == (distance < 175) else 1
+			if move.reach < distance or i == boss.last_skill: expected = 0
+			check(weights[i] == expected, "距离权重与上一招排除 %s %d" % [move.name, distance])
+	game.hurt_timer = 20.0
+	check(Skills.CHAINS[id].size() == 2, "每位首领两组连携 " + id)
+	for first: int in Skills.CHAINS[id]:
+		var second: int = Skills.CHAINS[id][first]
+		boss.position = boss.home
+		game.player_foot = boss.home + lane * 125
+		boss.ultimate_in = 5
+		bosses.begin_move(boss, first)
+		bosses.tick(boss.windup)
+		var delay: float = Skills.regular(boss, first).cooldown * 0.85 * 0.55
+		check(boss.get("follow_up") == second and is_equal_approx(boss.cooldown, delay), "半血二连间隔 " + id)
+		boss.position = boss.home
+		bosses.tick(delay - 0.02)
+		check(boss.windup == 0 and bosses._caption(boss).contains("连携将至"), "二段前提示 " + id)
+		bosses.tick(0.03)
+		var move := Skills.regular(boss, second)
+		check(boss.skill_index == second and boss.windup == move.windup, "二段完整预警 " + move.name)
+		bosses.tick(boss.windup)
+		check(not boss.has("follow_up") and boss.ultimate_in == 3 and is_equal_approx(boss.cooldown, move.cooldown * 0.85), "二连不递归且计两招 " + id)
+	boss.follow_up = 0
+	bosses.damage_poise(boss, boss.max_poise)
+	check(not boss.has("follow_up") and boss.stagger_left > 0, "破防中断连携 " + id)
+	boss.follow_up = 0
+	bosses.enter_region()
+	check(not boss.has("follow_up"), "切图中断连携 " + id)
 
 func verify_enrage() -> void:
 	await open_fudi(true)
@@ -88,8 +140,9 @@ func verify_enrage() -> void:
 		var config: Dictionary = Catalog.DEFINITIONS[id]
 		var boss: Dictionary = bosses.bosses[id]
 		game.enter_region(config.region)
+		game.boss_room.enter(id)
 		check(boss.hp == boss.max_hp and boss.max_hp == ceili(config.hp * 1.25), "试炼首领初始生命和上限提升25% " + id)
-		var lane := lane_direction(config.region, boss.home)
+		var lane := Vector2.RIGHT
 		game.player_foot = boss.home + lane * 180
 		boss.cooldown = 3.0
 		game._apply_enemy_damage(boss, ceili(boss.max_hp * 0.5) - 1)
@@ -116,14 +169,17 @@ func verify_enrage() -> void:
 		check(boss.windup == skill.windup, "转阶段保留完整预警 " + id)
 		bosses.tick(skill.windup + 0.01)
 		check(is_equal_approx(boss.cooldown, skill.cooldown * 0.85), "转阶段技能冷却缩短15% " + id)
+		verify_chains(boss, lane)
 		game.health = 0
 		game._end_round(false)
 		game.recover_from_defeat()
 		check(not boss.enraged and boss.hp == boss.max_hp and boss.position == boss.home, "重整后首领恢复一阶段 " + id)
+		game.boss_room.enter(id)
 		game._apply_enemy_damage(boss, boss.hp)
 		check(not boss.enraged and game.rewards.pending.is_empty(), "直接击杀不触发转阶段 " + id)
 		game._remove_dead()
 		game._remove_dead()
+		game.boss_room.leave()
 		var drops: Array = game.states[config.region].pickups.filter(func(p): return p.get("boss_drop", false) and p.item == "crystal")
 		check(drops.size() == 1, "试炼击败首领额外掉落1灵晶且不重复 " + id)
 
@@ -146,7 +202,7 @@ func run_checks() -> void:
 		inner_count += 1 if config.region in Maps.INNER_RING else 0
 		outer_count += 1 if config.region in Maps.OUTER_RING else 0
 	check(occupied.size() == 8 and inner_count == 3 and outer_count == 5, "八首领分驻八地，内三外五")
-	check(bosses.targets("causeway").size() == 1 and bosses.targets("snowridge").size() == 1 and bosses.targets("archive").size() == 1 and bosses.targets("refuge").size() == 1, "新增三地驻守首领，救援营只留一只")
+	check(bosses.targets(game.region).is_empty(), "户外入口不直接刷出驻地首领")
 	for id: String in Catalog.DEFINITIONS:
 		var config: Dictionary = Catalog.DEFINITIONS[id]
 		var boss: Dictionary = bosses.bosses[id]
@@ -156,16 +212,19 @@ func run_checks() -> void:
 		check(boss.home.distance_to(Maps.MAPS[config.region].spawn * Maps.MAPS[config.region].size) > 650, "远离玩家出生点 " + id)
 		var art: Texture2D = Catalog.ART[id]
 		check(art.get_image().get_pixel(0, 0).a == 0 and art.get_height() > 150, "透明原图与尺寸 " + id)
-		var lane := lane_direction(config.region, boss.home)
+		check(game.boss_room.entrance().id == id and not game.combat_targets().has(boss), "户外入口对应首领，野外招式不能打到首领 " + id)
+		game.boss_room.enter(id)
+		check(bosses.targets(config.region) == [boss] and boss.position == game.boss_room.HOME, "进入对应战场仅一位首领 " + id)
+		verify_ranges(boss)
+		var lane := Vector2.RIGHT
 		game.player_foot = boss.home - lane * 180
 		await capture(id)
 		game.player_foot = boss.home + lane * 65
 		game.health = 100
 		game.hurt_timer = 0
-		boss.skill_index = 0 # This legacy check covers each boss's original first move.
 		boss.cooldown = 0.0
 		bosses.tick(0.01)
-		check(float(boss.windup) > 0 and game.health == 100, "攻击先预警，无立即伤害 " + id)
+		check(boss.skill_index == 0 and boss.windup == config.windup and game.health == 100, "攻击先预警，无立即伤害 " + id)
 		if id == "H06":
 			await capture("telegraph")
 		var windup: float = boss.windup
@@ -173,19 +232,15 @@ func run_checks() -> void:
 		bosses.tick(3)
 		check(boss.windup == windup and game.health == 100, "行囊暂停首领预警 " + id)
 		game.journal.hide()
-		game.player_foot = game.move_world(game.player_foot, lane * 155)
-		check(Maps.walkable(config.region, game.player_foot) and game.player_foot.distance_to(boss.home + lane * 220) < 1, "沿成图道路实际移出预警圈 " + id)
+		game.player_foot = game.move_world(game.player_foot, lane * 250)
+		check(game.boss_room.BOUNDS.has_point(game.player_foot) and game.player_foot.distance_to(boss.home + lane * 315) < 1, "战场内实际移出扩大后的预警圈 " + id)
 		bosses.tick(float(config.windup) + 0.01)
 		check(game.health == 100, "离开锁定预警圈成功闪避 " + id)
-		boss.skill_index = 0
-		boss.cooldown = 0.0
 		game.player_foot = boss.home + lane * 65
-		bosses.tick(0.01)
+		bosses.begin_move(boss, 0)
 		bosses.tick(float(config.windup) + 0.01)
 		check(game.health == 100 - int(config.damage), "预警结束圈内按本首领伤害命中 " + id)
-		boss.skill_index = 0
-		boss.cooldown = 0.0
-		bosses.tick(0.01)
+		bosses.begin_move(boss, 0)
 		game.hurt_timer = 1
 		bosses.tick(float(config.windup) + 0.01)
 		check(game.health == 100 - int(config.damage), "共享无敌时间防重叠伤害 " + id)
@@ -193,9 +248,8 @@ func run_checks() -> void:
 		var hurt_hp: int = boss.hp
 		game.get_node("Weather").tick(76)
 		check(boss.hp == hurt_hp and boss.max_hp == config.hp, "天气不能覆盖首领美术和受伤血量 " + id)
-		boss.skill_index = 0
-		boss.cooldown = 0.0
-		bosses.tick(0.01)
+		bosses.begin_move(boss, 0)
+		game.boss_room.leave()
 		var other := "post" if config.region != "post" else "grove"
 		game.enter_region(other)
 		game.enter_region(config.region)
@@ -203,6 +257,7 @@ func run_checks() -> void:
 	# Real action input reaches the same boss dictionary as the draw and attack systems.
 	game.enter_region("grove")
 	game.states.grove.enemies.clear()
+	game.boss_room.enter("H02")
 	var target: Dictionary = bosses.bosses.H02
 	target.position = target.home
 	game.player_foot = target.position + Vector2(-75, 0)
@@ -231,7 +286,7 @@ func run_checks() -> void:
 	game.player_foot = target.home + Vector2(-950, 0)
 	var home_distance: float = target.position.distance_to(target.home)
 	bosses.tick(0.1)
-	check(target.position.distance_to(target.home) < home_distance, "脱战回到领地且不恢复血量")
+	check(target.position.distance_to(target.home) > home_distance and target.hp == before - 88, "战场内远离首领仍被追击且首领不回血")
 	game.player_foot = target.position + Vector2(-300, 0)
 	game.health = 100
 	game.hurt_timer = 1
@@ -255,8 +310,7 @@ func run_checks() -> void:
 		game.states[region].enemies.clear()
 	game._remove_dead()
 	check(not game.finished, "只清普通守卫不能提前获胜")
-	game.enter_region("grove")
-	var pickup_count: int = game.states.grove.pickups.size()
+	var pickup_count: int = game.boss_room.pickups.size()
 	target.hp = 1
 	game._damage(target, 26)
 	game._remove_dead()
@@ -266,14 +320,15 @@ func run_checks() -> void:
 	bosses.tick(0.35)
 	bosses.refresh()
 	check(not target.has("bar_hit") and not target.has("hp_trail") and bosses.impacts.is_empty() and not bosses.meter.visible, "死亡尾帧释放首领引用和拖尾")
-	check(bosses.targets("grove").is_empty() and game.states.grove.pickups.size() == pickup_count + 4, "首领死亡掉落三份材料和一件装备")
+	check(bosses.targets("grove").is_empty() and game.boss_room.pickups.size() == pickup_count + 4, "首领死亡掉落三份材料和一件装备")
 	bosses.reset_region_alive("grove")
 	game._remove_dead()
-	check(target.hp == 0 and target.paid and game.states.grove.pickups.size() == pickup_count + 4, "重整不会复活已击败首领或重复发奖")
+	check(target.hp == 0 and target.paid and game.boss_room.pickups.size() == pickup_count + 4, "重整不会复活已击败首领或重复发奖")
 	game.player_foot = target.position
 	var resin: int = game.inventory.resin
 	game._collect_nearby()
 	check(game.inventory.resin >= resin + 3, "首领奖励实际进入行囊")
+	game.boss_room.leave()
 	game.enter_region("post")
 	game.enter_region("grove")
 	game.get_node("Weather").tick(76)
@@ -288,11 +343,12 @@ func run_checks() -> void:
 	await open_fudi()
 	check(bosses.remaining() == 8 and bosses.bosses.H02.hp == 1900, "重开重置八首领与血量")
 	game.enter_region("grove")
+	game.boss_room.enter("H02")
 	target = bosses.bosses.H02
 	game.player_foot = target.home + Vector2(65, 0)
 	target.hp -= 33
 	target.position += Vector2(8, 0)
-	var distant: Dictionary = bosses.targets("causeway")[0]
+	var distant: Dictionary = bosses.bosses.H01
 	distant.hp -= 7
 	game.health = 1
 	game.mana = 1

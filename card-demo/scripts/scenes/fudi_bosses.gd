@@ -15,10 +15,19 @@ const MARK_TIME := 0.76
 const POISE_DAMAGE := {"j": 8, "k": 6, "u": 14, "i": 16, "l": 36, "o": 42, "p": 48}
 const STAGGER_TIME := 3.0
 const POISE_PROTECTION := 4.0
+const INTRO_TIME := 1.1
+var seen_bosses: Array[String] = []
+var intro: Control
+var intro_left := 0.0
+var intro_id := ""
+var shockwaves: Array[Dictionary] = []
 var game: Control
 var bosses: Dictionary = {}
 var banner: Label
 var meter := Control.new()
+var second_meter: Control
+var second_banner: Label
+var second_boss: Dictionary
 var focus: Dictionary = {}
 var impacts: Array[Dictionary] = []
 var casts: Array[Dictionary] = []
@@ -34,10 +43,16 @@ func reset_region_alive(region_id: String) -> void:
 			boss.enraged = false
 			boss.position = boss.home
 			boss.skill_index = 0
+			boss.erase("last_skill")
+			boss.ritual_ready = false
+			boss.ritual_next = 0
 			boss.cooldown = 1.8
 
 func enter_region() -> void:
 	# Cancel warnings during travel; returning always leaves time to react.
+	intro_left = 0.0
+	if not game.arena.active: intro.hide()
+	shockwaves.clear()
 	casts.clear()
 	orbs.clear()
 	for boss: Dictionary in impacts:
@@ -47,7 +62,11 @@ func enter_region() -> void:
 		boss.windup = 0.0
 		boss.erase("hunt_left")
 		boss.erase("shadow_bite")
+		boss.erase("ritual")
 		boss.erase("ultimate")
+		boss.erase("follow_up")
+		boss.ritual_next = 0
+		boss.ritual_ready = false
 		boss.ultimate_in = 1
 		boss.flash = 0.0
 		boss.phase_left = 0.0
@@ -78,7 +97,7 @@ static func spawn(id: String, hard_mode: bool) -> Dictionary:
 	var home: Vector2 = config.point * Maps.MAPS[config.region].size
 	var hp := Catalog.max_health(id, hard_mode)
 	var boss := {"id": id, "position": home, "home": home, "hp": hp, "max_hp": hp, "enraged": false, "phase_left": 0.0,
-		"hit_radius": 42.0, "hit_height": 45.0, "flash": 0.0, "cooldown": 1.8, "windup": 0.0, "target": home, "paid": false, "skill_index": 0, "ultimate_in": 1}
+		"hit_radius": 42.0, "hit_height": 45.0, "flash": 0.0, "cooldown": 1.8, "windup": 0.0, "target": home, "paid": false, "skill_index": 0, "ultimate_in": 1, "ritual_next": 0, "ritual_ready": false}
 	reset_poise(boss, hard_mode)
 	return boss
 
@@ -103,16 +122,20 @@ func damage_poise(boss: Dictionary, amount: int, allow_hammer := true) -> bool:
 	boss.poise = maxi(0, boss.poise - amount)
 	if boss.poise > 0: return false
 	boss.stagger_left = STAGGER_TIME
+	game.equipment.effects.break_poise()
 	boss.windup = 0.0
 	boss.attack_pose = 0.0
 	boss.walking = false
 	boss.erase("hunt_left")
 	boss.erase("shadow_bite")
 	boss.erase("ultimate")
+	boss.erase("ritual")
+	boss.erase("follow_up")
 	for side: int in [-1, 1]:
 		orbs.append(game.move_world(boss.position, Vector2(side * 52, 24)))
 	game.enemy_feedback.strike(boss.position, Vector2.DOWN, 9.0, false, true)
-	game.sound_requested.emit("boss_phase")
+	game.sound_requested.emit("poise_break")
+	_shockwave(boss.position, false)
 	if allow_hammer: game.companion.hammer(boss)
 	return true
 
@@ -134,24 +157,44 @@ func _ready() -> void:
 	game.world_canvas.add_child(area)
 	game.world_canvas.draw.connect(draw_world)
 	game.minimap.draw.connect(draw_minimap)
-	meter.position = Vector2(364, game.ARENA.size.y - 64)
+	meter.position = Vector2(380, 26)
 	meter.size = Vector2(520, 58)
 	meter.z_index = 4
 	meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	meter.draw.connect(_draw_meter)
 	game.world_view.add_child(meter)
-	banner = UI.label("", 16, Color("#ffe2ad"))
+	banner = UI.label("", 14, Color("#ffe2ad"))
 	banner.add_theme_constant_override("outline_size", 4)
 	banner.position = Vector2(14, 2)
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	meter.add_child(banner)
-	if not game.arena.active: game.tools.atlas.set_meta("boss_provider", summary)
+	if game.arena.active:
+		second_meter = Control.new()
+		second_meter.position = meter.position + Vector2(0, 74)
+		second_meter.size = meter.size
+		second_meter.z_index = meter.z_index
+		second_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		second_meter.draw.connect(func() -> void: HealthBar.draw_meter(second_meter, second_boss))
+		game.world_view.add_child(second_meter)
+		second_banner = banner.duplicate()
+		second_meter.add_child(second_banner)
+	else:
+		intro = Control.new()
+		intro.position = Vector2(420, 94)
+		intro.size = Vector2(440, 72)
+		intro.z_index = 6
+		intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		intro.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		intro.draw.connect(_draw_intro)
+		intro.hide()
+		game.world_view.add_child(intro)
+		game.tools.atlas.set_meta("boss_provider", summary)
 	refresh()
 
 func targets(region: String) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for id: String in bosses:
-		if (game.arena.active or Catalog.DEFINITIONS[id].region == region) and int(bosses[id].hp) > 0:
+		if (game.arena.active or (game.boss_room.id == id and game.region == region)) and int(bosses[id].hp) > 0:
 			result.append(bosses[id])
 	return result
 
@@ -171,17 +214,24 @@ func collect_defeated() -> void:
 		boss.windup = 0.0
 		boss.erase("hunt_left")
 		boss.erase("shadow_bite")
+		boss.erase("ritual")
 		boss.erase("ultimate")
+		boss.erase("follow_up")
 		for i in range(casts.size()-1,-1,-1):
 			if casts[i].boss_id == id: casts.remove_at(i)
 		if game.arena.active: continue
+		game.boss_cards.grant(id, boss.position)
 		var config: Dictionary = Catalog.DEFINITIONS[id]
 		if config.region == game.region:
-			game.rewards.announce("击败首领", config.name)
+			skip_intro()
+			_shockwave(boss.position, true)
+			game.rewards.announce("击败首领 · 获得%s卡" % Ultimate.NAMES[id], config.name)
+		var drops: Array = game.boss_room.pickups if game.boss_room.id == id else game.states[config.region].pickups
+		game.persistence.request_save()
 		for i in range(int(config.count)):
-			game.states[config.region].pickups.append({"item": config.drop, "position": boss.position, "boss_drop": true})
+			drops.append({"item": config.drop, "position": boss.position, "boss_drop": true})
 		if game.hard_mode:
-			game.states[config.region].pickups.append({"item": "crystal", "position": boss.position, "boss_drop": true})
+			drops.append({"item": "crystal", "position": boss.position, "boss_drop": true})
 	refresh()
 
 func summary(region: String) -> String:
@@ -191,12 +241,17 @@ func summary(region: String) -> String:
 		if config.region != region:
 			continue
 		var boss: Dictionary = bosses[id]
-		lines.append("%s · %s · 坐标%d,%d · 掉落%s×%d" % [config.name, "已击败" if int(boss.hp) <= 0 else "生命%d/%d" % [boss.hp, boss.max_hp], int(boss.home.x), int(boss.home.y), Items.ITEMS[config.drop].name, config.count])
+		var gate: Vector2 = config.point * Maps.MAPS[region].size
+		lines.append("%s · %s · 入口%d,%d 按 E · 掉落%s×%d" % [config.name, "已击败" if int(boss.hp) <= 0 else "生命%d/%d" % [boss.hp, boss.max_hp], int(gate.x), int(gate.y), Items.ITEMS[config.drop].name, config.count])
 		if game.hard_mode: lines[-1] += " + 1 灵晶"
 		if boss.hp > 0:
 			lines.append("%s · %s，移速 +12%%，冷却 -15%%" % [Catalog.PHASE_TITLES[id], "已激活" if boss.enraged else "半血激活"])
-		for skill: Dictionary in Skills.MOVES[id]:
+		for skill: Dictionary in Skills.MOVES[id] + Skills.Rituals.MOVES:
 			lines.append("  %s · %.2f秒预警 · 伤害%d · %s" % [skill.name,skill.windup,skill.damage,skill.hint])
+		for i: int in Skills.CHAINS[id]:
+			var second: int = Skills.CHAINS[id][i]
+			var next_move: Dictionary = Skills.INVERTED_TIDE if id == "H07" and second == 0 else Skills.MOVES[id][second]
+			lines.append("  半血连携 · %s → %s · 间隔缩短45%%" % [Skills.MOVES[id][i].name, next_move.name])
 		lines.append("  半血绝技 · %s · %.1f秒预警 · 伤害%d · 离开锁定圈" % [Ultimate.NAMES[id], Ultimate.WINDUP, ULTIMATE_DAMAGE])
 		if id == "H07":
 			var tide := Skills.INVERTED_TIDE
@@ -207,9 +262,88 @@ func summary(region: String) -> String:
 			lines.append("  猎印追咬 · 1.10秒预警 · 伤害12 · 狼影现身后移开")
 	return "本区暂无首领" if lines.is_empty() else "\n".join(lines)
 
-func _process(delta: float) -> void:
+func _first_sight(boss: Dictionary) -> void:
+	if game.arena.active or boss.id in seen_bosses: return
+	if game.player_foot.distance_to(boss.position) > Catalog.SIGHT_RANGE: return
+	if not game.visible_world().has_point(boss.position) or not game.fog.in_sight(boss.position): return
+	seen_bosses.append(boss.id)
+	intro_id = boss.id
+	intro_left = INTRO_TIME
+	intro.show()
+	intro.queue_redraw()
+	game.sound_requested.emit("chime")
+	game.persistence.request_save()
+
+func skip_intro() -> void:
+	if intro_left <= 0.16: return
+	intro_left = 0.16
+	game.intro_pan = Vector2.ZERO
+	game._apply_kick()
+
+func intro_offset() -> Vector2:
+	if intro_left <= 0.16: return Vector2.ZERO
+	var amount := smoothstep(0.0, 0.30, INTRO_TIME - intro_left) * smoothstep(0.16, 0.54, intro_left)
+	return game.player_foot.direction_to(bosses[intro_id].position) * (44.0 * amount)
+
+func tick_effects(delta: float) -> void:
+	if intro_left > 0.0:
+		intro_left = maxf(0.0, intro_left - delta)
+		intro.visible = intro_left > 0.0 and not game.finished
+		intro.queue_redraw()
+	for i in range(shockwaves.size() - 1, -1, -1):
+		shockwaves[i].age += delta
+		if shockwaves[i].age >= shockwaves[i].duration:
+			shockwaves.remove_at(i)
+
+func _draw_intro() -> void:
+	var reveal := minf(smoothstep(0.0, 0.14, INTRO_TIME - intro_left), smoothstep(0.0, 0.16, intro_left))
+	var half := roundf(202 * reveal)
+	var ink := Color("#101e25ed")
+	var gold := Color("#efc880")
+	# Tapered brush edges, with narrow rollers moving outwards from the centre.
+	for i in 15:
+		var edge := half * (0.83 + 0.012 * ((i * 7) % 11))
+		intro.draw_rect(Rect2(220 - edge, 6 + i * 4, edge * 2, 4), ink)
+	for side in [-1, 1]:
+		var x: float = 220 + side * half
+		intro.draw_rect(Rect2(x - 3, 1, 6, 70), Color("#673a28"))
+		intro.draw_rect(Rect2(x - 1, 3, 2, 66), gold)
+		for y in [3, 65]:
+			intro.draw_rect(Rect2(x - 6, y, 12, 4), gold)
+			intro.draw_line(Vector2(220, y + 2), Vector2(x, y + 2), Color("#bd9558"), 2.0)
+	if reveal < 0.8: return
+	var font := ThemeDB.fallback_font
+	Skills.draw_sigil(intro, intro_id, Rect2(61, 12, 48, 48))
+	intro.draw_string(font, Vector2(118, 43), Catalog.EPITHETS[intro_id], HORIZONTAL_ALIGNMENT_CENTER, 88, 17, gold)
+	intro.draw_rect(Rect2(216, 22, 2, 28), Color("#af8654"))
+	intro.draw_string(font, Vector2(228, 45), Catalog.DEFINITIONS[intro_id].name, HORIZONTAL_ALIGNMENT_CENTER, 156, 25, Color("#fff1cd"))
+
+func _shockwave(point: Vector2, finisher: bool) -> void:
+	game.combat.trigger_slow(0.35 if finisher else 0.12, 0.20 if finisher else 0.25)
+	shockwaves.append({"point": point, "age": 0.0, "duration": 0.56 if finisher else 0.36,
+		"radius": 270.0 if finisher else 185.0, "finisher": finisher})
+	game.world_canvas.queue_redraw()
+
+func _draw_wave(canvas: Control, wave: Dictionary) -> void:
+	var t: float = wave.age / wave.duration
+	var radius: float = wave.radius * (1.0 - pow(1.0 - t, 3.0))
+	var gold := Color("#ffdc83", 1.0 - t * t)
+	var edge := Color("#161a29" if wave.finisher else "#c87330", 0.72 * (1.0 - t))
+	var point: Vector2 = wave.point
+	canvas.draw_circle(point, radius, edge, false, 20.0 * (1.0 - t))
+	canvas.draw_circle(point, radius, gold, false, 5.0 - t * 4.0)
+	for i in 16:
+		var angle := TAU * i / 16 + t * 0.32
+		var ray := Vector2.from_angle(angle)
+		var length := float(12 + i * 17 % 36) * (1.0 - t)
+		var tip := point + ray * (radius + length)
+		canvas.draw_line(point + ray * (radius - length), tip, edge, 7.0)
+		canvas.draw_line(point + ray * radius, tip, gold, 3.0)
+		canvas.draw_arc(point, radius * 0.83, angle, angle + 0.23, 6, gold, 2.0)
+
+func _process(_delta: float) -> void:
 	if game.is_processing() and not game._paused():
-		tick(minf(delta, 0.1))
+		tick(game.combat.enemy_step)
 	refresh()
 
 func record_hit(boss: Dictionary, before: int) -> void:
@@ -225,7 +359,10 @@ func record_hit(boss: Dictionary, before: int) -> void:
 		# Never change a live warning into a different hitbox.
 		boss.windup = 0.0
 		boss.attack_pose = 0.0
+		boss.erase("ritual")
+		boss.ritual_ready = false
 		boss.skill_index = 0
+		boss.erase("last_skill")
 		boss.cooldown = PHASE_DURATION
 	game.enemy_feedback.strike(boss.position, Vector2.DOWN, 7.0)
 	game.rewards.announce(Catalog.DEFINITIONS[boss.id].name, Catalog.PHASE_TITLES[boss.id])
@@ -233,6 +370,11 @@ func record_hit(boss: Dictionary, before: int) -> void:
 func _night_hunt(boss: Dictionary) -> bool:
 	var hour: float = game.get_node("Weather").hour()
 	return boss.enraged or hour >= 19 or hour < 6
+
+func begin_move(boss: Dictionary, index: int) -> void:
+	boss.skill_index = index
+	Skills.lock(boss, game.player_foot)
+	boss.windup = Skills.current(boss).windup
 
 func _release(boss: Dictionary, skill: Dictionary) -> void:
 	# Each locked cast resolves once, even across overlapping zones.
@@ -252,15 +394,22 @@ func _release(boss: Dictionary, skill: Dictionary) -> void:
 		game.sound_requested.emit("slam")
 		return
 	if boss.enraged: boss.ultimate_in -= 1
-	boss.skill_index = (int(boss.skill_index) + 1) % 5
+	boss.last_skill = boss.skill_index
+	if boss.has("ritual"):
+		boss.erase("ritual")
+		boss.ritual_ready = false
+		boss.ritual_next = (boss.ritual_next + 1) % Skills.Rituals.MOVES.size()
+		game.sound_requested.emit("slam")
+		return
+	boss.ritual_ready = true
+	if boss.has("follow_up"):
+		boss.erase("follow_up")
+	elif boss.enraged and boss.ultimate_in > 0 and Skills.CHAINS[boss.id].has(boss.skill_index):
+		boss.follow_up = Skills.CHAINS[boss.id][boss.skill_index]
+		boss.cooldown *= 0.55
 	if boss.id != "H08": return
 	if skill.shape == "line":
-		# Follow the telegraph, stopping at the first wall even on a diagonal.
-		for i in 40:
-			var next: Vector2 = boss.position + boss.direction * 6
-			if game.arena.active: next = game.move_world(boss.position, boss.direction * 6)
-			elif not Maps.walkable(game.region, next): break
-			boss.position = next
+		boss.position = game.move_world(boss.position, boss.direction * (240.0 * Skills.RANGE_SCALE))
 	if damage > 0 and game.health > 0 and _night_hunt(boss):
 		boss["hunt_left"] = MARK_TIME
 
@@ -277,6 +426,7 @@ func tick(delta: float) -> void:
 		if float(casts[i].life) <= 0: casts.remove_at(i)
 	for boss: Dictionary in targets(game.region):
 		var config: Dictionary = Catalog.DEFINITIONS[boss.id]
+		_first_sight(boss)
 		var skill := Skills.current(boss)
 		var slow: float = game.equipment.effects.enemy_speed_scale(boss) if game.equipment != null else 1.0
 		var speed := float(config.speed) * slow * (1.12 if boss.enraged else 1.0)
@@ -303,25 +453,34 @@ func tick(delta: float) -> void:
 			boss.hunt_left -= delta
 			if boss.hunt_left > 0: continue
 			boss.erase("hunt_left")
-			if offset.length() <= Skills.SHADOW_BITE.reach and game.player_foot.distance_to(boss.home) <= Catalog.LEASH_RANGE and visible_path(boss.position, game.player_foot):
+			if offset.length() <= Skills.SHADOW_BITE.reach and visible_path(boss.position, game.player_foot):
 				boss["shadow_bite"] = true
 				Skills.lock(boss, game.player_foot)
 				boss.windup = Skills.SHADOW_BITE.windup
 				continue
-		if not game.arena.active and (offset.length() > Catalog.SIGHT_RANGE or game.player_foot.distance_to(boss.home) > Catalog.LEASH_RANGE):
-			EnemyFeedback.step_boss(boss, game.move_world(boss.position, boss.position.direction_to(boss.home) * minf(speed * delta, boss.position.distance_to(boss.home))))
-			continue
-		# Give each phase its first regular move. A follow-up never consumes the next one.
-		var ultimate: bool = boss.enraged and boss.ultimate_in == 0
-		var reach: float = 480.0 if ultimate else skill.reach
-		if offset.length() <= reach and boss.cooldown <= 0 and visible_path(boss.position, game.player_foot):
-			if ultimate:
-				skill = {"name": Ultimate.NAMES[boss.id], "fx": "ultimate", "shape": "circle", "reach": reach,
+		if boss.cooldown <= 0 and offset.length() <= Ultimate.REACH and visible_path(boss.position, game.player_foot):
+			if boss.enraged and boss.ultimate_in == 0:
+				boss.ultimate = {"name": Ultimate.NAMES[boss.id], "fx": "ultimate", "shape": "circle", "reach": Ultimate.REACH,
 					"radius": Ultimate.RADIUS, "damage": ULTIMATE_DAMAGE, "windup": Ultimate.WINDUP, "cooldown": 4.8, "hint": "离开锁定圈"}
-				boss["ultimate"] = skill
-			Skills.lock(boss,game.player_foot)
-			boss.windup = skill.windup
-		elif offset.length() > 65:
+				Skills.lock(boss, game.player_foot)
+				boss.windup = Ultimate.WINDUP
+				game.companion.warn_ultimate()
+				continue
+			# Keep the opener, half-health ultimate and chained follow-up ahead of the room rotation.
+			if not game.arena.active and game.boss_room.active and boss.ritual_ready and not boss.has("follow_up"):
+				var ritual: Dictionary = Skills.Rituals.MOVES[boss.ritual_next]
+				if offset.length() <= ritual.reach:
+					boss.ritual = ritual
+					var pose: int = ritual.pose
+					if boss.last_skill == pose: pose = (pose + 1) % 5
+					begin_move(boss, pose)
+					game.sound_requested.emit("cast")
+					continue
+			var index := Skills.choose(boss, offset.length())
+			if index >= 0:
+				begin_move(boss, index)
+				continue
+		if offset.length() > 65:
 			EnemyFeedback.step_boss(boss, game.move_world(boss.position, offset.normalized() * minf(speed * delta, offset.length() - 65)))
 	if game.health <= 0:
 		game._end_round(false)
@@ -329,7 +488,7 @@ func tick(delta: float) -> void:
 	game.minimap.queue_redraw()
 
 func visible_path(start: Vector2, end: Vector2) -> bool:
-	if game.arena.active: return true
+	if game.arena.active or game.boss_room.active: return true
 	var steps := maxi(1, ceili(start.distance_to(end) / 16.0))
 	for i in range(steps + 1):
 		if not Maps.walkable(game.region, start.lerp(end, float(i) / steps), 0):
@@ -338,9 +497,20 @@ func visible_path(start: Vector2, end: Vector2) -> bool:
 
 func refresh() -> void:
 	focus = {}
-	if not impacts.is_empty():
+	if game.arena.active:
+		var fighters := targets(game.region)
+		if not fighters.is_empty(): focus = fighters[0]
+		second_meter.visible = fighters.size() == 2
+		if second_meter.visible:
+			second_boss = fighters[1]
+			second_banner.text = _caption(second_boss)
+			second_meter.queue_redraw()
+	elif not impacts.is_empty() and not game.in_safe_zone():
 		focus = impacts.back()
-	else:
+	elif game.boss_room.active:
+		var boss: Dictionary = bosses[game.boss_room.id]
+		if boss.hp > 0: focus = boss
+	elif not game.in_safe_zone():
 		var active := targets(game.region)
 		var chests := game.get_node_or_null("Chests")
 		if chests != null:
@@ -355,22 +525,32 @@ func refresh() -> void:
 				nearest = distance
 	meter.visible = not focus.is_empty()
 	if not meter.visible: return
-	var text := ("守箱 · " if focus.has("art") else "") + str(Catalog.DEFINITIONS[focus.id].name)
-	if focus.id == "H08" and not focus.has("art"):
-		if focus.has("hunt_left"): text += " · 猎印缠身，准备移开"
-		elif _night_hunt(focus): text += " · 蚀月" if focus.enraged else " · 夜猎"
-	elif focus.get("enraged", false):
-		text += " · 真身" if focus.id == "H07" else " · 怒"
-	if focus.get("stagger_left", 0.0) > 0 and focus.hp > 0:
-		text += " · 破防 · 伤×1.5  %.1f 秒" % focus.stagger_left
-	elif focus.windup > 0 and focus.hp > 0:
-		var skill := Skills.current(focus)
-		text += "   %.1f 秒后 %s · %s" % [focus.windup, skill.name, skill.hint]
-	banner.text = text
+	banner.text = _caption(focus)
 	meter.queue_redraw()
+
+func _caption(boss: Dictionary) -> String:
+	var text := ("守箱 · " if boss.has("art") else "") + str(Catalog.DEFINITIONS[boss.id].name)
+	if boss.id == "H08" and not boss.has("art"):
+		if boss.has("hunt_left"): text += " · 猎印缠身，准备移开"
+		elif _night_hunt(boss): text += " · 蚀月" if boss.enraged else " · 夜猎"
+	elif boss.get("enraged", false):
+		text += " · 真身" if boss.id == "H07" else " · 怒"
+	if boss.get("stagger_left", 0.0) > 0 and boss.hp > 0:
+		text += " · 破防 · 伤×1.5  %.1f 秒" % boss.stagger_left
+	elif boss.windup > 0 and boss.hp > 0:
+		var skill := Skills.current(boss)
+		text += "   %.1f 秒后 %s · %s" % [boss.windup, skill.name, skill.hint]
+	elif boss.has("follow_up") and boss.hp > 0:
+		text += " · 连携将至 · " + str(Skills.regular(boss, boss.follow_up).name)
+	return text
 
 func _draw_meter() -> void:
 	HealthBar.draw_meter(meter, focus)
+
+func head_bar(boss: Dictionary) -> Rect2:
+	var top: Vector2 = boss.position - Vector2(68, EnemyFeedback.BOSS_HEIGHT[boss.id] * EnemyFeedback.BOSS_SCALE + 16)
+	if game.arena.active: top.y = maxf(top.y, 236 if second_meter.visible else 125)
+	return Rect2(top, Vector2(136, 8))
 
 func draw_world() -> void:
 	var canvas: Control = game.world_canvas
@@ -382,6 +562,7 @@ func draw_world() -> void:
 		VFX.draw(canvas, "loot-glint", center, game.loot_glint_time, Vector2.ONE, 0, Color.WHITE, true)
 	var active := not casts.is_empty()
 	for boss: Dictionary in targets(game.region):
+		EnemyFeedback.draw_boss_shadow(canvas, boss, game.player_foot, game.loot_glint_time, game.field_sun())
 		var config: Dictionary = Catalog.DEFINITIONS[boss.id]
 		var color := Color(config.color)
 		var point: Vector2 = boss.position
@@ -406,10 +587,11 @@ func draw_world() -> void:
 			canvas.draw_circle(center, 38 + age * 65, Color(color, 1.0 - age), false, 5)
 			canvas.draw_circle(center, size.x * 0.5, Color("#201a29", pulse * 0.85))
 			Skills.draw_sigil(canvas, boss.id, Rect2(center - size * 0.5, size), Color(Color.WHITE, pulse))
-		var top := point - Vector2(68, EnemyFeedback.BOSS_HEIGHT[boss.id] * EnemyFeedback.BOSS_SCALE + 16)
-		if game.arena.active: top.y = maxf(top.y, 38)
-		HealthBar.draw(canvas, Rect2(top, Vector2(136, 8)), boss, color)
-		game.draw_field_label(top + Vector2(68, -9), config.name, 18, color)
+		var bar := head_bar(boss)
+		HealthBar.draw(canvas, bar, boss, color)
+		if not game.arena.active or not second_meter.visible:
+			game.draw_field_label(bar.position + Vector2(68, -9), config.name, 18, color)
+	for wave: Dictionary in shockwaves: _draw_wave(canvas, wave)
 	for cast: Dictionary in casts:
 		Skills.draw_cast(canvas, cast, area)
 	area.visible = active

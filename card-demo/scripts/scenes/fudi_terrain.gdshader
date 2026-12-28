@@ -159,21 +159,24 @@ vec3 riverbed(vec3 base, vec2 uv, vec2 p, float noise) {
 	return base + vec3(0.63, 0.87, 0.88) * (glint * 0.36 + foam + 0.47 * raindrop(p));
 }
 
-vec3 wet_stone(vec3 base, ivec2 pixel, float noise) {
+vec3 wet_stone(vec3 base, ivec2 pixel, float noise, bool paving_stone) {
 	vec2 p = vec2(pixel);
-	float hollow = noise + 0.66 * (texelFetch(brushes, ivec2(512, 272) + ivec2(pixel.x, pixel.y * 2) % ivec2(256, 240), 0).r - 0.5);
-	// Water settles in the worn paving around each lantern base.
+	// An uneven depression under the lamp catches light even on a grassy verge.
 	vec2 lamp = vec2(0.0);
+	float basin = 0.0;
 	for (int i = 0; i < lantern_count; i++) {
-		vec2 delta = p*2.5 - lanterns[i];
-		if (delta.y <= 0.0 || delta.y > 116.0 || abs(delta.x) > 64.0) { continue; }
+		vec2 delta = p * 2.5 - lanterns[i];
+		if (delta.y <= 0.0 || delta.y > 114.0 || abs(delta.x) > 72.0) { continue; }
 		lamp = delta;
-		float radius = length((lamp - vec2(0.0,56.0)) / vec2(59.0,70.0));
-		hollow += 0.24 * (1.0 - smoothstep(0.4,1.0,radius));
+		float radius = length((lamp - vec2(0.0,57.0)) / vec2(62.0,50.0));
+		basin = 1.0 - smoothstep(0.55, 0.95, radius - clamp(noise, -0.2, 0.2));
 		break;
 	}
-	float pool = smoothstep(0.36, 0.45, hollow + wetness * 0.32) * wetness;
-	base *= mix(vec3(1.0), vec3(0.66, 0.74, 0.81), wetness);
+	if (!paving_stone && basin == 0.0) { return base; }
+	float hollow = noise + 0.66 * (texelFetch(brushes, ivec2(512, 272) + ivec2(pixel.x, pixel.y * 2) % ivec2(256, 240), 0).r - 0.5);
+	float wet = wetness * (paving_stone ? 1.0 : basin);
+	float pool = smoothstep(0.36, 0.45, hollow + 0.24 * basin + wetness * 0.32) * wet;
+	base *= mix(vec3(1.0), vec3(0.66, 0.74, 0.81), wet);
 	if (pool > 0.0) {
 		float sky = 0.4 + 0.3 * sin(p.y * 0.13 + noise * 5.0);
 		vec3 reflection = vec3(0.16, 0.29, 0.36) + vec3(0.18, 0.31, 0.35) * (sky + 1.4 * raindrop(p));
@@ -191,7 +194,15 @@ vec3 wet_stone(vec3 base, ivec2 pixel, float noise) {
 }
 
 vec3 lay_path(vec3 original, ivec2 pixel, float noise, bool detail, vec3 d) {
-	float bank = open_path ? max(d.r, d.g) : d.r;
+	// Permanent open ground is already painted. Only the changing route needs a new surface.
+	float clearance = max(d.r, d.b);
+	if (!open_path || d.g < -27.0 || (!bridge && d.r >= d.g)) {
+		float edge = clearance + 5.0 * noise;
+		float lip = 1.0 - smoothstep(0.0, 18.0, abs(edge));
+		return original * (0.78 + 0.22 * smoothstep(-25.0, 5.0, edge) - 0.22 * lip)
+			+ vec3(0.15, 0.12, 0.08) * (1.0 - smoothstep(0.0, 5.0, abs(edge - 6.0)));
+	}
+	float bank = max(d.r, d.g);
 	bool deck = bridge && open_path && d.g > 0.0;
 	if (bank < -28.0 || (!deck && d.b > 66.0)) { return original; }
 	float stone = relief(3, pixel);
@@ -230,7 +241,7 @@ vec3 lay_path(vec3 original, ivec2 pixel, float noise, bool detail, vec3 d) {
 		}
 	}
 	float mask = smoothstep(-27.0, 9.0, shoulder) * (1.0 - smoothstep(-17.0, 66.0, d.b));
-	if (detail && masonry && wetness > 0.0) { base = wet_stone(base, pixel, noise); }
+	if (detail && masonry && wetness > 0.0) { base = wet_stone(base, pixel, noise, true); }
 	return mix(original, base, mask * 0.96);
 }
 
@@ -269,7 +280,7 @@ void fragment() {
 			base = vec3(0.24, 0.48, 0.62);
 		}
 		float light = grain + snow * 0.32 + relief(0, pixel / 3) * 0.65;
-		COLOR = vec4(base + light * vec3(1.08, 1.0, 0.83), 1.0);
+		COLOR = vec4(mix(texture(painting, uv).rgb, base + light * vec3(1.08, 1.0, 0.83), kind == 3 || kind == 4 ? 0.45 : 0.12), 1.0);
 		if (detail && kind != 2 && snow_cover > 0.0) {
 			COLOR.rgb = powder(COLOR.rgb, pixel, snow, 100.0);
 		}
@@ -285,7 +296,7 @@ void fragment() {
 		// The minimap shares the material, but needs only the static geography.
 		if (detail) {
 			COLOR.rgb = riverbed(COLOR.rgb, uv, vec2(pixel), snow);
-			if (kind == 4 && wetness > 0.0) { COLOR.rgb = wet_stone(COLOR.rgb, pixel, snow); }
+			if (wetness > 0.0 && (kind == 4 || lantern_count > 0)) { COLOR.rgb = wet_stone(COLOR.rgb, pixel, snow, kind == 4); }
 		}
 		vec3 d = texture(paths, uv).rgb * 255.0 - 32.0;
 		COLOR.rgb = lay_path(COLOR.rgb, pixel, snow, detail, d);

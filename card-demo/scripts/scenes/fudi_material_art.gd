@@ -85,6 +85,20 @@ static func chest_texture(mutated: bool, state: String) -> Texture2D:
 static func draw_chest(canvas: CanvasItem, art: Texture2D, point: Vector2, extent: float, tint: Color = Color.WHITE) -> void:
 	canvas.draw_texture_rect(art, Rect2(point - Vector2(extent * 0.5, extent), Vector2.ONE * extent), false, tint)
 
+static func sun_height(hour: float) -> float:
+	return maxf(0.0, sin((hour - 6.0) * PI / 12.0))
+
+# Local sprite coordinates are relative to the planted foot. Mirror the sprite
+# before projecting so its facing never flips the direction of the sunlight.
+static func shadow_projection(foot: Vector2, sun: float) -> Transform2D:
+	var reach := Vector2(11, 8).normalized() * lerpf(1.4, 0.73, sun)
+	return Transform2D(Vector2.RIGHT, -reach, foot)
+
+static func draw_shadow(canvas: CanvasItem, art: Texture2D, target: Rect2, source: Rect2, projection: Transform2D, opacity: float) -> void:
+	canvas.draw_set_transform_matrix(projection)
+	canvas.draw_texture_rect_region(art, target, source, Color(0.04, 0.07, 0.13, opacity))
+	canvas.draw_set_transform(Vector2.ZERO)
+
 static func season(elapsed: float) -> int:
 	return floori(elapsed / 300.0) % 4
 
@@ -113,11 +127,17 @@ static func draw_foliage(canvas: CanvasItem, art: Texture2D, target: Rect2, sour
 		canvas.draw_texture_rect_region(art, Rect2(target.position + offset, Vector2(target.size.x, strip.size.y * scale_y)), strip)
 		top = bottom
 
-static func draw_plant(canvas: CanvasItem, item: String, point: Vector2, stage: int, clock: float, wind: float) -> void:
+static func draw_plant(canvas: CanvasItem, item: String, point: Vector2, stage: int, clock: float, wind: float, sun := 0.0) -> void:
 	var row := plant_rows.find(item)
 	assert(row >= 0)
 	var source := Rect2(stage * 32, row * 32, 32, 32)
 	var target := Rect2(point - Vector2(16, 28) * PIXEL_SCALE, source.size * PIXEL_SCALE)
+	if sun > 0.0:
+		# The low leaves spread outwards from the centre of the soil patch.
+		var root := point - Vector2(0, 6)
+		var projection := shadow_projection(root, sun).scaled_local(Vector2(1, 0.38))
+		draw_shadow(canvas, PLANTS, Rect2(target.position - root, target.size), source, projection, 0.35 * sun)
+	canvas.draw_ellipse(point - Vector2(0, 4), 19 + stage * 3, 6, Color(0.02, 0.04, 0.08, 0.36))
 	if wind == 0.0:
 		canvas.draw_texture_rect_region(PLANTS, target, source)
 		return

@@ -16,7 +16,7 @@ def outline(frame, color):
     return Image.alpha_composite(Image.new("RGBA", image.size), rim)
 
 
-def save_layers(key, frames, outline_color=None):
+def save_layers(key, frames, outline_color=None, foot=(144, 250)):
     assert len(frames) == 76
     unit = 2 if outline_color else 1
     pieces = {}
@@ -43,7 +43,7 @@ def save_layers(key, frames, outline_color=None):
             crop = layer.crop(box)
             part = (crop.size, crop.tobytes())
             pieces.setdefault(part, crop)
-            pose.append([name, x * unit - 144, y * unit - 250, part])
+            pose.append([name, x * unit - foot[0], y * unit - foot[1], part])
         poses.append(pose)
 
     # Height-sorted rows with a transparent one-pixel gutter. Reused parts share a rect.

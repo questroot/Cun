@@ -107,7 +107,9 @@ func run() -> void:
 		game.set_process(false)
 		var boss: Dictionary = game.get_node("Bosses").bosses.H02
 		check(game.hard_mode and boss.max_hp == 2375 and boss.hp == 2375, "确认试炼后新一轮首领按1.25倍生命生成")
+		game.boss_room.enter("H02")
 		game._damage(boss, ceili(boss.max_hp * 0.5))
+		game.boss_room.leave()
 		game.npcs.tasks["ye-ting"] = "complete"
 		game.supplies.craft_bonus_counter = 1
 		game.consumed_gear = 2
@@ -129,7 +131,7 @@ func run() -> void:
 		game.hurt_timer = 0
 		game._refresh_ui()
 		check(not game.potion_buttons.health.disabled and not game.potion_buttons.mana.disabled, "致命伤前两种快捷补给均有库存且可使用")
-		game.take_enemy_hit(1000)
+		game.lose_health(1000)
 		game._process(0.01)
 		check(game.finished and game.health == 0 and game.recover_button.visible, "通关后自由探索仍可重伤")
 		check(game.health_label.text == "生命 0 / 100" and game.potion_buttons.health.disabled and game.potion_buttons.mana.disabled, "保存退出前重伤血量归零并禁用两种快捷补给")
@@ -197,6 +199,8 @@ func check_story() -> void:
 	check(game.dialogue.visible and game.story.action.visible and game.states.grove.visited[0], "真实E调查旧灶台并显示祝婶接取入口")
 	await click(game.story.action)
 	check(game.story.state.stage == 1 and game.story.action.disabled, "真实按钮接取，缺材料时不允许交付")
+	game.book.set_tracked("stove")
+	check(game.book.target().point == Maps.site_position("grove", 1), "接取后可追踪灶台支线")
 	game.story.perform()
 	check(game.story.state.stage == 1 and game.inventory.herb == 0 and game.inventory.wood == 0, "直接重复请求也无法跳过材料检查")
 	game.inventory.herb = 3
@@ -217,10 +221,14 @@ func check_story() -> void:
 	check(game.story.state.stage == 2 and game.inventory.crystal == 0, "危险未清除不允许修灶领奖")
 	# Fixture clears enemies through normal damage/death settlement; this is not a player playthrough.
 	game.dialogue.hide()
-	for enemy: Dictionary in game.states.grove.enemies: game._damage(enemy, 1000)
 	var deer: Dictionary = game.get_node("Bosses").bosses.H02
+	game.player_foot = deer.home
+	await tap(KEY_E)
+	check(game.boss_room.id == "H02", "安灶支线进入鹿骑独立战场")
 	game._damage(deer, deer.hp)
 	game._remove_dead()
+	game.player_foot = game.boss_room.EXIT
+	await tap(KEY_E)
 	game.player_foot = Maps.site_position("grove", 2)
 	await tap(KEY_E)
 	game.dialogue.hide()
@@ -229,6 +237,7 @@ func check_story() -> void:
 	await tap(KEY_E)
 	await click(game.story.action)
 	check(game.story.state.stage == 3 and game.inventory.crystal == 3 and game.inventory["s1-top"] == 1, "修灶实际发放灵晶3及追归上衣1")
+	check(game.book.tracked == "" and not game.book.track_label.visible, "灶台支线完成时清除追踪")
 	game.story.perform()
 	check(game.inventory.crystal == 3 and game.inventory["s1-top"] == 1 and game.inventory.herb == 1, "完成后重复请求不重发奖励，满血不耗药")
 	game.health = 75
@@ -243,7 +252,7 @@ func check_story() -> void:
 	check(game.story.state.meals == 1, "远程不能使用灶台")
 	game.open_journal()
 	game.book.select_page(1)
-	check(game.journal_text.text.contains("灶火已恢复"), "见闻显示完成结果及补给用途")
+	check(game.book.task_buttons.stove.disabled and game.book.task_buttons.stove.text.contains("灶火已恢复") and game.book.task_buttons.stove.text.contains("热汤"), "灶台卡片显示完成结果及补给用途")
 	game.journal.hide()
 
 func check_storage() -> void:
@@ -358,7 +367,7 @@ func verify_relaunch() -> void:
 	check(game.inventory.crystal == 17 and game.equipment.equipped.weapon == "w02-ruinsplitter@mutated@fusion10", "新进程保留货币和异变融合+10穿戴")
 	check(game.equipment.Catalog.stats(game.equipment.equipped.weapon).attack == 54, "动态融合装备重建后属性正确")
 	check(game.story.state == {"stage": 3, "meals": 1} and game.npc_exchange.stock["lu-yan"].wood == 1 and game.npcs.tasks["ye-ting"] == "active", "新进程保留灶台后果、商店库存与人物委托")
-	check(game.states.grove.enemies.is_empty() and game.get_node("Bosses").bosses.H02.hp == 0, "守卫与首领不因重启复活")
+	check(game.states.grove.enemies.is_empty() and game.get_node("Bosses").bosses.H02.hp == 0, "重启后灶街无敌人，鹿骑保持击败状态")
 	check(game.get_node("Weather").elapsed == 19.0 and not game.buildings.active.is_empty(), "天气时间、药圃与建筑效果保留")
 	check(game.get_node("Chests").regions.grove[0].state == "opened", "已领奖宝箱不因重启补货")
 	var restored_fight := false
@@ -388,7 +397,7 @@ func verify_relaunch() -> void:
 	game.health = 1
 	game.hurt_timer = 0
 	game._refresh_ui()
-	game.take_enemy_hit(1000)
+	game.lose_health(1000)
 	game._process(0.01)
 	check(game.finished and game.outcome.visible and game.health_label.text == "生命 0 / 100", "受致命伤后以零生命进入结算")
 	for button: Button in game.outcome.find_children("*", "Button", true, false):

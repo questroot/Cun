@@ -4,17 +4,45 @@ const UI = preload("res://scripts/scenes/exploration_style.gd")
 var game
 var buffs := {}
 var craft_bonus_counter := 0
+const Hotbar = preload("res://scripts/scenes/fudi_hotbar.gd")
+const SYMBOLS := {"edge_balm": 14, "focus_incense": 15, "moss_powder": 16}
+const STATUS_ICONS := preload("res://assets/fudi/status-icons.png")
+enum Mark { BURN, POISON, FREEZE, STUN, SLOW, SHOCK }
+const AILMENTS := {
+	"status-burn": [Mark.BURN, "灼烧"], "status-poison": [Mark.POISON, "中毒"],
+	"status-freeze": [Mark.FREEZE, "冰冻"], "status-stun": [Mark.STUN, "眩晕"],
+}
 var status: Label
+var textures := {}
+var previous_labels: Array[String] = []
+var previous_symbols: Array[int] = []
+var icons: Array[TextureRect] = []
 
 func _ready() -> void:
 	game = get_parent()
-	status = UI.label("", 15, Color("#ffdf9f"))
-	status.position = Vector2(12, 126)
+	status = UI.label("", 13, Color("#ffdf9f"))
+	status.position = Vector2(16, 108)
 	status.z_index = 5
+	status.add_theme_constant_override("line_spacing", 6)
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status.add_theme_stylebox_override("normal", UI.hud_panel(Color("#102a30df")))
 	status.hide()
 	game.world_view.add_child(status)
+	for i in range(14, 20):
+		textures[i] = Hotbar.icon(i)
+	for mark: int in Mark.values():
+		var texture := AtlasTexture.new()
+		texture.atlas = STATUS_ICONS
+		texture.region = Rect2(mark * 24, 0, 24, 24)
+		textures[mark] = texture
+	for i in 7 + AILMENTS.size():
+		var badge := TextureRect.new()
+		badge.texture_filter = Control.TEXTURE_FILTER_NEAREST
+		badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		badge.size = Vector2(20, 20)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		status.add_child(badge)
+		icons.append(badge)
 
 func can_craft(id: String) -> bool:
 	for material: String in Items.SUPPLIES[id].cost:
@@ -67,8 +95,11 @@ func consume(id: String) -> void:
 	game.inventory[id] -= 1
 	match recipe.resource:
 		"health":
-			game.health = mini(100, game.health + recipe.restore)
-			if game.charms.has("grove"): game.mana = minf(game.MAX_MANA, game.mana + 20)
+			var healed: int = game.health + recipe.restore
+			if game.charms.has("grove"):
+				game.mana = minf(game.MAX_MANA, game.mana + 20)
+				game.charms.overheal(healed - 100)
+			game.health = mini(100, healed)
 		"mana": game.mana = minf(game.MAX_MANA, game.mana + recipe.restore)
 		"buff":
 			buffs[id] = {"left": recipe.duration}
@@ -89,6 +120,7 @@ func mana_bonus(delta: float) -> float:
 	return 4.0 * minf(delta, buffs.focus_incense.left) if buffs.has("focus_incense") else 0.0
 
 func absorb(damage: int) -> int:
+	damage = game.charms.absorb(damage)
 	if not buffs.has("moss_powder"): return damage
 	var shield: Dictionary = buffs.moss_powder
 	var absorbed := mini(damage, shield.points)
@@ -97,20 +129,55 @@ func absorb(damage: int) -> int:
 	return damage - absorbed
 
 func refresh_status() -> void:
-	status.visible = not buffs.is_empty() or game.gate_boost_left > 0
-	if not status.visible: return
+	var symbols: Array[int] = []
 	var labels: Array[String] = []
 	if game.gate_boost_left > 0:
+		symbols.append(17)
 		labels.append("轻身 %ds" % ceili(game.gate_boost_left))
+	if game.charms.shield > 0:
+		symbols.append(16)
+		labels.append("热汤盾%d" % ceili(game.charms.shield))
 	for id: String in buffs:
-		var title: String = Items.SUPPLIES[id].name
-		if id == "moss_powder": title = "护盾 %d" % buffs[id].points
+		symbols.append(SYMBOLS[id])
+		var title: String = Items.SUPPLIES[id].name.substr(2, 2)
+		if id == "moss_powder": title = "盾%d" % buffs[id].points
 		labels.append("%s %ds" % [title, ceili(buffs[id].left)])
-	status.text = "  ·  ".join(labels)
+	if game.buildings != null:
+		for slot: String in game.buildings.active:
+			symbols.append(18 if slot == "debuff" else 19)
+			labels.append("%ds" % ceili(game.buildings.active[slot].left))
+	var first_ailment := labels.size()
+	for key: String in AILMENTS:
+		if not game.player_ailments.has(key): continue
+		var effect: Dictionary = game.player_ailments[key]
+		var left := ceilf((effect.duration - effect.age) * 10) / 10.0
+		symbols.append(AILMENTS[key][0])
+		labels.append("%s %.1fs" % [AILMENTS[key][1], left])
+	if labels == previous_labels and symbols == previous_symbols: return
+	previous_labels = labels
+	previous_symbols = symbols
+	status.visible = not labels.is_empty()
+	var font := status.get_theme_font("font")
+	var lines := PackedStringArray([""])
+	var width := 0.0
+	for i in icons.size():
+		var icon := icons[i]
+		icon.visible = i < labels.size()
+		if not icon.visible: continue
+		var text := "      " + labels[i] + " "
+		var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+		if i > 0 and (i == first_ailment or width + size.x > 312):
+			lines.append("")
+			width = 0.0
+		icon.texture = textures[symbols[i]]
+		icon.position = Vector2(8 + width, 5 + (lines.size() - 1) * (size.y + 6))
+		lines[-1] += text
+		width += size.x
+	status.text = "\n".join(lines)
 	status.reset_size()
 
 func can_repair() -> bool:
-	return game.states[game.region].rested and game.player_foot.distance_to(game.Maps.MAPS[game.region].spawn * game.Maps.MAPS[game.region].size) <= 95 and game.inventory.wood >= 3 and game.inventory.resin >= 1
+	return not game.boss_room.active and game.states[game.region].rested and game.player_foot.distance_to(game.Maps.MAPS[game.region].spawn * game.Maps.MAPS[game.region].size) <= 95 and game.inventory.wood >= 3 and game.inventory.resin >= 1
 
 func repair() -> bool:
 	if not game.journal.visible or game.finished or not can_repair(): return false

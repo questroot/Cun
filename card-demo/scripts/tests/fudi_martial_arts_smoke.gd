@@ -46,18 +46,22 @@ func learn_moves() -> void:
 			await tap(KEY_E)
 			await tap(KEY_E)
 		await tap(KEY_B)
-		game.book.select_page(arts.get_index())
-		await frames()
+		check(game.book.tabs.current_tab == 0 and game.book.craft_buttons.field_bandage.is_visible_in_tree(), "学武后 B 重开物品，可直接制药 " + id)
+		await tap(KEY_V)
+		check(arts.is_visible_in_tree(), "B 行囊内 V 直达武学 " + id)
 		check(arts.progress.text.contains("可学 1 招"), "实地调查获得一次学习机会 " + id)
 		await click(arts.buttons.u if id == "grove" else arts.buttons.o)
 		await tap(KEY_ESCAPE)
-	check(game.cooldowns.size() == 6 and game.skills.get_global_rect().end.x < game.hint.position.x, "六招共存且底栏不遮挡提示")
+	check(game.cooldowns.size() == 6 and game.skills.get_global_rect() == Rect2(341, 635, 598, 75) and not game.skills.get_global_rect().intersects(game.hint.get_global_rect()), "六招共存且底栏不遮挡提示")
 	check(game.persistence.save_now(), "学会三招后正常存档")
 
 func check_moves() -> void:
-	game.enter_region("grove")
+	game.enter_region("kilnwood")
 	game.facing = Vector2.RIGHT
-	var start: Vector2 = Maps.MAPS.grove.spawn * Maps.MAPS.grove.size
+	var start := Vector2(1220, 1670)
+	var original: Array = game.states.kilnwood.enemies
+	var enemies: Array[Dictionary] = []
+	game.states.kilnwood.enemies = enemies
 	game.player_foot = start
 	var frames_used := {}
 	for kind: String in ["j", "j", "j", "k", "l", "u", "i", "o"]:
@@ -66,20 +70,19 @@ func check_moves() -> void:
 		check(game.attack(kind) and game.model.action == kind and not frames_used.has(game.model.frame), "起手动作独立 " + kind)
 		frames_used[game.model.frame] = true
 		game._process(0.31)
-	game.enter_region("grove")
+	game.player_foot = start
+	game.enter_region("kilnwood")
 	check(game.model.action == "" and game.effects.is_empty(), "换图清除动作和蓄力")
 	game.mana = 9
 	game.cooldowns.u = 0
 	check(not game.attack("u") and game.mana == 9 and game.cooldowns.u == 0, "法力不足时不耗蓝、不触发冷却")
 	game.mana = 100
-	var enemies: Array = game.states.grove.enemies
-	for enemy: Dictionary in enemies:
-		enemy.position = start + Vector2(-500, 0)
+	# Use three stationary targets on open ground, independent of the local roster and weather.
+	game.facing = Vector2.RIGHT
+	for offset in [-80, 86, 190]:
+		var enemy: Dictionary = game.Guards.create(start + Vector2(offset, 0), "melee")
 		enemy.speed = 0
-		enemy.hp = 60
-	enemies[0].position = start - Vector2(80, 0)
-	enemies[1].position = start + Vector2(86, 0)
-	enemies[2].position = start + Vector2(190, 0)
+		enemies.append(enemy)
 	await tap(KEY_U)
 	check(enemies[0].hp == 28 and enemies[1].hp == 28 and enemies[2].hp == 60, "回旋斩同时击中前后，圈外无伤")
 	check(game.mana == 90 and not game.attack("u"), "真实 U 按键消耗十点法力，冷却中不能重复释放")
@@ -97,13 +100,13 @@ func check_moves() -> void:
 	check(enemies[1].hp == 24 and enemies[2].hp == 24, "箭穿透两个目标，对同一目标只命中一次")
 	game._process(0.55)
 	var weather = game.get_node("Weather")
-	var sky: String = weather.climates.grove
-	weather.climates.grove = "clear"
+	var sky: String = weather.climates.kilnwood
+	weather.climates.kilnwood = "clear"
 	game.cooldowns.o = 0
 	await tap(KEY_O)
 	var target: Vector2 = game.effects[-1].position
 	check(target == enemies[1].position and game.model.action == "o", "举手锁定前方最近目标")
-	enemies[1].position += Vector2(0, 160)
+	enemies[1].position += Vector2(0, 166)
 	game.menu.show()
 	game._process(0.5)
 	game.menu.hide()
@@ -113,7 +116,7 @@ func check_moves() -> void:
 	var hit: Dictionary = enemies[2]
 	game._process(0.03)
 	check(escaped.hp == 24 and hit.hp == 0, "晴天落雷仅伤害落点范围内敌人")
-	weather.climates.grove = sky
+	weather.climates.kilnwood = sky
 	escaped.hp = 60
 	escaped.position = start + Vector2(220, 0).rotated(deg_to_rad(12))
 	game.facing = Vector2.LEFT
@@ -125,6 +128,7 @@ func check_moves() -> void:
 	check(escaped.hp == 24, "穿云箭在放弦时按最新朝向吸附12度目标")
 	game.cooldowns.i = 0
 	check(game.attack("i"), "再次开始拉弓")
+	game.states.kilnwood.enemies = original
 	game.enter_region("post")
 	game._process(0.2)
 	check(game.effects.is_empty() and game.projectiles.is_empty() and game.model.action == "", "切图中止蓄力，不在新区域放箭")

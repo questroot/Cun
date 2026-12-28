@@ -45,7 +45,7 @@ func run() -> void:
 		var samples := []
 		for i in 4:
 			sample.material.set_shader_parameter("season", i)
-			var leaves := await patch_at(Vector2(592,906))
+			var leaves := await patch_at(Vector2(2962,90))
 			check(not samples.has(leaves.get_data()), "枝叶分季采样 " + str(i))
 			samples.append(leaves.get_data())
 		layer.queue_free()

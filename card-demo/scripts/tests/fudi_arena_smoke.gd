@@ -23,6 +23,10 @@ func run() -> void:
 	root.get_node("GameManager").set_meta("fudi_new_expedition", true)
 	await open_game()
 	arena = game.arena
+	check(arena.STELE.get_size() == Vector2(512, 128) and arena.stele_frame().position.y == 0, "演武碑初始使用封印剑石八帧图集")
+	var initial: Rect2 = arena.stele_frame()
+	game.loot_glint_time = 0.4
+	check(arena.stele_frame().position.x != initial.position.x, "朱绶和剑纹随场景时间推进")
 	check(Maps.walkable("grove", arena.MONUMENT), "演武碑位于可走道路上")
 	game.player_foot = arena.MONUMENT + Vector2.LEFT * 60
 	game.model.position = game.player_foot
@@ -37,6 +41,9 @@ func run() -> void:
 	var bosses: Dictionary = game.get_node("Bosses").bosses
 	bosses.H02.hp = 0
 	bosses.H02.paid = true
+	check(arena.stele_frame().position.y == 64, "首场讨伐后演武碑点亮")
+	game.world_canvas.queue_redraw()
+	await capture("arena_monument_lit")
 	await tap(KEY_E)
 	check(not arena.buttons.H02.disabled and arena.buttons["林与刃"].disabled and arena.buttons[arena.RUSH].disabled, "单挑、双首领和八连战分别检查前置")
 	game.health = 42

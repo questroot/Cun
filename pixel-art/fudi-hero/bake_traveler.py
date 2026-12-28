@@ -43,15 +43,6 @@ def save(name, columns, rows, frames, height=224):
     print(name, i + 1, flush=True)
 
 
-def offsets(kind, steps):
-    result = []
-    for d in range(8):
-        for i in range(steps):
-            x, y, view = pose(kind, d, i).info["neck"]
-            result.append([x - 112, y - 176, view])
-    return result
-
-
 if __name__ == "__main__":
     weapons = {name: forge(name[:3]) for name in WEAPONS}
     save("fudi-traveler", 13, 5, walks(None))
@@ -60,6 +51,11 @@ if __name__ == "__main__":
          for weapon in (None, *weapons.values()) for d in range(8) for i in range(4)), 160)
     for name, weapon in weapons.items():
         save(name, 17, 18, chain(walks(weapon), moves(MELEE, weapon)))
-    anchors = {"walk": offsets("walk", 8), "dodge": offsets("dodge", 4),
-               "attack": list(chain.from_iterable(offsets(k, 6) for k in ACTIONS))}
+    # Direction columns. Stand, four stops, two pivots, eight sprint frames, blink and inhale.
+    for name, weapon in (("base", None), *weapons.items()):
+        poses = [frame("motion", d, i, weapon) for i in range(7) for d in range(8)]
+        poses += [frame("run", d, i, weapon) for i in range(8) for d in range(8)]
+        poses += [frame("idle", d, i, weapon) for i in (2, 5) for d in range(8)]
+        save("fudi-motion-" + name.split("-")[0], 8, 17, poses)
+    anchors = {"feet": [pose("walk", d, i).info["feet"] for d in range(8) for i in range(8)]}
     (HERO / "fudi-anchors.json").write_text(json.dumps(anchors, separators=(",", ":")) + "\n", encoding="utf8")

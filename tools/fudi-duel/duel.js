@@ -9,9 +9,9 @@ const series = {
   s5: ['蚀月', '移速 +18', '伤害 +6', '斩击、震荡与回旋斩伤害 +10']
 }
 const weapons = {
-  'w01-ashen-echo': ['灰烬回响', 12, 2, 0, '斩击或回旋斩命中 0.35 秒后追加 10 点伤害，共享 2 秒冷却。'],
+  'w01-ashen-echo': ['灰烬回响', 12, 2, 0, '斩击或回旋斩命中 0.35 秒后追加 10 点火伤并点燃，共享 2 秒冷却。'],
   'w02-ruinsplitter': ['裂墟重刃', 18, 0, 0, '命中前生命不高于 35% 时，直伤提高 60%，击杀回复 8 法力。'],
-  'w03-prism-saber': ['棱光长刀', 14, 0, 10, '灵弹和穿云箭分三路，穿云箭两侧箭的基础伤害减半。'],
+  'w03-prism-saber': ['棱光长刀', 14, 0, 10, '灵弹和穿云箭分三路，穿云箭两侧箭的基础伤害减半。引雷诀留阵 4 秒，每秒造成 12 点伤害。'],
   'w05-bone-halberd': ['骨枝长戟', 15, 1, 0, '斩击范围 +70，回旋斩半径 +36，命中后减速 35%，持续 2 秒。'],
   'w06-falling-crag': ['坠岩重锤', 20, 0, 0, '震荡追加 18 点伤害，引雷诀落点追加 14 点伤害，均延迟 0.45 秒。']
 }
@@ -37,6 +37,7 @@ const skills = {
   u: ['回旋斩',32,1800,10,0], i: ['穿云箭',36,2400,12,120], o: ['引雷诀',56,5000,24,240],
   p: ['万影化龙',108,8000,32,1160]
 }
+const slashBases = [26,29,39]
 const bosses = {
   H01: ['残旗剑士',2900,18], H02: ['荆冠鹿骑',1900,16], H03: ['沉潜重装',2200,20],
   H04: ['灰翼审判者',3400,22], H05: ['霜典记录者',3150,18], H06: ['锈钟守望者',2050,20],
@@ -98,9 +99,12 @@ function forecast(build, key, trial, armorValue) {
   const [power,crit,bonus,haste,pierce] = trial
   const virtual = {...build, attack:build.attack+power}
   const scale = (1 + crit * 0.02 * (0.5 + bonus / 10)) * 40 / (40 + armorValue * (1 - pierce * 0.05))
+  const bases = key === 'j' ? slashBases : [skills[key][1]]
   return {
-    normal:direct(virtual,key,false)*scale,
-    execute:direct(virtual,key,true)*scale,
+    strikes:bases.map(base => ({
+      normal:direct(virtual,key,false,base)*scale,
+      execute:direct(virtual,key,true,base)*scale
+    })),
     sideArrow:direct(virtual,'i',false,Math.ceil(skills.i[1]/2))*scale,
     delay:cooldown(build,key) / (1 + haste * 0.02)
   }
@@ -123,39 +127,68 @@ function simulate(build, settings, trial, bossFight) {
   const hp = Math.ceil(maxHP * percent / 100)
   const stop = bossFight ? Infinity : seconds * 1000
   const hits = []
-  const parts = {direct:0, burn:0, extra:0, whirl:0}
-  let casts = 0, total = 0, nextCast = 0, first = 0
+  const parts = {direct:0, burn:0, extra:0, whirl:0, flare:0, storm:0}
+  let casts = 0, total = 0, first = 0
+  let now = 0, mana = 100, ready = 0, release = Infinity
   let extra = Infinity, echoReady = 0, burn = Infinity, burnUntil = -1
+  let flare = Infinity, whirlReady = 0
+  const lightning = []
   const health = () => hp - (bossFight ? total : 0)
+  function ignite(time) {
+    if (time >= burnUntil) burn = time+1000
+    burnUntil = time+3000
+  }
   function land(time, kind, amount) {
     parts[kind] += amount
     total += amount
     hits.push({time, total})
   }
   while (health() > 0) {
+    // Pay at cast start. A burn tick can bring the next affordable cast forward.
+    const manaReady = now + Math.max(0, cost-mana) * 1000 / manaRate
+    const nextCast = Math.max(ready, manaReady)
+    // Round only the event, so consecutive fractional cooldowns don't drift.
+    const start = release === Infinity ? Math.round(nextCast*1000)/1000 : Infinity
     const tick = burn <= burnUntil ? burn : Infinity
-    const time = Math.min(nextCast + windup, extra, tick)
+    const time = Math.min(start, release, extra, tick, flare, lightning[0] ?? Infinity)
     if (time >= stop) break
+    mana = Math.min(100, mana + (time-now)*manaRate/1000)
+    now = time
     if (time === extra) {
       land(time, 'extra', build.weapon === 'w01' ? fire(10) : key === 'o' ? 14 : 18)
+      if (build.weapon === 'w01') ignite(time)
       extra = Infinity
+    } else if (time === flare) {
+      land(time,'flare',fire(12))
+      flare = Infinity
+    } else if (time === lightning[0]) {
+      land(time,'storm',12)
+      lightning.shift()
     } else if (time === tick) {
       land(time,'burn',fire(6))
       burn += 1000
+      if (build.kilnwood) mana = Math.min(100, mana+2)
+    } else if (time === start) {
+      mana -= cost * (build.ruins && mana === 100 ? 0.6 : 1)
+      ready = nextCast+delay
+      release = time+windup
     } else {
+      release = Infinity
       casts++
-      const manaReady = ((casts + 1) * cost - 100) * 1000 / manaRate
-      // Round the absolute time to microseconds so an exact boundary stays exact.
-      nextCast = Math.max(Math.round(casts * delay * 1000) / 1000, manaReady)
-      const hit = time < 3000 ? opening : regular
+      const {strikes,sideArrow} = time < 3000 ? opening : regular
+      const hit = strikes[(casts-1) % strikes.length]
       land(time,'direct',health() <= threshold ? hit.execute : hit.normal)
-      for (let j=1; j<shots && health()>0; j++) land(time,'direct',key === 'i' ? hit.sideArrow : hit.normal)
+      for (let j=1; j<shots && health()>0; j++) land(time,'direct',key === 'i' ? sideArrow : hit.normal)
       if (casts === 1) first = parts.direct
-      if (build.counts.s2 >= 4) {
-        // A repeated U on a burning target triggers the single-target fire whirl.
-        if (key === 'u' && time < burnUntil && health() > 0) land(time,'whirl',fire(24))
-        if (time > burnUntil) burn = time+1000
-        burnUntil = time+3000
+      if (key === 'u' && time < burnUntil && time >= whirlReady && health() > 0) {
+        land(time,'whirl',fire(24))
+        ignite(time)
+        flare = time+350
+        whirlReady = time+1500
+      }
+      if (build.counts.s2 >= 4) ignite(time)
+      if (build.weapon === 'w03' && key === 'o') {
+        for (let i=1; i<=4; i++) lightning.push(time + i*1000)
       }
       if (build.weapon === 'w01' && (key === 'j' || key === 'u') && time >= echoReady) {
         extra = time + 350
@@ -176,10 +209,13 @@ function benchmark(key, hardMode) {
     const settings = {key, boss, hardMode, percent:100, bolts:1, armorValue:0}
     return tiers.map(build=>simulate(build, settings, [0,0,0,0,0], true).last)
   })
-  // The counter resets J immediately. Echo is delayed and never takes direct-hit multipliers.
+  // Counter resets the cooldown, not the chain. Echo is a separate delayed hit.
   const burst = tiers.map(build => {
-    const strike = Math.ceil(direct(build,'j',false) * 1.25 * 1.2)
-    return Math.ceil(strike * 1.4) + Math.ceil(1000 / cooldown(build,'j')) * strike + (build.weapon==='w01' ? 10 : 0)
+    const chain = slashBases.map(base => Math.ceil(direct(build,'j',false,base) * 1.25 * 1.2))
+    let total = Math.ceil(chain[0] * 1.4)
+    const delay = cooldown(build,'j')
+    for (let i=0; i*delay<1000; i++) total += chain[(i+1) % chain.length]
+    return total + (build.weapon==='w01' ? 10 : 0)
   })
   return {rows, burst}
 }

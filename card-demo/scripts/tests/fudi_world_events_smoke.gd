@@ -19,6 +19,10 @@ func run() -> void:
 	quit(1 if failures else 0)
 
 func check_bounties() -> void:
+	game.enter_region("quarry")
+	game.player_foot = Vector2(2000, 900)
+	game.model.position = game.player_foot
+	game._update_camera()
 	events.tick(179.5)
 	game.menu.show()
 	events.tick(5)
@@ -124,7 +128,9 @@ func check_lanterns() -> void:
 	events.tick(1)
 	check(events.spirit.is_empty(), "跨午夜和换区仍视为同一晚")
 	for id: String in Maps.IDS:
+		if id in Maps.TOWNS: continue
 		game.enter_region(id)
+		game.player_foot = Maps.site_position(id, 1)
 		weather.tick(300)
 		events.tick(0.01)
 		var points: Array = events._lantern_points(id)

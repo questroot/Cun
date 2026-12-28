@@ -2,6 +2,7 @@ extends Node
 
 const Boss = preload("res://scripts/scenes/boss_catalog.gd")
 const UI = preload("res://scripts/scenes/exploration_style.gd")
+const STELE := preload("res://assets/fudi/sword-stele.png")
 const MONUMENT := Vector2(680, 1200)
 const PAIRS := {"火与冰": ["H06", "H05"], "林与刃": ["H02", "H01"], "潮与夜": ["H07", "H08"]}
 const RUSH := "八首领连战"
@@ -81,24 +82,18 @@ func target() -> Dictionary:
 	if distance > 80: return {}
 	return {"kind": "arena", "distance": distance, "name": "演武碑 · 演武试炼"}
 
+func stele_frame() -> Rect2:
+	var lit: bool = game.get_node("Bosses").bosses.values().any(func(b): return b.hp <= 0)
+	var frame := floori(game.loot_glint_time * 8 / 1.25)
+	return Rect2(frame * 64, 64 if lit else 0, 64, 64)
+
 func _draw_monument() -> void:
-	if game.region != "grove": return
+	if game.boss_room.active: return
+	if game.region != "grove" or not game.visible_world().grow(128).has_point(MONUMENT): return
 	var canvas: Control = game.world_canvas
-	var gold := Color("#f6cd83")
-	canvas.draw_set_transform(MONUMENT)
-	canvas.draw_rect(Rect2(-34, -8, 68, 16), Color("#242939"))
-	canvas.draw_rect(Rect2(-32, -8, 64, 3), Color("#9a8470"))
-	canvas.draw_rect(Rect2(-28, -14, 56, 6), Color("#687280"))
-	canvas.draw_rect(Rect2(-22, -80, 44, 66), Color("#28374a"))
-	canvas.draw_rect(Rect2(-18, -76, 36, 58), gold, false, 2)
-	canvas.draw_rect(Rect2(-26, -84, 52, 7), Color("#b07f57"))
-	canvas.draw_rect(Rect2(-20, -88, 40, 4), gold)
-	for side in [-1, 1]:
-		canvas.draw_line(Vector2(24 * side, -74), Vector2(31 * side, -35), Color("#dc6753"), 6)
-		canvas.draw_rect(Rect2(24 * side - 4, -77, 8, 8), gold)
-	canvas.draw_set_transform(Vector2.ZERO)
-	game.draw_field_label(MONUMENT + Vector2(0, -39), "武", 26, gold)
-	game.draw_field_label(MONUMENT + Vector2(0, 32), "演武碑" if target().is_empty() else "E 演武试炼", 18, gold)
+	canvas.draw_ellipse(MONUMENT, 49, 12, Color("#10203377"))
+	canvas.draw_texture_rect_region(STELE, Rect2(MONUMENT - Vector2(62, 112), Vector2(128, 128)), stele_frame())
+	game.draw_interaction(MONUMENT, "演武试炼", game.focus.get("kind") == "arena")
 
 func _input(event: InputEvent) -> void:
 	if not busy() or not event is InputEventKey or not event.pressed or event.echo: return

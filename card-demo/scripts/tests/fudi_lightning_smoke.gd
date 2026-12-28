@@ -4,7 +4,7 @@ const VFX = preload("res://scripts/scenes/pixel_vfx.gd")
 const ORIGIN := Vector2(1560, 784)
 
 func fixture(kind: String, distance: float) -> Dictionary:
-	game.enter_region("grove")
+	game.enter_region("wetland")
 	game.player_foot = ORIGIN
 	game.model.position = ORIGIN
 	game.facing = Vector2.RIGHT
@@ -15,7 +15,7 @@ func fixture(kind: String, distance: float) -> Dictionary:
 	enemy.weather = "storm"
 	enemy.guard_direction = Vector2.LEFT
 	enemy.guard_target = enemy.position + Vector2.LEFT * 45
-	game.states.grove.enemies.assign([enemy])
+	game.states.wetland.enemies.assign([enemy])
 	return enemy
 
 func run() -> void:
@@ -37,9 +37,9 @@ func run() -> void:
 
 	var target := fixture("melee", 192)
 	game.guards.recover(target)
-	var outside: Dictionary = game.Guards.create(target.position + Vector2(131, 0), "ranged")
+	var outside: Dictionary = game.Guards.create(target.position + Vector2(game.ATTACKS.o.radius + 1, 0), "ranged")
 	game.guards.recover(outside)
-	game.states.grove.enemies.append(outside)
+	game.states.wetland.enemies.append(outside)
 	game.cooldowns.o = 0.0
 	check(game.attack("o") and game.effects[-1].position == target.position, "引雷诀仍锁定最近目标")
 	game._process(0.23)

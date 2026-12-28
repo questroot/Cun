@@ -1,19 +1,23 @@
 extends Node2D
 ## Draw the scenery and light it before interaction markers, combat and the HUD.
+const Flowers := preload("res://scripts/scenes/fudi_flowers.gd")
 const Landscape = preload("res://scripts/scenes/fudi_landscape.gd")
 const Maps = preload("res://scripts/scenes/fudi_maps.gd")
 const Art = preload("res://scripts/scenes/fudi_material_art.gd")
 const Buildings = preload("res://scripts/scenes/building_catalog.gd")
 const Mailbox = preload("res://scripts/scenes/fudi_mailbox.gd")
 const Ecology = preload("res://scripts/scenes/weather_ecology.gd")
+const Fire = preload("res://scripts/scenes/fudi_fire.gd")
 const LANTERN = preload("res://assets/fudi/lantern.png")
 const BRIDGE_RAIL = preload("res://assets/fudi/routes/rope-rail.png")
-var facade := preload("res://scripts/scenes/fudi_facade.gd").new()
+const Facade = preload("res://scripts/scenes/fudi_facade.gd")
+var facade := Facade.new()
+var street := Node2D.new()
 
 # Stone lanterns are anchored at the base. Painted lights use the flame centre.
 const LANTERNS := {
-	"grove": [Vector2(181, 1124), Vector2(1085, 1028), Vector2(511, 916)],
-	"post": [Vector2(373, 1146), Vector2(1240, 1212)],
+	"grove": [Vector2(181, 1124), Vector2(1085, 1028), Vector2(613, 1022)],
+	"post": [Vector2(549, 1155), Vector2(1240, 1212)],
 	"ruins": [Vector2(805, 1336)],
 	"wetland": [Vector2(852, 1533)],
 	"kilnwood": [Vector2(456, 1444), Vector2(1214, 1635)],
@@ -22,44 +26,56 @@ const LANTERNS := {
 }
 const WARM := {
 	"grove": [
-		Vector2(142, 1319), Vector2(669, 371), Vector2(1122, 484), Vector2(1515, 978),
-		Vector2(1696, 172), Vector2(1907, 172), Vector2(2050, 1769), Vector2(2975, 1264),
-		Vector2(3154, 1368),
+		Vector2(246, 523), Vector2(330, 349), Vector2(708, 216), Vector2(1031, 91),
+		Vector2(2658, 291), Vector2(2674, 1983),
 	],
-	"post": [Vector2(69, 1592)],
+	"post": [
+		Vector2(430, 391), Vector2(799, 183), Vector2(3399, 203), Vector2(3595, 279),
+		Vector2(604, 2052), Vector2(3585, 2049), Vector2(2974, 2440),
+	],
 	"quarry": [
-		Vector2(507, 1111), Vector2(1105, 1065), Vector2(1897, 496), Vector2(2306, 1075),
-		Vector2(2522, 997), Vector2(2801, 1332), Vector2(3124, 481),
+		Vector2(345, 657), Vector2(3591, 510), Vector2(3920, 634), Vector2(3710, 1954),
+		Vector2(3380, 2350),
+	],
+	"ruins": [
+		Vector2(424, 689), Vector2(936, 326), Vector2(3826, 592), Vector2(423, 2055),
+		Vector2(830, 2509), Vector2(3148, 2586),
 	],
 	"refuge": [
-		Vector2(868, 1288), Vector2(855, 872), Vector2(1422, 842), Vector2(2141, 623),
-		Vector2(2356, 623), Vector2(2720, 1619), Vector2(3614, 1188), Vector2(3522, 1894),
-		Vector2(4169, 1458), Vector2(2170, 2287),
+		Vector2(796, 349), Vector2(1216, 252), Vector2(3788, 359), Vector2(884, 2528),
+		Vector2(3825, 2556),
 	],
 	"wetland": [
-		Vector2(162, 1437), Vector2(1424, 1343), Vector2(1502, 1000), Vector2(2248, 344),
-		Vector2(2418, 253), Vector2(3058, 1387), Vector2(3583, 1452), Vector2(4290, 895),
-		Vector2(1873, 1625), Vector2(1721, 1625), Vector2(2427, 2366), Vector2(2278, 2629),
-		Vector2(2850, 2583), Vector2(744, 136), Vector2(1008, 223), Vector2(1328, 284),
-		Vector2(136, 439), Vector2(373, 95), Vector2(283, 681), Vector2(611, 752),
+		Vector2(335, 418), Vector2(504, 270), Vector2(962, 272), Vector2(3908, 222),
+		Vector2(4100, 302), Vector2(4378, 578), Vector2(431, 2464), Vector2(764, 2745),
+		Vector2(458, 2873), Vector2(3833, 2713), Vector2(4195, 2605), Vector2(3970, 2532),
 	],
-	"causeway": [
-		Vector2(442, 1085), Vector2(820, 1142), Vector2(1167, 1090), Vector2(1448, 688),
-		Vector2(2145, 1678), Vector2(2502, 1705), Vector2(3217, 972), Vector2(3367, 978),
-		Vector2(3686, 644), Vector2(3880, 644), Vector2(4420, 1098),
+	"causeway": [Vector2(192, 766), Vector2(4106, 457), Vector2(822, 2423), Vector2(4322, 2168)],
+	"kilnwood": [
+		Vector2(617, 457), Vector2(872, 322), Vector2(3824, 263), Vector2(4119, 474),
+		Vector2(404, 2897), Vector2(498, 2666), Vector2(3790, 2778), Vector2(4193, 2894),
 	],
-	"kilnwood": [Vector2(1908, 1729), Vector2(3212, 845), Vector2(3443, 645)],
-	"archive": [Vector2(189, 2060), Vector2(604, 480), Vector2(3439, 598), Vector2(4634, 2655)],
+	"archive": [
+		Vector2(1110, 220), Vector2(153, 577), Vector2(4148, 230), Vector2(4728, 650),
+		Vector2(300, 2560), Vector2(369, 2924), Vector2(3910, 2948), Vector2(4800, 2801),
+	],
+	"snowridge": [
+		Vector2(465, 275), Vector2(744, 445), Vector2(4919, 221), Vector2(4404, 465),
+		Vector2(367, 2527), Vector2(1098, 2843), Vector2(3995, 2762), Vector2(4327, 2992),
+	],
 }
 const COOL := {
-	"grove": [Vector2(225, 964)],
-	"post": [Vector2(1453, 731)],
+	"quarry": [Vector2(310, 2283)],
 	"ruins": [
-		Vector2(342, 1575), Vector2(1039, 896), Vector2(1695, 1206), Vector2(332, 234),
-		Vector2(890, 220), Vector2(1631, 319), Vector2(2957, 124), Vector2(3788, 638),
-		Vector2(398, 2153),
+		Vector2(1075, 148), Vector2(4162, 457), Vector2(3607, 2715), Vector2(309, 1933),
+		Vector2(3940, 2198), Vector2(4030, 1865), Vector2(227, 612), Vector2(3273, 118),
+		Vector2(952, 2589),
 	],
-	"archive": [Vector2(251, 937), Vector2(969, 914), Vector2(2655, 1392), Vector2(4634, 205)],
+	"archive": [
+		Vector2(4447, 2919), Vector2(244, 791), Vector2(755, 3059), Vector2(4108, 484),
+		Vector2(4388, 709),
+	],
+	"snowridge": [Vector2(4543, 149), Vector2(5109, 2593), Vector2(510, 3100), Vector2(4622, 2960)],
 }
 # Window, furnace or crystal positions relative to each building sprite.
 const WINDOWS := {
@@ -97,20 +113,34 @@ func _init(scene: Control) -> void:
 	show_behind_parent = true
 	game.world_canvas.draw.connect(queue_redraw)
 	lighting.shader = preload("res://scripts/scenes/fudi_lighting.gdshader")
+	lighting.set_shader_parameter("drift", game.ground.material.get_shader_parameter("current"))
+	lighting.set_shader_parameter("foliage", game.ground.material.get_shader_parameter("foliage"))
+	lighting.set_shader_parameter("branches", Art.SEASONS)
 	overlay.material = lighting
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.size = game.VIEW_SIZE
 	add_child(facade)
+	street.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(street)
+	for row: Array in Maps.Art.BLOCKS.values():
+		while street.get_child_count() < row.size():
+			street.add_child(Facade.new())
+	add_child(Flowers.new(game))
 	add_child(overlay)
 
 func _light(point: Vector2, radius: float, power: float) -> void:
 	if game.smooth_graphics and lights.size() >= 8: return
 	if overlay.get_rect().grow(radius).has_point(point):
 		var t: float = weather.elapsed
-		var flicker := 1.0 + 0.035 * sin(t * 3.6 + point.x) + 0.025 * sin(t * 6.8 + point.y)
+		var flicker := 1.0 + 0.055 * sin(t * 3.6 + point.x) + 0.03 * sin(t * 6.8 + point.y)
 		lights.append(Vector4(point.x, point.y, radius, power * flicker))
 
 func _draw() -> void:
+	overlay.visible = not game.boss_room.active
+	street.visible = overlay.visible and game.region in Maps.TOWNS
+	if game.boss_room.active:
+		facade.hide()
+		return
 	var id: String = game.region
 	var view: Rect2 = game.visible_world()
 	overlay.position = view.position
@@ -119,19 +149,30 @@ func _draw() -> void:
 	var cover: float = weather.snow_cover()
 	game.ground.material.set_shader_parameter("snow_cover", cover)
 	weather.draw_tracks(self, view, cover)
-	Landscape.paint(self, id, view, weather.elapsed, wind)
+	var sun: float = game.field_sun()
+	Landscape.paint(self, id, view, weather.elapsed, wind, sun)
 	var rect := Art.building_rect(id, Buildings.entrance(id))
 	if view.intersects(rect.expand(rect.end + Vector2(235, 160))):
 		facade.draw(self, game, id, rect, weather.hour(), cover)
 	else:
 		facade.hide()
+	# Reserve the stove's lights before distant lamps take the eight smooth-mode slots.
+	if id == "grove":
+		var stove := Maps.site_position(id, 0)
+		if game.story.state.stage == 3: _light(stove - Vector2(0, 28), 355, 1.48)
+		if game.main_quest.step >= 15: _light(stove - Vector2(70, 48), 195, 0.86)
+		if game.main_quest.step == game.main_quest.COMPLETE: _light(stove + Vector2(106, -48), 170, 0.92)
 	for window: Vector2 in WINDOWS[id]:
-		_light(rect.position + rect.size * window, 270, -0.88 if id == "ruins" else 0.94)
+		_light(rect.position + rect.size * window, 285, -0.88 if id == "ruins" else 1.04)
+	if street.visible: _draw_street(id, view, cover)
 	for foot: Vector2 in LANTERNS.get(id, []):
+		var lamp := Rect2(Vector2(-32, -96), LANTERN.get_size() * 2)
+		if sun > 0.0:
+			Art.draw_shadow(self, LANTERN, lamp, Rect2(Vector2.ZERO, LANTERN.get_size()), Art.shadow_projection(foot, sun), 0.35 * sun)
 		draw_set_transform(foot, 0, Vector2(1, 0.26))
 		draw_circle(Vector2.ZERO, 34, Color(0.02, 0.02, 0.04, 0.54))
 		draw_set_transform(Vector2.ZERO)
-		draw_texture_rect(LANTERN, Rect2(foot - Vector2(32, 96), LANTERN.get_size() * 2), false)
+		draw_texture_rect(LANTERN, Rect2(foot + lamp.position, lamp.size), false)
 		_light(foot - Vector2(0, 58), 370, 1.02)
 	for point: Vector2 in WARM.get(id, []):
 		_light(point, 350, 1.05)
@@ -141,12 +182,25 @@ func _draw() -> void:
 		_light(Maps.site_position(id, 0) - Vector2(0, 35), 275, 0.94)
 		for i in [1, 2]:
 			_light(Maps.site_position(id, i) - Vector2(0, 108), 335, -0.90)
-	_draw_field(id, view.grow(100), wind)
+	_draw_field(id, view.grow(160), wind, sun)
 	_event_lights(id)
 	game.ground.material.set_shader_parameter("wind", wind)
-	_update_shader(id, view)
+	_update_shader(id, view, wind)
 
-func _draw_field(id: String, view: Rect2, wind: float) -> void:
+func _draw_street(id: String, view: Rect2, cover: float) -> void:
+	var blocks: Array = Maps.Art.BLOCKS[id]
+	var hour: float = weather.hour()
+	for i in street.get_child_count():
+		var house: Facade = street.get_child(i)
+		if i >= blocks.size() or not view.grow(180).intersects(blocks[i][1]):
+			house.hide()
+			continue
+		var kind: String = blocks[i][0]
+		var rect: Rect2 = blocks[i][1]
+		house.draw(self, game, kind, rect, hour, cover, true)
+		_light(rect.position + rect.size * Vector2(0.50, 0.70), 185, -0.76 if kind == "ruins" else 0.82)
+
+func _draw_field(id: String, view: Rect2, wind: float, sun: float) -> void:
 	var data: Dictionary = Maps.MAPS[id]
 	var state: Dictionary = game.states[id]
 	for i in data.sites.size():
@@ -158,7 +212,11 @@ func _draw_field(id: String, view: Rect2, wind: float) -> void:
 	var camp: Vector2 = data.spawn * data.size + Vector2(64, -10)
 	Art.draw_prop(self, Art.Prop.ASHES if state.rested else Art.Prop.CAMP, camp)
 	if not state.rested:
-		_light(camp - Vector2(0, 18), 190, 0.76)
+		var flame := camp - Vector2(0, 12)
+		if not game.smooth_graphics and view.has_point(camp):
+			Fire.draw(self, flame, weather.elapsed, 0.55, Fire.SMALL, false)
+			Fire.draw(self, flame, weather.elapsed, 0.55, Fire.SMALL, true)
+		_light(flame - Vector2(0, 9), 240, 1.1)
 	for gate: Array in data.exits:
 		if game.gate_vfx.openings.get(gate[0], 0.0) > 0: continue
 		draw_set_transform(gate[1] * data.size, 0, Vector2(-1 if gate[1].x < 0.5 else 1, 1))
@@ -166,8 +224,13 @@ func _draw_field(id: String, view: Rect2, wind: float) -> void:
 		draw_set_transform(Vector2.ZERO)
 	for pickup: Dictionary in state.pickups:
 		if pickup.get("weather_growth", false) or not view.has_point(pickup.position): continue
-		if Art.HERBS.has(pickup.item):
-			Art.draw_plant(self, pickup.item, pickup.position, 2, weather.elapsed, wind)
+		if pickup.get("hp", 0) > 0:
+			if pickup.item == "wood":
+				game.harvest.draw_tree(self, id, pickup, weather.elapsed, wind, sun)
+			else:
+				game.Harvest.draw_mineral(self, pickup, weather.elapsed)
+		elif Art.HERBS.has(pickup.item):
+			Art.draw_plant(self, pickup.item, pickup.position, 2, weather.elapsed, wind, sun)
 		elif not game.Loot.ITEMS.has(pickup.item):
 			Art.draw_prop(self, Art.RESOURCES.find(pickup.item), pickup.position)
 
@@ -182,8 +245,6 @@ func _event_lights(id: String) -> void:
 		_light(game.Routes.MARKET - Vector2(0, 84), 280, 1.1)
 	if id == "wetland":
 		_light(game.Routes.SLUICE - Vector2(0, 106), 240, -1.0 if Maps.Art.opened.wetland else 1.1)
-	if id == "grove" and game.story.state.stage == 3:
-		_light(Maps.site_position(id, 0) - Vector2(0, 28), 300, 1.18)
 	if id == "post":
 		var stage := Mailbox.stage(game.states.post.visited)
 		var slot := Maps.site_position(id, 0) - Vector2(0, 80)
@@ -216,7 +277,7 @@ func _event_lights(id: String) -> void:
 		if lights.size() == 32: break
 		_light(shot.position, 138, 0.7 if shot.fx == "attack-arrow" else -0.65)
 
-func _update_shader(id: String, view: Rect2) -> void:
+func _update_shader(id: String, view: Rect2, wind: float) -> void:
 	var time: float = weather.elapsed
 	var hour: float = weather.hour()
 	var index := TIMES.bsearch(hour, false)
@@ -234,6 +295,8 @@ func _update_shader(id: String, view: Rect2) -> void:
 	var wetness := maxf(0.0, 1.0 - age / 40.0) if was_wet else 0.0
 	if climate in ["rain", "storm"]:
 		wetness = 1.0 if was_wet else minf(1.0, age / 6.0)
+	# Diffuse cloud cover softens the shafts before the colour of dusk is applied.
+	var direct := smoothstep(0.38, 0.60, sky.r) * (1.0 - smoothstep(0.045, 0.074, sky.a))
 	var sun := Color(sky.r*1.44, sky.g*1.30, sky.b*1.10) * tint
 	sky = Color(sun.r, sun.g, sun.b, sky.a)
 	lighting.set_shader_parameter("sky", sky)
@@ -248,10 +311,19 @@ func _update_shader(id: String, view: Rect2) -> void:
 		if not lamps.is_empty(): game.ground.material.set_shader_parameter("lanterns", lamps)
 		lighting.set_shader_parameter("extent", game.ground.size)
 		lighting.set_shader_parameter("shore", game.ground.material.get_shader_parameter("shore"))
+		var tile := Maps.Art.PAINTED_REGIONS.find(id)
+		lighting.set_shader_parameter("tile", Vector2(tile % 3, floori(tile / 3.0)))
 	lighting.set_shader_parameter("water", not game.smooth_graphics and id != "snowridge")
 	lighting.set_shader_parameter("relief", not game.smooth_graphics)
 	game.ground.material.set_shader_parameter("clock", time)
-	game.ground.material.set_shader_parameter("season", Art.season(time))
+	var season := Art.season(time)
+	game.ground.material.set_shader_parameter("season", season)
+	var density := 1.0 if id in ["refuge", "kilnwood"] else (0.68 if id in ["grove", "post"] else 0.26)
+	if season == 3: density *= 0.44
+	lighting.set_shader_parameter("canopy", density * daylight * direct)
+	lighting.set_shader_parameter("wind", wind)
+	var kind := "pine" if id in ["refuge", "kilnwood", "quarry"] else ("reeds" if id in ["wetland", "causeway", "ruins"] else "camphor")
+	lighting.set_shader_parameter("crown", Vector2(Art.scenery_columns.find(kind), season))
 	game.ground.material.set_shader_parameter("wetness", wetness)
 	var rain := 1.0 if climate == "storm" else (0.55 if climate == "rain" else 0.0)
 	game.ground.material.set_shader_parameter("rain", 0.0 if game.smooth_graphics else rain)

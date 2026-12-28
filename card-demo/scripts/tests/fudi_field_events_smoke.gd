@@ -17,6 +17,7 @@ func activate(point: Vector2) -> void:
 func advance(seconds: int) -> void:
 	for i in range(seconds * 10):
 		game.hurt_timer = maxf(0, game.hurt_timer - 0.1)
+		game.combat.tick_slow(0.1)
 		game.field_events.tick(0.1)
 	game.world_canvas.queue_redraw()
 
@@ -70,6 +71,10 @@ func run() -> void:
 	game.journal.hide()
 	game._process(0.1)
 	check(field.targets()[0].position != start_point, "主场景逐帧推进进攻")
+	var before_slow: Vector2 = field.targets()[0].position
+	game.combat.trigger_slow(0.12, 0.25)
+	game._process(0.1)
+	check(absf(before_slow.distance_to(field.targets()[0].position) - 1.2) < 0.01, "破韧时守旗追兵按四分之一速度前进")
 	game.enter_region("grove")
 	check(field.targets().is_empty() and field.state.rescue == 1, "离场保留伤员且清除追兵")
 	game.enter_region("refuge")
@@ -122,11 +127,16 @@ func run() -> void:
 	for point: Vector2 in Field.BRAZIERS: await activate(point)
 	var boss: Dictionary = game.get_node("Bosses").bosses.H04
 	stand(boss.home)
+	await tap(KEY_E)
+	check(game.boss_room.id == "H04" and field.warmth > 0, "带暖意进入灰翼战场")
+	stand(boss.home)
 	hp = game.health
 	boss.windup = 1.0
 	advance(8)
 	check(game.health == hp and boss.hp == boss.max_hp - 32 and boss.windup == 0, "暖意防冻并借风雪打断灰翼审判者")
 	check(game.inventory.warmflower == 3 and field.state.braziers == 7, "三炉齐明结算")
+	stand(game.boss_room.EXIT)
+	await tap(KEY_E)
 	var expected: Dictionary = field.state.duplicate()
 	check(game.persistence.save_now(), "四域事件进度写入")
 	await open_game()

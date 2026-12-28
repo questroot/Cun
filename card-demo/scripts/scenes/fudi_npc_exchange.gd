@@ -3,6 +3,7 @@ extends Node
 const Catalog = preload("res://scripts/scenes/npc_shop_catalog.gd")
 const Items = preload("res://scripts/scenes/exploration_catalog.gd")
 const Gear = preload("res://scripts/scenes/equipment_catalog.gd")
+const Equipment = preload("res://scripts/scenes/fudi_equipment.gd")
 const Loot = preload("res://scripts/scenes/loot_catalog.gd")
 const UI = preload("res://scripts/scenes/exploration_style.gd")
 var game
@@ -25,6 +26,10 @@ var recycle_rows: VBoxContainer
 var talk_button: Button
 var shop_button: Button
 var recycle_button: Button
+var treasure_button: Button
+var treasure: VBoxContainer
+var treasure_buttons := {}
+var set_labels := {}
 var close_button: Button
 var wallet: Label
 var feedback: Label
@@ -101,6 +106,9 @@ func _build() -> void:
 	recycle_button = UI.button("回收换灵晶", func() -> void: _show_page(recycle))
 	recycle_button.toggle_mode = true
 	tabs.add_child(recycle_button)
+	treasure_button = UI.button("珍藏", func() -> void: _show_page(treasure))
+	treasure_button.toggle_mode = true
+	tabs.add_child(treasure_button)
 	conversation = RichTextLabel.new()
 	conversation.custom_minimum_size = Vector2(760, 300)
 	conversation.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -126,6 +134,7 @@ func _build() -> void:
 	recycle_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	recycle_rows.add_theme_constant_override("separation", 8)
 	recycle.add_child(recycle_rows)
+	_build_treasure(content)
 	wallet = _label(layout, "", 17)
 	feedback = _label(layout, "", 16)
 	feedback.custom_minimum_size = Vector2(1000, 25)
@@ -152,6 +161,7 @@ func present(id: String) -> void:
 	game.dialogue.position = Vector2(80, 50)
 	shop_button.visible = Catalog.is_merchant(id)
 	recycle_button.visible = shop_button.visible
+	treasure_button.visible = id == "jin-suanpan"
 	_build_goods()
 	_show_page(shop if shop_button.visible else conversation)
 	# Set the size after hiding the other tab, so its old minimum cannot stretch the first visit.
@@ -163,9 +173,11 @@ func _show_page(page: Control) -> void:
 	shop.visible = page == shop
 	conversation.visible = page == conversation
 	recycle.visible = page == recycle
+	treasure.visible = page == treasure
 	shop_button.set_pressed_no_signal(shop.visible)
 	talk_button.set_pressed_no_signal(conversation.visible)
 	recycle_button.set_pressed_no_signal(recycle.visible)
+	treasure_button.set_pressed_no_signal(treasure.visible)
 	if recycle.visible:
 		for child in recycle_rows.get_children():
 			recycle_rows.remove_child(child)
@@ -178,9 +190,123 @@ func _show_page(page: Control) -> void:
 		feedback.text = "每次兑换一组或拆解一件。异变装备需再次点击确认。修灶交付需要木料、灵草各 2 份。"
 	elif shop.visible:
 		feedback.text = "买入物品进入行囊；装备可按 C 穿戴。"
+	elif treasure.visible:
+		feedback.text = "再次点击同一项确认购买。切换页签或离开可取消。"
 	else:
 		feedback.text = "听过的委托与调查进度可按 B 回看。"
 	_refresh_stock()
+
+func _build_treasure(content: Control) -> void:
+	treasure = VBoxContainer.new()
+	treasure.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	treasure.add_theme_constant_override("separation", 6)
+	content.add_child(treasure)
+	_label(treasure, "异变礼匣    ·    每匣 %d 灵晶" % Catalog.BOX_PRICE, 21).add_theme_color_override("font_color", Color("#f8d89a"))
+	_label(treasure, "随机开匣可重复，覆潮、蚀月各占一半。指定套装只补图鉴未收录的部位。", 17)
+	for series: String in ["random"] + Catalog.TREASURE_SETS.keys():
+		var parts := HBoxContainer.new()
+		parts.add_theme_constant_override("separation", 8)
+		treasure.add_child(parts)
+		var heading := _label(parts, "随机开匣", 16)
+		heading.custom_minimum_size.x = 184
+		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		if series != "random":
+			set_labels[series] = heading
+			heading.add_theme_color_override("font_color", Color(Loot.BASE_ITEMS[series + "-top"].color))
+		for slot: String in Gear.ARMOR:
+			var key := slot if series == "random" else series + "-" + slot
+			var button := UI.button("", buy_treasure.bind(key))
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.add_theme_font_size_override("font_size", 16)
+			if series == "random":
+				button.tooltip_text = "异变·%s 或 异变·%s" % [Loot.ITEMS["s4-" + slot].name, Loot.ITEMS["s5-" + slot].name]
+			else:
+				button.tooltip_text = Loot.ITEMS[key + "@mutated"].name
+			parts.add_child(button)
+			treasure_buttons[key] = button
+	treasure.add_child(HSeparator.new())
+	_label(treasure, "衣装秘色「绛雪」    ·    %d 灵晶" % Catalog.DYE_PRICE, 21).add_theme_color_override("font_color", Color("#ffb3bb"))
+	_label(treasure, "本轮解锁五套上衣配色，不加属性。穿戴上衣后生效，按 C 随时切换原色。", 17)
+	var shades := HBoxContainer.new()
+	shades.add_theme_constant_override("separation", 12)
+	treasure.add_child(shades)
+	for id: String in Loot.SETS:
+		var icon := Control.new()
+		icon.custom_minimum_size = Vector2(96, 96)
+		shades.add_child(icon)
+		var actor := Equipment.Hero.new()
+		actor.position = Vector2(48, 92)
+		actor.scale = Vector2.ONE * 0.70
+		var outfit := {}
+		for item: String in Loot.SETS[id]:
+			outfit[Gear.slot(item)] = item
+		actor.dress(outfit, true)
+		icon.add_child(actor)
+	var dye := UI.button("", buy_treasure.bind("dye"))
+	dye.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dye.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shades.add_child(dye)
+	treasure_buttons.dye = dye
+
+func _boss_wins() -> int:
+	var bosses = game.get_node("Bosses")
+	return bosses.bosses.size() - bosses.remaining()
+
+func _set_unlocked(series: String) -> bool:
+	return game.get_node("Bosses").bosses[Catalog.TREASURE_SETS[series]].hp <= 0
+
+func _refresh_treasure() -> void:
+	var wins := _boss_wins()
+	var locked := wins < Catalog.TREASURE_BOSSES
+	wallet.text = "持有灵晶 %d   ·   已击败 %d 位地图首领   ·   %s" % [game.inventory.crystal, wins, "击败 %d 位后开放珍藏" % Catalog.TREASURE_BOSSES if locked else "珍藏已开放"]
+	var collected: Dictionary = game.book.codex.collected_gear()
+	for series: String in set_labels:
+		var boss: String = Loot.Bosses.DEFINITIONS[Catalog.TREASURE_SETS[series]].name
+		set_labels[series].text = "%s · %s" % [Gear.SET_EFFECTS[series].name, "定向补缺" if _set_unlocked(series) else "需击败" + boss]
+	for key: String in treasure_buttons:
+		var dye := key == "dye"
+		var series := key.get_slice("-", 0)
+		var targeted := Catalog.TREASURE_SETS.has(series)
+		var owned: bool = dye and game.equipment.outfit_dye != "locked"
+		var price := Catalog.DYE_PRICE if dye else Catalog.BOX_PRICE
+		var button: Button = treasure_buttons[key]
+		button.disabled = locked or owned or game.inventory.crystal < price
+		if dye:
+			button.text = "已解锁" if owned else "解锁绛雪"
+		elif targeted:
+			button.disabled = button.disabled or not _set_unlocked(series) or collected.has(key)
+			button.text = "已收录" if collected.has(key) else Gear.NAMES[Gear.slot(key)]
+		else:
+			button.text = Gear.NAMES[key]
+		if confirming == key: button.text = "确认 · %d" % price
+
+func buy_treasure(key: String) -> bool:
+	if active_id != "jin-suanpan" or not _can_trade(treasure) or _boss_wins() < Catalog.TREASURE_BOSSES: return false
+	var dye := key == "dye"
+	if not treasure_buttons.has(key) or (dye and game.equipment.outfit_dye != "locked"): return false
+	var series := key.get_slice("-", 0)
+	var targeted := Catalog.TREASURE_SETS.has(series)
+	if targeted and (not _set_unlocked(series) or game.book.codex.collected_gear().has(key)): return false
+	var price := Catalog.DYE_PRICE if dye else Catalog.BOX_PRICE
+	if game.inventory.crystal < price: return false
+	if confirming != key:
+		confirming = key
+		var action := "解锁绛雪"
+		if targeted: action = "补齐" + str(Loot.ITEMS[key + "@mutated"].name)
+		elif not dye: action = "开启%s随机礼匣" % Gear.NAMES[key]
+		feedback.text = "再次点击，消耗 %d 灵晶%s。" % [price, action]
+		_refresh_treasure()
+		return false
+	game.inventory.crystal -= price
+	if dye:
+		game.equipment.outfit_dye = "on"
+		game.equipment.sync_appearance()
+		_complete_trade("已消耗 %d 灵晶，上衣已换上「绛雪」。按 C 可切回原色。" % price)
+	else:
+		var item := key + "@mutated" if targeted else "s%d-%s@mutated" % [game.loot_rng.randi_range(4, 5), key]
+		game.inventory[item] += 1
+		_complete_trade("已消耗 %d 灵晶，获得 %s ×1。按 C 可穿戴或融合。" % [price, Loot.ITEMS[item].name])
+	return true
 
 func _build_goods() -> void:
 	for child in goods.get_children():
@@ -282,6 +408,7 @@ func dismantle_gear(item: String) -> bool:
 		return false
 	var reward := Catalog.dismantle_reward(item)
 	game.inventory[item] -= 1
+	game.book.codex.spent[Loot.base_item(item)] = true
 	game.consumed_gear += 1
 	game.inventory.crystal += reward.crystal
 	game.inventory.ore += reward.ore
@@ -324,6 +451,9 @@ func _refresh_recycling() -> void:
 		if item == confirming: button.text = "确认拆解"
 
 func _refresh_stock() -> void:
+	if treasure.visible:
+		_refresh_treasure()
+		return
 	wallet.text = "持有灵晶 %d · 货品按件购买，库存本轮有效，跨地图保留" % int(game.inventory.get("crystal", 0)) if Catalog.is_merchant(active_id) else "交流期间暂停探索 · E / Esc 离开"
 	if recycle.visible:
 		wallet.text = "持有灵晶 %d · 可用数量已扣除穿戴中的装备，已融合装备不可拆解" % game.inventory.crystal
@@ -338,6 +468,8 @@ func _refresh_stock() -> void:
 func _restore_dialogue() -> void:
 	if game.dialogue.visible or active_id.is_empty(): return
 	layout.hide()
+	# The old merchant text can otherwise force a taller minimum on the next field note.
+	game.dialogue_text.text = ""
 	original_layout.show()
 	game.dialogue.position = original_position
 	game.dialogue.set_deferred("size", original_size)

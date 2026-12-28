@@ -68,7 +68,7 @@ func _ready() -> void:
 			if not _boss_names(id).is_empty():
 				skin.border_color = Color("#d69b7d")
 			node.add_theme_stylebox_override(state, skin)
-		node.tooltip_text = str(data.name) + ("\n首领：" + _boss_names(id) if not _boss_names(id).is_empty() else "")
+		node.tooltip_text = str(data.name) + (" · " + Maps.zone_name(id) if id in Maps.IDS else "") + ("\n首领战场：" + _boss_names(id) if not _boss_names(id).is_empty() else "")
 		map_surface.add_child(node)
 		node.size = Vector2(104, 28) if id in Maps.IDS else Vector2(132, 32)
 		region_buttons[id] = node
@@ -161,7 +161,7 @@ func _draw_map() -> void:
 			map_surface.draw_string(ThemeDB.fallback_font, marker + Vector2(-38, -33), "追踪目标", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#ffe1a1"))
 	var font := ThemeDB.fallback_font
 	map_surface.draw_string(font, Vector2(8, 72), "福地 · 大环套小环", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#d7c18b"))
-	map_surface.draw_string(font, Vector2(8, map_surface.size.y - 12), "◆ 首领驻地", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#eeaa86"))
+	map_surface.draw_string(font, Vector2(8, map_surface.size.y - 12), "◆ 独立首领战场入口", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#eeaa86"))
 	map_surface.draw_string(font, center + Vector2(-28, 5), "内环", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#d7c18b"))
 	map_surface.draw_string(font, Vector2(center.x + radius + 18, center.y + 5), "外环", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#9cbdb3"))
 
@@ -211,6 +211,10 @@ func select_region(id: String) -> void:
 	_line(str(data.name), 28, Color("#f0d69a"))
 	_line(str(data.game) + ("  ·  当前位置" if id == current_region else "  ·  资源概览"), 16)
 	if id in Maps.IDS:
+		var zone := Maps.zone_name(id)
+		if id in Maps.MIXED: zone += "  ·  西侧青线内安全，往东进入野外"
+		_line(zone, 18, Color("#ffbd88" if id not in Maps.TOWNS else "#86e6c6"))
+		if not _boss_names(id).is_empty(): _line("靠近首领印记按 E 进入战场，南侧传送门返回。", 16)
 		if not bounty.is_empty():
 			_line("精英悬赏 · %s · %s头目" % [Catalog.REGIONS[bounty.region].name, bounty.affix], 18, BOUNTY_COLOR)
 			if id == bounty.region: _line("击败可获一件异变装备，或玄铁 ×4 与灵晶 ×3。", 16)
@@ -234,7 +238,7 @@ func select_region(id: String) -> void:
 	var boss_provider: Callable = get_meta("boss_provider", Callable())
 	if boss_provider.is_valid() and data.game == "福地":
 		_line("首领：" + str(boss_provider.call(id)), 17, Color("#f1ba94"))
-	if Traps.REGIONS.has(id):
+	if Traps.REGIONS.has(id) and id not in Maps.TOWNS:
 		var trap_provider: Callable = get_meta("trap_provider", Callable())
 		_line(str(trap_provider.call(id)) if trap_provider.is_valid() else Traps.describe(id), 16, Color("#eac591"))
 	if Ecology.CLIMATES.has(id):
@@ -243,7 +247,7 @@ func select_region(id: String) -> void:
 		_line("气候轮换：" + Ecology.weather_names(Ecology.CLIMATES[id].cycle), 16)
 		for item: String in Ecology.CLIMATES[id].plants:
 			_line("再生%s：%s · %.0f秒成熟" % [Catalog.ITEMS[item].name, Ecology.weather_names(Ecology.PLANTS[item].weather), Ecology.PLANTS[item].time], 16)
-		if not provider.is_valid():
+		if not provider.is_valid() and id not in Maps.TOWNS:
 			var weather: Dictionary = Ecology.WEATHER[Ecology.weather_at(id, 0)]
 			_line("开局怪物：%s · 生命%d · 接触伤害%d · 掉落%s" % [weather.monster, weather.hp, weather.damage, Catalog.ITEMS[weather.drop].name], 16)
 	var resources: Dictionary = data.resources

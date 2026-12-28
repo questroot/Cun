@@ -40,6 +40,7 @@ func verify_region(id: String) -> int:
 	if island >= 0:
 		print("ISOLATED ", label, " count ", cells.count(1), " first ", Vector2(island % size.x + 0.5, floorf(float(island) / size.x) + 0.5) * STEP)
 	check(island < 0, "%s 四向连通 %d 格" % [label, queue.size()])
+	check(queue.size() * 2 > cells.size(), label + " 可达地面超过地图一半")
 
 	var goals: Array = Paths.BRANCHES[id].duplicate()
 	goals.append(Buildings.entrance(id))
@@ -84,15 +85,23 @@ func run() -> void:
 	ProjectSettings.set_setting("fudi/persistence_enabled", false)
 	await open_game()
 	verify_exits()
+	var tested_gates := 0
 	for id: String in Maps.IDS:
 		var before := verify_region(id)
-		if not Routes.AMBUSH.has(id): continue
 		game.enter_region(id)
+		var gate: Dictionary = game.boss_room.entrance()
+		if not gate.is_empty():
+			tested_gates += 1
+			for i in 8:
+				var dash: Vector2 = Vector2.from_angle(i * TAU / 8) * game.DODGE_DISTANCE
+				check(game.move_world(gate.position, dash).distance_to(gate.position + dash) < 1, "%s 挑战入口可完整闪避方向 %d" % [id, i])
+		if not Routes.AMBUSH.has(id): continue
 		check(not Maps.walkable(id, Routes.AMBUSH[id]), id + " 初始锁闭")
 		for point: Vector2 in ([Routes.SLUICE] if id == "wetland" else [Routes.TIMBER, Routes.CROSSING]):
 			game.player_foot = point
 			game.interact()
 		check(verify_region(id) > before, id + " 开通后可达范围扩大")
+	check(tested_gates == 8, "八座挑战入口均覆盖八向闪避测试")
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
 	await close_game()
 	quit(1 if failures else 0)

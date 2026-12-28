@@ -7,13 +7,14 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "card-demo/games/fudi/art-source"
 DEST = ROOT / "card-demo/assets/items"
 
 
 def build():
     DEST.mkdir(parents=True, exist_ok=True)
-    sources = sorted((ROOT / "美术/物品").rglob("*.png"))
-    sources += sorted((ROOT / "美术/武器").glob("*.png"))
+    sources = sorted((SOURCE / "物品").rglob("*.png"))
+    sources += sorted((SOURCE / "武器").glob("*.png"))
     for source in sources:
         art = Image.open(source).convert("RGBA")
         art = ImageOps.contain(art, (152, 152), Image.Resampling.LANCZOS)

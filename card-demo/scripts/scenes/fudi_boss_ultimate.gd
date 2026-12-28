@@ -6,7 +6,8 @@ const NAMES := {
 	"H01": "焚旗天剑", "H02": "万棘王冠", "H03": "裂地重炮", "H04": "天羽裁决",
 	"H05": "镜典封界", "H06": "丧钟焚城", "H07": "沧海倒灌", "H08": "血月吞天",
 }
-const RADIUS := 164.0
+const RADIUS := 230.0
+const REACH := 624.0
 const WINDUP := 2.0
 const COLORS := [
 	Color("#ff8652"), Color("#67ffa6"), Color("#56ddff"), Color("#ffcf63"),
@@ -17,11 +18,11 @@ const BURSTS := [
 	"H05-spike", "H06-resonance", "H07-tide", "H08-claw",
 ]
 
-static func draw(canvas: Control, id: String, origin: Vector2, target: Vector2, age: float) -> void:
+static func draw(canvas: Control, id: String, origin: Vector2, target: Vector2, age: float, friendly := false) -> void:
 	var row := int(id.right(1)) - 1
 	var color: Color = COLORS[row]
 	if age < 0.0:
-		_warning(canvas, target, 1.0 + age / WINDUP, color)
+		_warning(canvas, target, 1.0 + age / WINDUP, color, friendly)
 	var shoulder := Vector2(126 if target.x >= origin.x else -126, -170)
 	var start: Vector2 = origin + shoulder
 	if age < -0.38:
@@ -32,24 +33,24 @@ static func draw(canvas: Control, id: String, origin: Vector2, target: Vector2, 
 	var flight := smoothstep(-0.67, -0.20, age)
 	var drop := smoothstep(-0.18, 0.0, age)
 	var fade := smoothstep(0.12, 0.46, age)
-	var center := start.lerp(target - Vector2(0, 144), flight)
-	center.y += 65 * drop - 55 * sin(PI * flight) - 42 * fade
+	var center := start.lerp(target - Vector2(0, RADIUS * 0.85), flight)
+	center.y += RADIUS * 0.4 * drop - 55 * sin(PI * flight) - 42 * fade
 	var frame := clampi(floori((age + 0.67) * 7.5), 0, 4)
 	if age >= 0.0:
 		frame = 5 + int(age > 0.10) + int(age > 0.19)
 		VFX.draw_quake_wave(canvas, target, age, RADIUS, color.lightened(0.28))
 		for i in 6:
 			var dir := Vector2.from_angle(TAU * i / 6)
-			VFX.draw(canvas, BURSTS[row], target + dir * (86 + 50 * smoothstep(0, 0.25, age)), age, Vector2(2, 2), dir.angle() + PI * 0.5)
+			VFX.draw(canvas, BURSTS[row], target + dir * RADIUS * (0.52 + 0.31 * smoothstep(0, 0.25, age)), age, Vector2(2.6, 2.6), dir.angle() + PI * 0.5)
 	if fade < 1.0:
-		var size := Vector2(120, 112) * (0.55 + 1.9 * flight + 0.45 * drop + 0.25 * fade)
+		var size := Vector2(120, 112) * (0.55 + 2.7 * flight + 0.6 * drop + 0.25 * fade)
 		var tint := Color.WHITE * (1.0 + 0.7 * maxf(0.0, 1.0 - absf(age) / 0.10))
 		tint.a = (1.0 - fade) * smoothstep(-0.67, -0.50, age)
 		canvas.draw_texture_rect_region(ART, Rect2((center - size * 0.5).round(), size.round()), Rect2(frame * 120, row * 112, 120, 112), tint)
 
-static func _warning(canvas: Control, target: Vector2, progress: float, color: Color) -> void:
-	canvas.draw_arc(target, RADIUS, 0, TAU, 88, Color("#450e21"), 10)
-	canvas.draw_arc(target, RADIUS, 0, TAU, 88, Color("#ff554a"), 5)
+static func _warning(canvas: Control, target: Vector2, progress: float, color: Color, friendly: bool) -> void:
+	canvas.draw_arc(target, RADIUS, 0, TAU, 88, Color("#0b3e4c" if friendly else "#450e21"), 10)
+	canvas.draw_arc(target, RADIUS, 0, TAU, 88, Color("#60ffda" if friendly else "#ff554a"), 5)
 	canvas.draw_arc(target, RADIUS - 7, -PI * 0.5, TAU * progress - PI * 0.5, 88, Color("#fff2b0"), 4)
 	for i in 12:
 		var dir := Vector2.from_angle(i * TAU / 12.0 + progress * PI * 0.5)

@@ -42,6 +42,51 @@ func use_spot(spot: String) -> void:
 	check(not path.is_empty() and rooms.foot.distance_to(target) <= 2 and rooms._walkable(rooms.foot), rooms.room + " 步行至 " + spot)
 	await tap(KEY_E)
 
+func check_residents() -> void:
+	for id: String in ["grove", "post", "quarry", "archive"]:
+		await enter(id)
+		await use_spot("resident")
+		check(game.interiors.prompt.text.contains(game.interiors.RESIDENTS[id][1]) and game.interiors.state[id] == 0, id + " 居民给出提示，保留原机关")
+		await tap(KEY_ESCAPE)
+
+func check_halls() -> void:
+	var rooms = game.interiors
+	var legacy: Dictionary = game.persistence.capture()
+	legacy.interiors = {"grove": 6, "post": 4, "quarry": 5, "archive": 3}
+	var loaded: Dictionary = game.persistence.decode_snapshot({"version": Save.VERSION, "data": Save.encode(legacy)})
+	check(loaded.interiors == rooms.state, "旧档保留四馆进度并开放六馆")
+	for id: String in rooms.INNER:
+		await enter(id)
+		var steps: Array = rooms.STEPS[id]
+		var reward: Array = rooms.REWARDS[id]
+		var before: int = game.inventory[reward[0]]
+		check(game.play_visible().objects.any(func(o): return o.kind == "resident"), id + " 可见居民")
+		await use_spot("inside")
+		check(rooms.room == id + "_inner" and rooms.heading.text.contains(rooms.INNER[id]), id + " 北门进入内室")
+		await use_spot(steps[1])
+		check(rooms.state[id] == 0, id + " 未接委托不能提前完成")
+		await use_spot("outside")
+		await use_spot("resident")
+		check(rooms.state[id] == 1 and rooms.prompt.text.contains(rooms.RESIDENTS[id][1]), id + " 与主厅居民交谈接取")
+		await use_spot("inside")
+		if id in ["ruins", "causeway"]:
+			await use_spot(steps[1])
+			await use_spot(steps[1])
+			check(rooms.state[id] == 1, id + " 操作失误可重试")
+		for i in range(1, steps.size() - 1):
+			await use_spot(steps[i])
+			check(rooms.state[id] == i + 1, id + " 机关进度 " + str(i))
+		await capture("room_" + id + "_inner")
+		await use_spot("outside")
+		check(rooms.room == id and game.inventory[reward[0]] == before, id + " 返回主厅等待交付")
+		await use_spot("resident")
+		await use_spot("resident")
+		check(rooms._done() and game.inventory[reward[0]] == before + reward[1], id + " 当地委托完成只发一次")
+		await tap(KEY_ESCAPE)
+	var saved: Dictionary = rooms.state.duplicate()
+	await open_game()
+	check(game.interiors.state == saved and game.persistence.valid(game.persistence.capture()), "十馆进度可读回并再次保存")
+
 func run() -> void:
 	if not str(ProjectSettings.get_setting("application/config/custom_user_dir_name", "")).begins_with("Cun-Fudi-Progress-"):
 		quit(2)
@@ -52,9 +97,7 @@ func run() -> void:
 	await open_game()
 	for bad: Variant in [null, {}, {"grove": 0, "post": 0, "quarry": -1, "archive": 0}, {"grove": 0, "post": 0, "quarry": 1.5, "archive": 0}, {"grove": 7, "post": 0, "quarry": 0, "archive": 0}]:
 		check(not game.interiors.valid_state(bad), "拒绝错误建筑进度 " + str(bad))
-	game.enter_region("ruins")
-	game.player_foot = Buildings.entrance("ruins")
-	check(game.interiors.target().is_empty(), "其他地标保留原有功能")
+	await check_residents()
 	await enter("grove")
 	var entrance: Vector2 = game.player_foot
 	for key: Key in [KEY_C, KEY_M, KEY_B, KEY_V, KEY_F8, KEY_J]:
@@ -92,7 +135,7 @@ func run() -> void:
 	await tap(KEY_E)
 	check(game.inventory.berry_tonic == 1 and game.inventory.berry == 0, "食堂完工后开启摊位半价")
 	await enter("post")
-	check(game.play_visible().objects.size() == 3, "未开密室时不报告隐藏门")
+	check(game.play_visible().objects.size() == 4, "未开密室时不报告隐藏门")
 	for spot: String in ["desk", "west", "east", "west", "door"]:
 		await use_spot(spot)
 	check(game.interiors.room == "chamber", "日出、日落印开密室")
@@ -106,7 +149,7 @@ func run() -> void:
 	await enter("quarry")
 	var view: Dictionary = game.play_visible()
 	check(view.player_room == {"x": 160.0, "y": 128.0} and view.player_screen == {"x": 640.0, "y": 584.0}, "大殿出生点室内坐标与屏幕脚点一致")
-	check(view.objects.size() == 3 and view.objects.any(func(o): return o.title == "汽阀" and o.x == 240 and o.y == 412), "大殿显示三处机关和汽阀实际位置")
+	check(view.objects.size() == 4 and view.objects.any(func(o): return o.title == "汽阀" and o.x == 240 and o.y == 412), "大殿显示三处机关和汽阀实际位置")
 	check(view.visible_terrain.size() == 4 and view.visible_terrain[0].visible_bounds == {"x": 168.0, "y": 304.0, "width": 148.0, "height": 100.0}, "机台矩形换算为屏幕坐标")
 	await use_spot("lift")
 	check(game.interiors.room == "quarry", "未开汽阀时升降梯不可用")
@@ -126,14 +169,9 @@ func run() -> void:
 	await use_spot("lift")
 	await capture("room_hoist")
 	view = game.play_visible()
-	check(view.objects.size() == 1 and view.objects[0].title == "升降梯", "锻压层初始视野不泄露雾后转轮")
-	var in_sight: bool = not view.visible_terrain.is_empty()
-	for part: Dictionary in view.visible_terrain:
-		var rect: Dictionary = part.visible_bounds
-		for x in range(ceili(rect.x), floori(rect.x + rect.width), 4):
-			var point: Vector2 = Vector2(x, rect.y + rect.height / 2) - game.interiors.ORIGIN
-			in_sight = in_sight and game.interiors.fog.in_sight(point / game.interiors.SCALE)
-	check(in_sight, "锻压层只报告障碍物露出迷雾的部分")
+	var wheels: Array = view.objects.map(func(o): return o.title)
+	check(wheels.has("升降梯") and wheels.has("左轮") and wheels.has("右轮"), "锻压层入场即展示升降梯与左右转轮")
+	check(not game.interiors.fog.visible and view.visible_terrain.size() == 5, "锻压层无雾，完整显示五块机台与障碍")
 	await use_spot("right")
 	await tap(KEY_ESCAPE)
 	await tap(KEY_E)
@@ -147,7 +185,7 @@ func run() -> void:
 	check(game.interiors.room == "quarry" and game.interiors.state.quarry == 5 and game.inventory.ore == 4, "升降梯往返完成锻压，只领取一次玄铁")
 	await tap(KEY_ESCAPE)
 	await enter("archive")
-	check(game.play_visible().objects.is_empty(), "档案馆不透露未点亮的印记位置")
+	check(game.play_visible().objects.all(func(o): return o.kind == "resident"), "档案馆不透露未点亮的印记位置")
 	hold_key(KEY_W, 340)
 	hold_key(KEY_A, 150)
 	check(game.interiors._nearby().is_empty(), "距月印约 15 时仍在镜阵交互范围外")
@@ -159,7 +197,7 @@ func run() -> void:
 		await use_spot(spot)
 	check(game.inventory.crystal == 2, "三印合一只结算一次")
 	await open_game()
-	check(game.interiors.state == {"grove": 6, "post": 4, "quarry": 5, "archive": 3}, "重载保留四处完整进度")
+	check(game.interiors.state == game.Interiors.INITIAL.merged({"grove": 6, "post": 4, "quarry": 5, "archive": 3}, true), "重载保留四处完整进度")
 	await tap(KEY_E)
 	await use_spot("star")
 	check(game.inventory.crystal == 2, "读档后再进馆不重复领取奖励")
@@ -168,6 +206,7 @@ func run() -> void:
 	for dest: int in [1, 0]:
 		await tap(KEY_E)
 		check(game.player_foot.distance_to(game.Routes.MIRRORS[dest]) < 80 and Maps.walkable("archive", game.player_foot), "室内完成合印后可在南廊双向穿镜")
+	await check_halls()
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
 	current_scene.free()
 	current_scene = null

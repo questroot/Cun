@@ -2,8 +2,11 @@ extends CanvasLayer
 ## Round-local developer controls; the player-only MCP bridge cannot use these operations.
 const Maps = preload("res://scripts/scenes/fudi_maps.gd")
 const Catalog = preload("res://scripts/scenes/exploration_catalog.gd")
+const Gear = preload("res://scripts/scenes/equipment_catalog.gd")
+const Gems = preload("res://scripts/scenes/fudi_gems.gd")
 const UI = preload("res://scripts/scenes/exploration_style.gd")
 const SPEEDS := [1.0, 2.0, 3.0, 5.0, 10.0]
+const GOLD := Color("#f4daa0")
 var game
 var multiplier := 1.0
 var entry_button: Button
@@ -18,6 +21,15 @@ var close_button: Button
 var travel_button: Button
 var complete_button: Button
 var complete_all_button: Button
+var rough_button: Button
+var gems_button: Button
+var jeweler_button: Button
+var slot_picker: OptionButton
+var item_picker: OptionButton
+var equipment_button: Button
+var restore_button: Button
+var gem_count: Label
+var item_count: Label
 
 func _ready() -> void:
 	game = get_parent()
@@ -44,6 +56,15 @@ func is_open() -> bool:
 func speed_multiplier() -> float:
 	return multiplier if allowed() else 1.0
 
+func _picker(row: Container) -> OptionButton:
+	var picker := OptionButton.new()
+	picker.custom_minimum_size.y = 42
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	picker.add_theme_font_size_override("font_size", 18)
+	picker.add_theme_stylebox_override("normal", UI.hud_panel(Color("#0e242a")))
+	row.add_child(picker)
+	return picker
+
 func _build() -> void:
 	modal = Control.new()
 	modal.name = "FudiGMPanel"
@@ -56,68 +77,154 @@ func _build() -> void:
 	modal.add_child(shade)
 	panel = PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	panel.offset_left = -380
-	panel.offset_right = 380
-	panel.offset_top = -320
-	panel.offset_bottom = 320
+	panel.offset_left = -476
+	panel.offset_right = 476
+	panel.offset_top = -296
+	panel.offset_bottom = 296
 	panel.add_theme_stylebox_override("panel", UI.panel())
 	modal.add_child(panel)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	panel.add_child(scroll)
 	var layout := VBoxContainer.new()
-	layout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	layout.add_theme_constant_override("separation", 10)
-	scroll.add_child(layout)
+	layout.add_theme_constant_override("separation", 12)
+	panel.add_child(layout)
 	var heading := HBoxContainer.new()
 	layout.add_child(heading)
-	var title := UI.label("福地 GM 工具", 26, Color("#f4daa0"))
+	var title := UI.label("福地 GM 工具", 26, GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
 	close_button = UI.button("关闭 · Esc", close)
 	heading.add_child(close_button)
-	var note := UI.label("本轮有效，重新开局恢复默认。任务线完成后可按 B 回看调查见闻。", 17)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	layout.add_child(note)
-	layout.add_child(UI.label("加速移动", 21, Color("#f4daa0")))
-	speed_picker = OptionButton.new()
-	speed_picker.custom_minimum_size.y = 42
+	layout.add_child(UI.label("传送、调查、物品和恢复会保存到本轮福地。退出福地后移速恢复正常。", 17, Color("#b4d7c8")))
+	layout.add_child(HSeparator.new())
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 22)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	layout.add_child(columns)
+	var travel := VBoxContainer.new()
+	var supplies := VBoxContainer.new()
+	columns.add_child(travel)
+	columns.add_child(VSeparator.new())
+	columns.add_child(supplies)
+	for column: VBoxContainer in [travel, supplies]:
+		column.add_theme_constant_override("separation", 10)
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	travel.add_child(UI.label("地图与移速", 21, GOLD))
+	speed_picker = _picker(travel)
 	for speed: float in SPEEDS:
 		speed_picker.add_item("%d 倍移速%s" % [int(speed), " · 正常速度" if speed == 1.0 else ""])
 	speed_picker.item_selected.connect(func(index: int) -> void: set_speed_multiplier(SPEEDS[index]))
-	layout.add_child(speed_picker)
-	layout.add_child(HSeparator.new())
-	layout.add_child(UI.label("移动至指定地图", 21, Color("#f4daa0")))
-	map_picker = OptionButton.new()
-	map_picker.custom_minimum_size.y = 42
-	layout.add_child(map_picker)
+	map_picker = _picker(travel)
 	travel_button = UI.button("传送至所选地图出生点", _travel_selected)
-	layout.add_child(travel_button)
-	layout.add_child(HSeparator.new())
-	layout.add_child(UI.label("完成人物任务线", 21, Color("#f4daa0")))
-	quest_picker = OptionButton.new()
-	quest_picker.custom_minimum_size.y = 42
+	travel.add_child(travel_button)
+	travel.add_child(HSeparator.new())
+	travel.add_child(UI.label("人物调查", 21, GOLD))
+	quest_picker = _picker(travel)
 	quest_picker.item_selected.connect(func(_index: int) -> void: _refresh_progress())
-	layout.add_child(quest_picker)
 	progress = UI.label("", 17)
-	progress.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	layout.add_child(progress)
+	travel.add_child(progress)
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
-	layout.add_child(actions)
-	complete_button = UI.button("完成所选人物任务线", _complete_selected)
-	actions.add_child(complete_button)
-	complete_all_button = UI.button("完成全部人物任务线", func() -> void: _show_completion(complete_questline("", true)))
-	actions.add_child(complete_all_button)
-	feedback = UI.label("", 17, Color("#f4daa0"))
+	travel.add_child(actions)
+	complete_button = UI.button("补齐所选人物", _complete_selected)
+	complete_all_button = UI.button("补齐全部调查", func() -> void: _show_completion(complete_questline("", true)))
+	for button: Button in [complete_button, complete_all_button]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		actions.add_child(button)
+	_build_supplies(supplies)
+	layout.add_child(HSeparator.new())
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 16)
+	layout.add_child(footer)
+	restore_button = UI.button("回满生命与法力，重置招式冷却", _supply.bind("restore"))
+	footer.add_child(restore_button)
+	feedback = UI.label("", 17, GOLD)
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	feedback.custom_minimum_size.y = 48
-	layout.add_child(feedback)
+	feedback.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(feedback)
+
+func _build_supplies(column: VBoxContainer) -> void:
+	column.add_child(UI.label("原石与宝石", 21, GOLD))
+	var stones := HBoxContainer.new()
+	stones.add_theme_constant_override("separation", 12)
+	column.add_child(stones)
+	rough_button = UI.button("原石 +10", _supply.bind("rough"))
+	gems_button = UI.button("五种宝石各 +1", _supply.bind("gems"))
+	rough_button.icon = game.equipment.gem_view.icons.rough
+	gems_button.icon = game.equipment.gem_view.icons.ruby
+	for button: Button in [rough_button, gems_button]:
+		button.expand_icon = true
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		stones.add_child(button)
+	gem_count = UI.label("", 17)
+	gem_count.custom_minimum_size.y = 40
+	gem_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	column.add_child(gem_count)
+	jeweler_button = UI.button("直达赤岩钟楼 · 找琢玉切割", _travel_jeweler)
+	column.add_child(jeweler_button)
+	column.add_child(HSeparator.new())
+	column.add_child(UI.label("基础装备", 21, GOLD))
+	var choices := HBoxContainer.new()
+	choices.add_theme_constant_override("separation", 12)
+	column.add_child(choices)
+	slot_picker = _picker(choices)
+	for slot: String in Gear.SLOTS:
+		slot_picker.add_item(Gear.NAMES[slot])
+	slot_picker.item_selected.connect(_list_items)
+	item_picker = _picker(choices)
+	item_picker.size_flags_stretch_ratio = 2
+	item_picker.item_selected.connect(func(_index: int) -> void: _refresh_items())
+	item_count = UI.label("", 17)
+	column.add_child(item_count)
+	equipment_button = UI.button("放入行囊 ×1", _supply.bind("equipment"))
+	equipment_button.expand_icon = true
+	column.add_child(equipment_button)
+	_list_items(slot_picker.selected)
+
+func _list_items(index: int) -> void:
+	item_picker.clear()
+	for id: String in Gear.Loot.BASE_ITEMS:
+		if Gear.slot(id) != Gear.SLOTS[index]: continue
+		item_picker.add_item(Gear.Loot.BASE_ITEMS[id].name)
+		item_picker.set_item_metadata(item_picker.item_count - 1, id)
+	_refresh_items()
+
+func _refresh_items() -> void:
+	var gems: Gems = game.equipment.gems
+	var total := 0
+	for id: String in gems.bag: total += gems.bag[id]
+	gem_count.text = "原石 ×%d    未镶嵌宝石 ×%d" % [gems.rough, total]
+	var item: String = item_picker.get_selected_metadata()
+	item_count.text = "持有 ×%d    ·    按 C 穿戴或镶嵌" % game.inventory[item]
+	equipment_button.icon = Gear.Loot.BASE_ITEMS[item].icon
+
+func _supply(action: String) -> void:
+	if not allowed() or not is_open() or game.finished: return
+	var gems: Gems = game.equipment.gems
+	match action:
+		"rough":
+			gems.rough += 10
+			feedback.text = "原石 ×10 已放入宝石袋。"
+		"gems":
+			for id: String in Gems.TYPES:
+				gems.bag[id] = gems.bag.get(id, 0) + 1
+			feedback.text = "五种宝石各 1 枚已放入宝石袋。"
+		"equipment":
+			var item: String = item_picker.get_selected_metadata()
+			game.inventory[item] += 1
+			feedback.text = "%s ×1 已放入行囊。" % Gear.Loot.BASE_ITEMS[item].name
+		"restore":
+			game.health = 100
+			game.mana = game.MAX_MANA
+			for key: String in game.cooldowns: game.cooldowns[key] = 0.0
+			feedback.text = "生命、法力已回满，已学招式冷却已清除。"
+	_refresh_items()
+	game._refresh_ui()
+	game.persistence.request_save()
 
 func open() -> void:
 	if not allowed() or game.finished or game._paused():
 		return
-	feedback.text = ""
+	feedback.text = "按 B 可回看调查见闻，主线剧情仍需逐章推进。"
+	_refresh_items()
 	speed_picker.select(SPEEDS.find(multiplier))
 	map_picker.clear()
 	quest_picker.clear()
@@ -145,7 +252,7 @@ func close() -> void:
 	entry_button.release_focus()
 
 func set_speed_multiplier(value: float) -> bool:
-	if not allowed() or not SPEEDS.has(value):
+	if not allowed() or game.finished or not SPEEDS.has(value):
 		return false
 	multiplier = value
 	speed_picker.select(SPEEDS.find(value))
@@ -153,10 +260,10 @@ func set_speed_multiplier(value: float) -> bool:
 	feedback.text = "移动速度已设为 %d 倍。" % int(value)
 	return true
 
-func teleport(id: String) -> bool:
+func teleport(id: String, to_jeweler := false) -> bool:
 	if not allowed() or game.finished or not Maps.IDS.has(id) or not game.states.has(id):
 		return false
-	var spawn: Vector2 = Maps.MAPS[id].spawn * Maps.MAPS[id].size
+	var spawn: Vector2 = game.jeweler.FOOT + Vector2(68, 0) if to_jeweler else Maps.MAPS[id].spawn * Maps.MAPS[id].size
 	if not Maps.walkable(id, spawn):
 		return false
 	# Reuse travel's encounter/projectile cleanup, then use spawn even when travelling in-place.
@@ -191,6 +298,7 @@ func complete_questline(npc: String, all_lines: bool = false) -> int:
 	game.world_canvas.queue_redraw()
 	game.minimap.queue_redraw()
 	_refresh_progress()
+	if changed > 0: game.persistence.request_save()
 	return changed
 
 func _refresh_progress() -> void:
@@ -212,6 +320,9 @@ func _travel_selected() -> void:
 		close()
 	else:
 		feedback.text = "传送失败，请确认地图与出生点有效。"
+
+func _travel_jeweler() -> void:
+	if teleport("quarry", true): close()
 
 func _complete_selected() -> void:
 	if quest_picker.selected >= 0:

@@ -129,18 +129,20 @@ func run_checks() -> void:
 	key(KEY_D, false)
 	check(game.player_foot.x <= Maps.MAPS[game.region].size.x - 22, "地图边界阻止移出区域")
 	game.player_foot = movement_origin
+	game.enter_region("refuge")
+	game.player_foot = Vector2(1800, 1200)
 	key(KEY_M)
 	key(KEY_M, false)
 	await frames()
 	check(game.tools.atlas.visible, "M键打开地图")
 	var before_pause: Vector2 = game.player_foot
-	var enemy_before: Vector2 = game.states.grove.enemies[0].position
+	var enemy_before: Vector2 = game.states.refuge.enemies[0].position
 	key(KEY_D)
 	key(KEY_J)
 	game._process(1)
 	key(KEY_D, false)
 	key(KEY_J, false)
-	check(game.player_foot == before_pause and game.states.grove.enemies[0].position == enemy_before and float(game.cooldowns.j) == 0, "地图阻止移动、攻击及敌人推进")
+	check(game.player_foot == before_pause and game.states.refuge.enemies[0].position == enemy_before and float(game.cooldowns.j) == 0, "地图阻止移动、攻击及敌人推进")
 	await click(game.tools.atlas.region_buttons["quarry"])
 	check(game.tools.atlas.selected_region == "quarry", "鼠标点击矿谷更新物品详情")
 	await capture("atlas_quarry")
@@ -167,7 +169,7 @@ func run_checks() -> void:
 	await verify_large_maps()
 	game.enter_region("quarry")
 	# Controlled combat fixture, with real key events for each skill.
-	var combat_origin: Vector2 = Maps.MAPS.quarry.spawn * Maps.MAPS.quarry.size
+	var combat_origin := Vector2(1800, 1200)
 	game.player_foot = combat_origin
 	game.facing = Vector2.RIGHT
 	var front: Dictionary = game.Guards.create(combat_origin + Vector2(60, 0), "melee").merged({"hp": 60, "flash": 0.0}, true)
@@ -219,12 +221,13 @@ func run_checks() -> void:
 	await capture("fudi")
 	var quarry_wood: int = game.remaining_resources("quarry").wood
 	game.inventory.crystal = 3
-	game.states.grove.rested = true
-	game.player_foot = Maps.site_position("grove", 0)
+	game.enter_region("quarry")
+	game.states.quarry.rested = true
+	game.player_foot = combat_origin
 	game.health = 10
 	game.hurt_timer = 0
-	game.states.grove.enemies = [game.Guards.create(game.player_foot, "melee").merged({"hp": 60, "flash": 0.0}, true)]
-	game.states.grove.enemies[0].merge({"guard_phase": "windup", "guard_left": 0.001, "guard_target": game.player_foot}, true)
+	game.states.quarry.enemies = [game.Guards.create(game.player_foot, "melee").merged({"hp": 60, "flash": 0.0}, true)]
+	game.states.quarry.enemies[0].merge({"guard_phase": "windup", "guard_left": 0.001, "guard_target": game.player_foot}, true)
 	game._process(0.1)
 	check(game.finished and game.outcome.visible and game.health == 0, "生命归零显示失败与重开入口")
 	check(game.recover_button.visible and not game.continue_button.visible and game.inventory.crystal == 3, "重伤时显示重整入口，确认前不扣灵晶")
@@ -232,13 +235,13 @@ func run_checks() -> void:
 	await capture("defeat")
 	await click(game.recover_button)
 	check(not game.finished and not game.outcome.visible and game.health == 60 and game.mana == game.MAX_MANA and game.hurt_timer == 2.0, "点击重整恢复生命法力，获得两秒保护")
-	check(game.player_foot == Maps.MAPS.grove.spawn * Maps.MAPS.grove.size and game.states.grove.rested, "重整回本区休息点，已用物资不刷新")
+	check(game.player_foot == Maps.MAPS.quarry.spawn * Maps.MAPS.quarry.size and game.states.quarry.rested and game.in_safe_zone(), "重整回本区休息点，已用物资不刷新")
 	game.recover_from_defeat()
 	check(game.inventory.crystal == 1 and game.remaining_resources("quarry").wood == quarry_wood and game._visited_total() == 30, "重整只扣一次两灵晶，保留采集和见闻进度")
 	key(KEY_D)
 	game._process(0.1)
 	key(KEY_D, false)
-	check(game.player_foot.x > movement_origin.x, "重整后能从出生点继续移动")
+	check(game.player_foot.x > Maps.MAPS.quarry.spawn.x * Maps.MAPS.quarry.size.x, "重整后能从出生点继续移动")
 	game.restart()
 	await frames()
 	game = current_scene
@@ -261,7 +264,7 @@ func run_checks() -> void:
 	game._remove_dead()
 	check(game.finished and game.outcome.visible and game.result.text.contains("十域已肃清"), "清理全部十域显示胜利结算")
 	check(game.result.text.contains("01:02:03") and game.result.text.contains("重伤 3 次") and game.result.text.contains("主线 7 / 30"), "胜利成绩单显示探索时间、重伤次数和主线进度")
-	check(game.result.text.contains("地方玩法 3 / 10") and game.result.text.contains("打碎陶罐 2") and game.result.text.contains("收集装备 5"), "成绩单统计室内、野外、支路、陶罐与含已消耗的装备")
+	check(game.result.text.contains("地方玩法 3 / 16") and game.result.text.contains("打碎陶罐 2") and game.result.text.contains("收集装备 5"), "成绩单统计室内、野外、支路、陶罐与含已消耗的装备")
 	check(game.continue_button.visible and not game.recover_button.visible, "胜利面板只显示自由探索入口")
 	await capture("victory")
 	await click(game.continue_button)
@@ -360,7 +363,7 @@ func verify_garden_return() -> void:
 	game._process(0)
 	game._update_camera()
 	await capture("garden_edge")
-	check(game.move_world(edge, Vector2.LEFT * 24) == edge, "闪避和强制位移不会自行绕过摊棚")
+	check(game.move_world(edge, Vector2.LEFT * 24).is_equal_approx(edge + Vector2.LEFT * 24), "药圃东南旧卡点可直接向西移动")
 	for fps: int in [24, 30, 60, 120, 144]:
 		game.player_foot = edge
 		key(KEY_S)
@@ -375,17 +378,25 @@ func verify_garden_return() -> void:
 		key(KEY_A, false)
 		check(on_road and game.player_foot.x < garden.x - 250, "药圃东南沿路按 A 返回西侧，不穿墙或加速 · %d 帧" % fps)
 	await capture("garden_return")
-	game.player_foot = garden + Vector2(366.665, 348.067)
+	var approach := garden + Vector2(366.665, 348.067)
+	game.player_foot = approach
 	key(KEY_A)
 	for i in 60: game._process(1.0 / 60)
 	key(KEY_A, false)
-	check(game.player_foot.x < edge.x and game.player_foot.y < edge.y, "从迁灶落脚点方向按 A 能绕过第二处斜路缘")
-	var spawn: Vector2 = Maps.MAPS.grove.spawn * Maps.MAPS.grove.size
-	game.player_foot = spawn + Vector2.DOWN * 102
+	check(game.player_foot.x < edge.x and game.player_foot.y == approach.y, "从迁灶落脚点方向按 A 可沿直线西行")
+	var corner := Vector2(1411, 702)
+	check(game.move_world(corner, Vector2.LEFT * 24) == corner, "闪避和强制位移不会自行绕过大食堂墙角")
+	game.player_foot = corner
+	key(KEY_A)
+	for i in 60: game._process(1.0 / 60)
+	key(KEY_A, false)
+	check(game.player_foot.x < corner.x - 200 and game.player_foot.y > corner.y and Maps.walkable("grove", game.player_foot), "单按 A 沿大食堂东南角滑行")
+	var wall := Vector2(1044, 219)
+	game.player_foot = wall
 	key(KEY_S)
 	for i in 10: game._process(0.05)
 	key(KEY_S, false)
-	check(game.player_foot == spawn + Vector2.DOWN * 102, "正对直线路沿按 S 不产生侧移")
+	check(game.player_foot == wall, "正对大食堂北墙按 S 不产生侧移")
 
 func reachable_cells(id: String) -> Dictionary:
 	var seen: Dictionary = {}
@@ -404,17 +415,17 @@ func reachable_cells(id: String) -> Dictionary:
 	return seen
 
 func verify_compact_hud() -> void:
-	check(game.ARENA.size.y == 560 and game.world_view.get_global_rect().end.y <= 648, "精简顶栏后地图视野扩大，底部操作提示完整保留")
-	check(is_equal_approx(game.WORLD_ZOOM, 0.8) and game.visible_world().size == Vector2(1560, 700) and game.world_canvas.scale == Vector2(0.8, 0.8), "视角拉远至80%，UI保持原尺寸")
+	check(game.ARENA == Rect2(0, 0, 1280, 720) and game.world_view.get_global_rect() == game.ARENA, "全屏地图四边贴合游戏窗口")
+	check(is_equal_approx(game.WORLD_ZOOM, 0.8) and game.visible_world().size == Vector2(1600, 900) and game.world_canvas.scale == Vector2(0.8, 0.8), "视角拉远至80%，UI保持原尺寸")
 	check(game.world_to_screen(game.player_foot).is_equal_approx(game.model.get_global_transform_with_canvas().origin), "缩放后屏内观察坐标与实际角色绘制位置一致")
 	var buttons: Array = game.hud_actions.get_children()
 	var clear: bool = buttons.size() == 4
 	for i in range(buttons.size()):
-		clear = clear and Rect2(0, 0, 1280, 88).encloses(buttons[i].get_global_rect())
+		clear = clear and Rect2(1048, 171, 222, 38).encloses(buttons[i].get_global_rect()) and buttons[i].icon != null
 		for j in range(i + 1, buttons.size()):
 			clear = clear and not buttons[i].get_global_rect().intersects(buttons[j].get_global_rect())
-	check(clear, "地图、行囊、装备、菜单四个紧凑入口在顶栏内可见且不重叠")
-	check(game.health_bar.get_global_rect().end.y <= 64, "细生命条完整位于紧凑顶栏内")
+	check(clear, "地图、行囊、装备、菜单四个紧凑入口在小地图下方可见且不重叠")
+	check(game.health_bar.get_global_rect() == Rect2(150, 55, 164, 11), "生命条位于左上像素状态框内")
 	check(not game.get_node("Buildings").banner.get_parent().visible and not game.get_node("Traps").status_label.get_parent().visible and not game.get_node("Bosses").banner.get_parent().visible, "无效果、无危险、无附近首领时隐藏说明面板")
 	await capture("compact_hud")
 	key(KEY_ESCAPE)
@@ -465,7 +476,7 @@ func verify_large_maps() -> void:
 		var extent: Vector2 = Maps.MAPS[id].size
 		if Maps.Art.has_art(id):
 			var painting := Maps.Art.texture(id)
-			check(painting != null and painting.get_size() == Vector2(1536, 1024) and Maps.Art.texture(id) == painting, "地图按区域载入原版成图并复用: " + id)
+			check(painting != null and painting.get_size() == Vector2(1536, 1024) and Maps.Art.texture(id) == painting, "地图按区域载入成图并复用: " + id)
 		else:
 			check(id == "snowridge" and game.ground.texture.get_size() == extent / 20, "霜脊瞭望岭按世界尺寸铺设雪地")
 		var chart = game.minimap
@@ -497,11 +508,12 @@ func verify_large_maps() -> void:
 					roads_clear = roads_clear and Maps.walkable(id, start.lerp(end, float(sample) / steps), 46)
 		check(roads_clear, "整段道路保留通行宽度，路线不穿过障碍: " + id)
 		if Maps.Art.has_art(id):
-			# Every painted map begins on a horizontal road. Its south edge is terrain/water.
-			var before: Vector2 = Maps.MAPS[id].spawn * extent
-			var off_road := before + Vector2(0, 400)
-			var stopped: Vector2 = game.move_world(before, Vector2(0, 400))
-			check(Maps.walkable(id, before) and not Maps.walkable(id, off_road) and Maps.walkable(id, stopped) and stopped.distance_to(before) < 200, "道路可行，无法大步穿入水面或地形: " + id)
+			var spawn: Vector2 = Maps.MAPS[id].spawn * extent
+			check(game.move_world(spawn, Vector2.DOWN * 400).distance_to(spawn + Vector2.DOWN * 400) < 1, "出生点可向南离开原道路 400 单位: " + id)
+			var hall: Rect2 = game.MaterialArt.building_rect(id, game.Buildings.Catalog.entrance(id))
+			var before := Vector2(hall.get_center().x, hall.end.y + 120)
+			var stopped: Vector2 = game.move_world(before, Vector2.UP * 400)
+			check(Maps.walkable(id, before) and not Maps.walkable(id, hall.get_center()) and Maps.walkable(id, stopped) and stopped.y > hall.end.y and stopped.y < before.y, "可接近建筑，大步移动仍被外墙挡住: " + id)
 		else:
 			var obstacle: Rect2 = Maps.obstacles(id)[0]
 			var before := Vector2(obstacle.position.x - 35, obstacle.get_center().y)
@@ -656,80 +668,50 @@ func verify_gate_effect() -> void:
 func verify_mailbox() -> void:
 	game.enter_region("post")
 	var post: Dictionary = game.states.post
-	var saved_enemies: Array = post.enemies
-	post.enemies = []
-	var point := Maps.site_position("post", 0)
-	var nearby := point + Vector2(64, 0)
+	var nearby := Maps.site_position("post", 0) + Vector2(64, 0)
 	game.player_foot = nearby
 	game.health = 100
 	game._process(2.0)
 	game._update_camera()
-	check(Mailbox.stage(post.visited) == Mailbox.Stage.IDLE and game.mailbox.exposure == 0.0, "未接取时是投信口小火，邮箱旁久留不灼伤")
+	check(game.in_safe_zone() and Mailbox.stage(post.visited) == Mailbox.Stage.IDLE and game.health == 100, "旧城邮驿投信口小火处于安全区")
 	await capture("mailbox_idle")
 	key(KEY_E)
 	key(KEY_E, false)
 	check(Mailbox.stage(post.visited) == Mailbox.Stage.BURNING and game.dialogue.visible, "在邮箱旁实际按E接取调查并点燃邮箱")
 	game._process(3.0)
-	check(game.mailbox.exposure == 0.0, "接取对白暂停靠近计时")
+	check(game.mailbox.wave_time == 0.0, "接取对白暂停火焰")
 	game.dialogue.hide()
 	game._process(0.75)
+	check(game.mailbox.wave_time > 0, "调查中火焰继续播放")
 	await capture("mailbox_burning")
-	game.player_foot = point + Vector2(97, 0)
-	game._process(0.25)
-	check(game.mailbox.exposure == 0.0, "走出96像素范围清空尚未触发的计时")
-	game.player_foot = nearby
-	game._process(1.75)
-	check(game.health == 100 and not game.player_ailments.has("status-burn"), "连续靠近不足两秒不附加灼烧")
-	game._process(0.25)
-	check(game.mailbox.burn_left == 5.0 and game.player_ailments.has("status-burn"), "停满两秒后附加五秒灼烧特效")
+	var wave: float = game.mailbox.wave_time
 	game.menu.show()
 	game._process(3.0)
-	check(game.mailbox.burn_left == 5.0 and game.health == 100, "暂停时灼烧计时和生命保持")
+	check(game.mailbox.wave_time == wave, "菜单暂停邮箱火焰")
 	game.menu.hide()
-	game._process(0.75)
-	check(game.health == 100, "灼烧首跳前生命不变")
-	game._process(0.25)
-	check(game.health == 97, "灼烧满一秒扣3点生命")
-	game._process(4.0)
-	check(game.health == 85 and game.mailbox.burn_left == 0.0 and not game.player_ailments.has("status-burn"), "五秒内完整结算五跳并熄灭玩家灼烧")
-	game._process(2.0)
-	check(game.health == 85 and game.mailbox.burn_left == 0.0, "一次连续停留只附加一次灼烧")
-	game.player_foot = point + Vector2(97, 0)
-	game._process(0.25)
-	game.player_foot = nearby
-	game._process(2.25)
-	check(game.mailbox.burn_left == 4.75, "重新靠近可再次触发，触发帧超出的时间计入灼烧")
+	game._process(7.0)
+	check(game.health == 100 and not game.player_ailments.has("status-burn"), "安全区内持续靠近火焰不灼伤")
 	game.enter_region("grove")
-	check(game.mailbox.exposure == 0.0 and game.player_ailments.has("status-burn"), "切图重置范围计时并恢复已有灼烧表现")
 	game.enter_region("post")
+	game.player_foot = nearby
+	game.health = 3
+	game.inventory.spirit_talisman = 1
+	game._process(3.0)
+	check(not game.finished and game.health == 3 and game.inventory.spirit_talisman == 1, "返回邮箱旁低血量也不消耗替身符")
+	game.inventory.spirit_talisman = 0
+	game.health = 100
 	for index in [1, 2]:
 		game.player_foot = Maps.site_position("post", index)
 		key(KEY_E)
 		key(KEY_E, false)
 		game.dialogue.hide()
-	check(Mailbox.stage(post.visited) == Mailbox.Stage.COMPLETE and game.mailbox.burn_left == 4.75, "实际完成两处后续调查会换成彩色邮箱，已附着的灼烧继续")
+	check(Mailbox.stage(post.visited) == Mailbox.Stage.COMPLETE, "完成两处后续调查换成彩色邮箱")
 	game.player_foot = nearby
 	game._process(4.75)
 	game._update_camera()
-	check(game.health == 70 and game.mailbox.burn_left == 0.0 and game.mailbox.exposure == 0.0, "已完成时靠近邮箱只结算之前附着的灼烧")
+	check(game.health == 100 and not game.player_ailments.has("status-burn"), "调查完成后安全区仍无伤害")
 	await capture("mailbox_complete")
-	post.visited = [true, false, false]
-	game.inventory["spirit_talisman"] = 1
-	game.health = 3
-	game._process(3.0)
-	check(not game.finished and game.health == 45 and game.hurt_timer == 2.0 and game.inventory.spirit_talisman == 0, "邮箱致命灼烧消耗一张替身符并保护两秒")
-	check(game.mailbox.burn_left == 0.0 and not game.player_ailments.has("status-burn"), "替身符清除持续灼烧")
-	game.player_foot = point + Vector2(97, 0)
-	game._process(2.0)
-	game.player_foot = nearby
-	game.health = 3
-	game._process(3.0)
-	check(game.finished and game.mailbox.burn_left > 0, "无符时致命灼烧进入重伤结算")
-	game.recover_from_defeat()
-	check(game.health == 60 and game.mailbox.burn_left == 0.0 and not game.player_ailments.has("status-burn"), "重整后清除残余灼烧")
 	post.visited = [false, false, false]
-	post.enemies = saved_enemies
-	game.health = 100
 	game.enter_region("grove")
 
 func verify_connections() -> void:

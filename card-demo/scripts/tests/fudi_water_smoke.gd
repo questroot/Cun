@@ -42,7 +42,7 @@ func use_route(point: Vector2) -> void:
 
 func check_paving(terrain: ShaderMaterial) -> void:
 	game.enter_region("grove")
-	var street := Vector2(1860, 990)
+	var street := Vector2(2793, 1050)
 	var dry: Image
 	if DisplayServer.get_name() != "headless": dry = await pixels(street, false)
 	for moment: Array in [[0, 0.0], [3, 0.5], [6, 1.0], [75, 1.0], [95, 0.5], [115, 0.0]]:
@@ -112,6 +112,7 @@ func run() -> void:
 	await motion(CHANNEL, false, "木桥覆盖水面，桥面静止")
 	game.enter_region("snowridge")
 	check(terrain.get_shader_parameter("snowridge"), "切入雪岭使用冰面材质")
+	check(terrain.get_shader_parameter("painting").resource_path.ends_with("/snowridge.webp"), "雪岭雪景原画与冰面材质同步载入")
 	await motion(Vector2(3952, 1836), false, "雪岭冰面静止")
 	weather.elapsed = 0.0
 	await check_paving(terrain)
@@ -119,7 +120,7 @@ func run() -> void:
 	await frames(3)
 	check(terrain.get_shader_parameter("wind") == 1.0, "旧城邮驿的背景树冠与独立草木共用疾风")
 	if DisplayServer.get_name() != "headless":
-		var blossom := Vector2(3332, 1562)
+		var blossom := Vector2(188, 325)
 		var first := await pixels(blossom, false)
 		weather.tick(0.9)
 		var second := await pixels(blossom, false)

@@ -26,21 +26,30 @@ static func _coverage(art: Texture2D, source: Rect2, uv: Vector2, step: Vector2)
 static func cover(id: String, foot: Vector2, season: int, hour: float) -> Vector2:
 	var building := Art.building_rect(id, Buildings.entrance(id))
 	var uv := Facade.shadow_transform(building, hour).affine_inverse() * foot
+	var sun := Art.sun_height(hour)
 	var shade := 0.0
 	var occluded := 0.0
 	if Rect2(0, 0, 1, 1).grow(0.08).has_point(uv):
 		var house: Texture2D = Art.BUILDINGS[id]
 		shade = _coverage(house, Rect2(Vector2.ZERO, house.get_size()), uv, Vector2(0.025, 0.07))
+	if id in Landscape.Maps.TOWNS:
+		for block: Array in Landscape.Maps.Art.BLOCKS[id]:
+			var rect: Rect2 = block[1]
+			if not rect.has_point(foot): continue
+			var house: Texture2D = Art.BUILDINGS[block[0]]
+			uv = (foot - rect.position) / rect.size
+			shade = maxf(shade, _coverage(house, Rect2(Vector2.ZERO, house.get_size()), uv, Vector2(0.04, 0.04)))
 	for prop: Array in Landscape.SCENERY[id]:
 		if prop[0] not in ["camphor", "pine", "charred_pine", "snow_pine"]: continue
 		var root: Vector2 = prop[1] * Landscape.Maps.MAPS[id].size
 		var rect := Landscape.scenery_rect(prop[0], root)
-		if not rect.grow(62).has_point(foot) or building.intersects(rect): continue
+		if building.intersects(rect): continue
+		var shadow := Landscape.shadow_transform(rect, sun)
+		uv = shadow.affine_inverse() * foot
+		if not rect.grow(62).has_point(foot) and not Rect2(0, 0, 1, 1).grow(0.08).has_point(uv): continue
 		var frame := Art.scenery_frame(prop[0], season)
-		var shadow := Landscape.shadow_rect(rect)
-		uv = (foot - shadow.position) / shadow.size.abs()
-		uv.y = 1.0 - uv.y
-		shade = maxf(shade, _coverage(frame[0], frame[1], uv, Vector2(14, 4) / shadow.size.abs()))
+		var step := Vector2(14 / rect.size.x, 4 / absf(shadow.y.y))
+		shade = maxf(shade, _coverage(frame[0], frame[1], uv, step))
 		if foot.y < root.y:
 			var chest := foot - Vector2(0, 62)
 			var leaves := _coverage(frame[0], frame[1], (chest - rect.position) / rect.size, Vector2(18, 30) / rect.size)
@@ -54,8 +63,8 @@ static func draw(game) -> void:
 	var foot := hero.position
 	var weather = game.get_node("Weather")
 	var hour: float = weather.hour()
-	var sun := maxf(0, sin((hour - 6.0) * PI / 12.0))
-	var shadow := cover(game.region, foot, Art.season(weather.elapsed), hour)
+	var sun := Art.sun_height(hour)
+	var shadow := Vector2.ZERO if game.boss_room.active else cover(game.region, foot, Art.season(weather.elapsed), hour)
 	hero.self_modulate = Color.WHITE.lerp(Color("#bbd4e5"), sun * shadow.x)
 	hero.self_modulate.a = 1.0 - shadow.y * 0.30
 	var cell := hero.get_rect()
@@ -63,12 +72,9 @@ static func draw(game) -> void:
 	var opacity := sun * (1.0 - shadow.x) * 0.46
 	if opacity > 0.0:
 		# Flatten the same animated frame as the hero about the live foot pivot.
-		var reach := Vector2(11, 8).normalized() * lerpf(1.4, 0.73, sun)
-		var projection := Transform2D(Vector2.RIGHT, -reach, Vector2.ZERO) * hero.transform
+		var projection := Art.shadow_projection(Vector2.ZERO, sun) * hero.transform
 		projection.origin = foot
-		canvas.draw_set_transform_matrix(projection)
-		canvas.draw_texture_rect_region(hero.texture, cell, region, Color(0.04, 0.07, 0.13, opacity))
-		canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+		Art.draw_shadow(canvas, hero.texture, cell, region, projection, opacity)
 	if shadow.y > 0.0:
 		# Keep the moving outline readable against dense leaves.
 		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:

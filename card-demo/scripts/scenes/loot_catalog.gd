@@ -1,5 +1,7 @@
 extends RefCounted
 ## Round-only equipment loot.
+const Maps = preload("res://scripts/scenes/fudi_maps.gd")
+const Bosses = preload("res://scripts/scenes/boss_catalog.gd")
 const MONSTER_CHANCE := 0.35
 const BASE_ITEMS := {
 	"s1-top": {"name": "追归上衣", "color": "#98c6a8", "icon": preload("res://assets/items/s1-top.png")},
@@ -70,14 +72,14 @@ const REGIONS := {
 	"snowridge": {"set": "s2", "weapon": "w06-falling-crag", "name": "烽炉套装 / 坠岩重锤"},
 }
 const BOSSES := {
-	"H01": {"region": "post", "set": "s1", "weapon": "w01-ashen-echo"},
-	"H02": {"region": "grove", "set": "s1", "weapon": "w05-bone-halberd"},
-	"H03": {"region": "refuge", "set": "s2", "weapon": "w02-ruinsplitter"},
-	"H04": {"region": "refuge", "set": "s3", "weapon": "w03-prism-saber"},
-	"H05": {"region": "ruins", "set": "s3", "weapon": "w03-prism-saber"},
-	"H06": {"region": "quarry", "set": "s2", "weapon": "w06-falling-crag"},
-	"H07": {"region": "wetland", "fixed": "s4-top"},
-	"H08": {"region": "kilnwood", "fixed": "s5-top"},
+	"H01": {"set": "s1", "weapon": "w01-ashen-echo"},
+	"H02": {"set": "s1", "weapon": "w05-bone-halberd"},
+	"H03": {"set": "s2", "weapon": "w02-ruinsplitter"},
+	"H04": {"set": "s3", "weapon": "w03-prism-saber"},
+	"H05": {"set": "s3", "weapon": "w03-prism-saber"},
+	"H06": {"set": "s2", "weapon": "w06-falling-crag"},
+	"H07": {"fixed": "s4-top"},
+	"H08": {"fixed": "s5-top"},
 }
 
 static func pool(config: Dictionary) -> Array:
@@ -106,8 +108,17 @@ static func roll_boss(id: String, rng: RandomNumberGenerator) -> String:
 static func summary(region: String) -> String:
 	if not REGIONS.has(region):
 		return ""
-	var boss_drop := "首领100%掉落1件对应装备，另保留原材料奖励。"
-	if region in ["wetland", "kilnwood"]:
-		var top: String = REGIONS[region].set + "-top"
-		boss_drop = "常驻首领必掉%s，穿上可见披风。守箱首领有60%%概率掉落同套五件中的一件异变装备。" % ITEMS[top].name
-	return "小怪35%%掉落1件装备：%s（池内等概率）；触发时附带当前天气药材。%s靠近拾取，B查看图片，C穿戴装备；本轮有效。" % [REGIONS[region].name, boss_drop]
+	var line := "普通箱每箱1件" if region in Maps.TOWNS else "小怪35%掉落1件，普通箱每箱1件"
+	line += " · %s。" % REGIONS[region].name
+	if region == "grove": line += "首次开启灶街普通箱，尚无武器必出骨枝长戟。"
+	if region in ["grove", "post", "quarry"]: line += "普通箱按 T 优先补齐缺少的部位。"
+	for id: String in BOSSES:
+		if Bosses.DEFINITIONS[id].region != region: continue
+		var config: Dictionary = BOSSES[id]
+		if config.has("fixed"):
+			line += "常驻首领必掉%s。守箱首领有60%%概率掉落同套异变装备。" % ITEMS[config.fixed].name
+		else:
+			var set_name: String = ITEMS[config.set + "-top"].name.left(2)
+			line += "%s100%%掉落1件 · %s套装 / %s。" % [Bosses.DEFINITIONS[id].name, set_name, ITEMS[config.weapon].name]
+		break
+	return line + "靠近拾取，按 C 穿戴。"

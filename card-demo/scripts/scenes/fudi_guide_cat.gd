@@ -16,7 +16,7 @@ func tick(game, delta: float, target: Vector2) -> void:
 		foot = foot.move_toward(goal, delta * 248.0)
 	direction = foot - before
 
-func draw(game) -> void:
+func draw(game, lift := 0.0) -> void:
 	if not game.visible_world().grow(70).has_point(foot): return
 	var canvas: Control = game.world_canvas
 	var row := 0 if direction.is_zero_approx() else (2 if absf(direction.y) > absf(direction.x) else 1)
@@ -24,6 +24,6 @@ func draw(game) -> void:
 	var flip := -1 if direction.x < 0.0 else 1
 	var pos: Vector2 = (foot * game.WORLD_ZOOM).round() / game.WORLD_ZOOM
 	canvas.draw_ellipse(pos, 26, 7, Color("#140f23a0"))
-	canvas.draw_set_transform(pos, 0, Vector2(flip, 1))
+	canvas.draw_set_transform(pos - Vector2(0, lift), 0, Vector2(flip, 1))
 	canvas.draw_texture_rect_region(CAT, Rect2(Vector2(-16, -24) * 2.5, CELL * 2.5), Rect2(Vector2(frame, row) * CELL, CELL))
 	canvas.draw_set_transform(Vector2.ZERO)

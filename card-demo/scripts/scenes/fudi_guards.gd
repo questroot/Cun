@@ -17,24 +17,34 @@ const LOCAL := {
 }
 const BAR_OFFSET := Vector2(28, 112)
 const SIGHT_RANGE := 420.0
+const ALERT_RANGE := 220.0
 const SHOT_SPEED := 310.0
-const SHOT_LIFE := 1.6
+const SHOT_LIFE := 1.92
+const SHOT_RADIUS := 26.0
+const CHARGE_SPEED := 750.0
+const CHARGE_TIME := 0.36
+const CHARGE_RADIUS := 38.0
 const WINDUP := {"melee": 0.65, "ranged": 0.65, "charger": 0.9,
 	"thorn": 0.95, "moth": 0.85, "crab": 0.72, "jelly": 1.05, "wolf": 0.6, "drake": 0.9}
-const REACH := {"melee": 95.0, "ranged": 340.0, "charger": 260.0,
-	"thorn": 300.0, "moth": 320.0, "crab": 150.0, "jelly": 175.0, "wolf": 220.0, "drake": 270.0}
-const RADIUS := {"melee": 66.0, "thorn": 78.0, "wolf": 72.0}
+const REACH := {"melee": 114.0, "ranged": 408.0, "charger": CHARGE_SPEED * CHARGE_TIME + CHARGE_RADIUS,
+	"thorn": 360.0, "moth": 384.0, "crab": 180.0, "jelly": 210.0, "wolf": 264.0, "drake": 324.0}
+const RADIUS := {"melee": 79.0, "thorn": 94.0, "wolf": 86.0}
 const BITE_ANGLE := PI * 0.36
 const INNER_RING := 72.0
-const FLAME_WIDTH := 36.0
+const FLAME_WIDTH := 43.0
 const SPREAD := [-0.34, 0.0, 0.34]
 const LEAP := 0.32
 const RECOVERY := 1.3
 const MUTANT_RELEASE := 0.49
+const QUAKE_REACH := 320.0
+const QUAKE_RADIUS := 116.0
+const QUAKE_WINDUP := 1.2
+const QUAKE_COOLDOWN := 6.0
 const HIT_AILMENTS := {"heat": "status-burn", "snow": "status-freeze", "storm": "status-stun"}
 var game
 var shots: Array[Dictionary] = []
 var shot_impacts: Array[Dictionary] = []
+var quake_cooldown := 0.0
 
 static func create(point: Vector2, behavior: String) -> Dictionary:
 	var enemy := {"position": point, "home": point, "hp": 60, "max_hp": 60, "flash": 0.0, "behavior": behavior, "speed": 76.0, "damage": 10, "weather": "clear", "name": "石灵"}
@@ -46,13 +56,16 @@ func _ready() -> void:
 	game.world_canvas.draw.connect(draw_world)
 
 static func reset(enemy: Dictionary) -> void:
-	enemy.merge({"guard_phase": "idle", "guard_left": 1.0, "guard_target": enemy.position, "guard_direction": Vector2.RIGHT, "guard_hit": false}, true)
+	enemy.merge({"guard_phase": "idle", "guard_left": 1.0, "guard_target": enemy.position, "guard_direction": Vector2.RIGHT, "guard_hit": false,
+		"knockback_vel": Vector2.ZERO, "hitstun_left": 0.0, "alert_left": 0.0}, true)
 	reset_walk(enemy)
 
 static func reset_walk(enemy: Dictionary) -> void:
 	enemy["stride"] = 0.0
 	enemy["walking"] = false
 	enemy["attack_fx"] = 0.0
+	enemy["quake"] = false
+	enemy["quake_ready"] = false
 	if not enemy.has("behavior"):
 		enemy["technique"] = int(enemy.home.x) % 3
 		enemy["prepare"] = -1
@@ -62,24 +75,28 @@ static func step(enemy: Dictionary, previous: Vector2) -> void:
 	enemy.walking = distance > 0.0
 	enemy.stride = fmod(enemy.stride + distance, 48.0)
 
+static func windup_progress(enemy: Dictionary) -> float:
+	var duration: float = QUAKE_WINDUP if enemy.quake else WINDUP[enemy.behavior]
+	return 1.0 - enemy.guard_left / duration
+
 static func pose(enemy: Dictionary, clock: float) -> int:
 	# Frame ranges in pixel-art/fudi-ecology/guards.py. Keep the attack tied to its warning.
 	if enemy.has("behavior"):
 		if enemy.guard_phase == "windup":
-			return 14 + mini(3, floori(4 * (1.0 - enemy.guard_left / WINDUP[enemy.behavior])))
+			return 14 + mini(3, floori(4 * windup_progress(enemy)))
 		if enemy.guard_phase == "charge":
-			return 18 + floori((0.36 - enemy.guard_left) / 0.045) % 4
+			return 18 + floori((CHARGE_TIME - enemy.guard_left) / 0.045) % 4
 		if enemy.guard_phase == "leap":
 			return 18 + mini(3, floori(4 * (1.0 - enemy.guard_left / LEAP)))
 		if enemy.guard_phase == "recover":
 			var elapsed := RECOVERY - float(enemy.guard_left)
-			if enemy.behavior not in ["charger", "wolf"]: elapsed -= 0.32
+			if enemy.quake or enemy.behavior not in ["charger", "wolf"]: elapsed -= 0.32
 			if elapsed >= 0 and elapsed < 0.72: return 28 + floori(elapsed / 0.12)
 	var age: float = PixelVFX.LIFETIME - enemy.attack_fx
 	if not enemy.has("behavior"):
 		if age < MUTANT_RELEASE: return 28 + ((enemy.technique + 2) % 3) * 10 + 3 + mini(6, floori(age / 0.07))
 		if enemy.prepare >= 0: return 28 + enemy.technique * 10 + enemy.prepare
-	if age < 0.32 and enemy.get("behavior") not in ["charger", "wolf"]:
+	if age < 0.32 and (enemy.quake or enemy.get("behavior") not in ["charger", "wolf"]):
 		return 18 + floori(age / 0.08)
 	if enemy.walking:
 		return 6 + floori(enemy.stride / 6.0)
@@ -94,14 +111,57 @@ static func show_health(enemy: Dictionary, player: Vector2) -> bool:
 func enter_region() -> void:
 	shots.clear()
 	shot_impacts.clear()
+	quake_cooldown = 0.0
 	for enemy: Dictionary in game.states[game.region].enemies: reset(enemy)
+	for enemy: Dictionary in game.routes.ambushers: reset(enemy)
+
+func on_hit(enemy: Dictionary, kind: String, counter: bool) -> void:
+	var guards: Array = game.current_guards()
+	# The lantern spirit and camp raiders use their own movement and targeting.
+	if enemy not in guards: return
+	for ally: Dictionary in guards:
+		if ally.hp > 0 and ally.position.distance_to(enemy.position) <= ALERT_RANGE:
+			ally.alert_left = 2.5
+	if enemy.hp <= 0 or enemy.guard_phase in ["charge", "leap"]: return
+	var crush := counter or kind in ["l", "o", "u", "p"]
+	var finisher: bool = kind == "j" and game.slash_step == 2
+	if enemy.guard_phase == "windup":
+		var armored: bool = enemy.has("affix") or enemy.behavior in ["melee", "charger"]
+		if not crush and (armored or (kind == "j" and not finisher)): return
+		game.sound_requested.emit("guard_interrupt")
+		enemy.quake = false
+		enemy.guard_phase = "idle"
+		enemy.guard_left = 0.45
+	enemy.walking = false
+	enemy.attack_fx = 0.0
+	var speed := 130.0
+	enemy.hitstun_left = 0.2
+	if crush or finisher:
+		enemy.hitstun_left = 0.28
+		speed = 300.0
+	elif kind == "j" and game.slash_step == 0:
+		enemy.hitstun_left = 0.18
+		speed = 70.0
+	var direction: Vector2 = game.player_foot.direction_to(enemy.position) if kind == "o" else enemy.hit_direction
+	enemy.knockback_vel = direction * speed
 
 func tick(delta: float) -> void:
-	if game._paused() or game.finished or delta <= 0: return
+	if game._paused() or game.finished or game.in_safe_zone() or delta <= 0: return
+	quake_cooldown = maxf(0, quake_cooldown - delta)
 	for enemy: Dictionary in game.current_guards():
 		if enemy.hp <= 0 or game.equipment.effects.paralyzed(enemy): continue
 		enemy.flash = maxf(0, float(enemy.flash) - delta)
 		enemy.attack_fx = maxf(0, enemy.attack_fx - delta)
+		enemy.alert_left = maxf(0, enemy.alert_left - delta)
+		if enemy.hitstun_left > 0:
+			# Integrate linear deceleration over the remaining stun, even on long frames.
+			var duration: float = enemy.hitstun_left
+			var spent := minf(delta, duration)
+			var velocity: Vector2 = enemy.knockback_vel
+			enemy.hitstun_left = duration - spent
+			enemy.knockback_vel = velocity * (enemy.hitstun_left / duration)
+			enemy.position = game.move_enemy(enemy.position, (velocity + enemy.knockback_vel) * 0.5 * spent, true)
+			continue
 		var attack_step := minf(delta, float(enemy.guard_left))
 		enemy.guard_left = maxf(0, float(enemy.guard_left) - delta)
 		var target: Vector2 = game.charms.guard_target(game, enemy)
@@ -116,35 +176,42 @@ func tick(delta: float) -> void:
 					impact(enemy)
 			"charge":
 				var start: Vector2 = enemy.position
-				enemy.position = game.move_world(start, enemy.guard_direction * 620.0 * slow * attack_step)
+				enemy.position = game.move_enemy(start, enemy.guard_direction * CHARGE_SPEED * slow * attack_step)
 				var nearest := Geometry2D.get_closest_point_to_segment(game.player_foot, start, enemy.position)
-				if not enemy.guard_hit and nearest.distance_to(game.player_foot) <= 32:
+				if not enemy.guard_hit and nearest.distance_to(game.player_foot) <= CHARGE_RADIUS and game.get_node("Bosses").visible_path(nearest, game.player_foot):
 					hit(enemy.damage, enemy.weather, enemy.guard_direction)
 					enemy.guard_hit = true
 				if enemy.guard_left == 0 or enemy.position.distance_to(start) < 1: recover(enemy)
 			"recover":
-				if enemy.guard_left == 0: enemy.guard_phase = "idle"
+				if enemy.guard_left == 0:
+					enemy.guard_phase = "idle"
+					enemy.quake = false
 			"idle":
 				enemy.walking = false
-				if offset.length() > SIGHT_RANGE or not game.get_node("Bosses").visible_path(enemy.position, target): continue
+				if offset.length() > SIGHT_RANGE and enemy.alert_left == 0: continue
+				if not game.get_node("Bosses").visible_path(enemy.position, target): continue
 				var previous: Vector2 = enemy.position
-				var reach: float = REACH[enemy.behavior]
+				var reach: float = 95.0 if enemy.has("affix") else REACH[enemy.behavior]
+				if enemy.guard_left == 0 and try_quake(enemy, target):
+					enemy.guard_phase = "windup"
+					continue
 				if enemy.behavior == "jelly" and offset.length() < INNER_RING:
-					enemy.position = game.move_world(enemy.position, -offset.normalized() * float(enemy.speed) * slow * delta)
+					enemy.position = game.move_enemy(enemy.position, -offset.normalized() * float(enemy.speed) * slow * delta)
 				elif offset.length() <= reach and enemy.guard_left == 0:
 					enemy.guard_phase = "windup"
 					enemy.guard_left = WINDUP[enemy.behavior]
+					enemy.guard_hit = false
 					enemy.guard_direction = offset.normalized() if offset.length() > 0 else Vector2.RIGHT
 					match enemy.behavior:
-						"melee": enemy.guard_target = enemy.position + enemy.guard_direction * 45.0
+						"melee": enemy.guard_target = enemy.position + enemy.guard_direction * (45.0 if enemy.has("affix") else 54.0)
 						"thorn": enemy.guard_target = target
 						"wolf": enemy.guard_target = _clear_path(enemy.position, offset, 22)
 						"drake": enemy.guard_target = _clear_path(enemy.position, enemy.guard_direction * reach, 0)
 						_: enemy.guard_target = enemy.position + enemy.guard_direction * reach
 				elif offset.length() > reach * 0.8:
-					enemy.position = game.move_world(enemy.position, offset.normalized() * float(enemy.speed) * slow * delta)
+					enemy.position = game.move_enemy(enemy.position, offset.normalized() * float(enemy.speed) * slow * delta)
 				elif enemy.behavior in ["ranged", "moth", "thorn"] and offset.length() < 140:
-					enemy.position = game.move_world(enemy.position, -offset.normalized() * float(enemy.speed) * slow * delta)
+					enemy.position = game.move_enemy(enemy.position, -offset.normalized() * float(enemy.speed) * slow * delta)
 				step(enemy, previous)
 	for i in range(shot_impacts.size() - 1, -1, -1):
 		shot_impacts[i].life -= delta
@@ -163,10 +230,10 @@ func tick(delta: float) -> void:
 		var hit_player := false
 		for sample in range(1, maxi(1, ceili(distance / 8.0)) + 1):
 			shot.position = start.lerp(end, float(sample) / maxi(1, ceili(distance / 8.0)))
-			if not Maps.walkable(game.region, shot.position, 0):
+			if Maps.safe(game.region, shot.position) or not Maps.walkable(game.region, shot.position, 0):
 				stopped = true
 				break
-			if shot.position.distance_to(game.player_foot) <= 22:
+			if shot.position.distance_to(game.player_foot) <= SHOT_RADIUS:
 				hit(shot.damage, shot.weather, shot.velocity.normalized())
 				hit_player = true
 				stopped = true
@@ -184,18 +251,22 @@ func _clear_path(start: Vector2, offset: Vector2, margin: int) -> Vector2:
 	var steps := ceili(offset.length() / 6.0)
 	for i in steps:
 		var next := start + offset * ((i + 1.0) / steps)
-		if not Maps.walkable(game.region, next, margin): break
+		if Maps.safe(game.region, next, margin) or not Maps.walkable(game.region, next, margin): break
 		point = next
 	return point
 
 func release(enemy: Dictionary) -> void:
+	if enemy.quake:
+		land_quake(enemy)
+		recover(enemy)
+		return
 	if enemy.behavior == "wolf":
 		enemy.guard_phase = "leap"
 		enemy.guard_left = LEAP
 		return
 	if enemy.behavior == "charger":
 		enemy.guard_phase = "charge"
-		enemy.guard_left = 0.36
+		enemy.guard_left = CHARGE_TIME
 		return
 	impact(enemy)
 
@@ -207,7 +278,7 @@ func impact(enemy: Dictionary) -> void:
 	var connects := false
 	match enemy.behavior:
 		"melee", "thorn", "wolf":
-			connects = game.player_foot.distance_to(enemy.guard_target) <= RADIUS[enemy.behavior]
+			connects = game.player_foot.distance_to(enemy.guard_target) <= _radius(enemy)
 		"ranged", "moth":
 			for angle: float in (SPREAD if enemy.behavior == "moth" else [0.0]):
 				shots.append({"owner": enemy, "position": enemy.position, "velocity": enemy.guard_direction.rotated(angle) * SHOT_SPEED,
@@ -224,8 +295,33 @@ func impact(enemy: Dictionary) -> void:
 	recover(enemy)
 
 func recover(enemy: Dictionary) -> void:
+	enemy.quake_ready = not enemy.quake and not enemy.has("affix")
 	enemy.guard_phase = "recover"
 	enemy.guard_left = RECOVERY
+
+static func _radius(enemy: Dictionary) -> float:
+	return 66.0 if enemy.has("affix") else RADIUS[enemy.behavior]
+
+# The whole group shares one cast slot, including the guards of mutated chests.
+func try_quake(enemy: Dictionary, target: Vector2) -> bool:
+	if not enemy.quake_ready or quake_cooldown > 0 or enemy.attack_fx > 0: return false
+	if enemy.position.distance_to(target) > QUAKE_REACH or not game.get_node("Bosses").visible_path(enemy.position, target): return false
+	quake_cooldown = QUAKE_COOLDOWN
+	enemy.quake_ready = false
+	enemy.quake = true
+	enemy.walking = false
+	enemy["guard_target"] = target
+	enemy["guard_direction"] = enemy.position.direction_to(target)
+	enemy["guard_left"] = QUAKE_WINDUP
+	game.sound_requested.emit("warning")
+	return true
+
+func land_quake(enemy: Dictionary) -> void:
+	enemy.attack_fx = PixelVFX.LIFETIME
+	var center: Vector2 = enemy.guard_target
+	game.sound_requested.emit("slam")
+	if center.distance_to(game.player_foot) <= QUAKE_RADIUS and game.get_node("Bosses").visible_path(center, game.player_foot):
+		game.take_enemy_hit(enemy.damage, "", enemy.guard_direction)
 
 func hit(amount: int, weather: String, direction: Vector2) -> void:
 	game.take_enemy_hit(amount, HIT_AILMENTS.get(weather, ""), direction)
@@ -237,27 +333,29 @@ func play_visible() -> Array:
 		if enemy.hp <= 0 or enemy.guard_phase not in ["windup", "leap"]: continue
 		if not game.fog.in_sight(enemy.position): continue
 		var bounds := Rect2(enemy.position, Vector2.ZERO)
-		match enemy.behavior:
+		var appearance: String = NAMES[enemy.behavior] + "的黄色攻击预警"
+		match "quake" if enemy.quake else enemy.behavior:
+			"quake":
+				if not game.fog.in_sight(enemy.guard_target): continue
+				bounds = Rect2(enemy.guard_target, Vector2.ZERO).grow(QUAKE_RADIUS)
+				appearance = "裂地震 · 橙红色地面预警"
 			"melee", "thorn", "wolf":
 				if not game.fog.in_sight(enemy.guard_target): continue
-				bounds = Rect2(enemy.guard_target, Vector2.ZERO).grow(RADIUS[enemy.behavior])
+				bounds = Rect2(enemy.guard_target, Vector2.ZERO).grow(_radius(enemy))
 			"crab":
 				for point in _claw(enemy): bounds = bounds.expand(point)
 			"jelly":
 				bounds = bounds.grow(REACH.jelly)
 			"drake":
 				bounds = bounds.expand(enemy.guard_target).grow(FLAME_WIDTH)
-			"moth":
-				for angle: float in SPREAD:
+			"moth", "ranged":
+				for angle: float in (SPREAD if enemy.behavior == "moth" else [0.0]):
 					bounds = bounds.expand(enemy.position + enemy.guard_direction.rotated(angle) * SHOT_SPEED * SHOT_LIFE)
-				bounds = bounds.grow(22)
-			_:
-				var side: Vector2 = enemy.guard_direction.orthogonal() * (32 if enemy.behavior == "charger" else 22)
-				var end: Vector2 = enemy.position + enemy.guard_direction * (225 if enemy.behavior == "charger" else SHOT_SPEED * SHOT_LIFE)
-				bounds = Rect2(enemy.position + side, Vector2.ZERO).expand(enemy.position - side).expand(end + side).expand(end - side)
-				bounds = bounds.grow(32 if enemy.behavior == "charger" else 22)
+				bounds = bounds.grow(SHOT_RADIUS)
+			"charger":
+				bounds = bounds.expand(enemy.position + enemy.guard_direction * CHARGE_SPEED * CHARGE_TIME).grow(CHARGE_RADIUS)
 		var clipped: Rect2 = game.ARENA.intersection(Rect2(game.world_to_screen(bounds.position), bounds.size * game.WORLD_ZOOM))
-		if clipped.has_area(): warnings.append({"appearance": NAMES[enemy.behavior] + "的黄色攻击预警", "visible_bounds": {"x": clipped.position.x, "y": clipped.position.y, "width": clipped.size.x, "height": clipped.size.y}})
+		if clipped.has_area(): warnings.append({"appearance": appearance, "visible_bounds": {"x": clipped.position.x, "y": clipped.position.y, "width": clipped.size.x, "height": clipped.size.y}})
 	return warnings
 
 static func _claw(enemy: Dictionary) -> PackedVector2Array:
@@ -278,16 +376,43 @@ static func _lane(canvas: Control, source: Vector2, end: Vector2, radius: float,
 	for sign: float in [-1.0, 1.0]:
 		PixelVFX.cue_segment(canvas, tail + side * 0.52 * sign, head, 3.0, Color("#fff1c9"))
 
+static func draw_quake(canvas: Control, enemy: Dictionary) -> void:
+	var center: Vector2 = enemy.guard_target
+	if enemy.attack_fx == 0:
+		var t := windup_progress(enemy)
+		PixelVFX.cue_circle(canvas, center, QUAKE_RADIUS, Color(1, 0.23, 0.08, 0.26 + t * 0.23))
+		PixelVFX.cue_arc(canvas, center, QUAKE_RADIUS, 0, TAU, 11, Color("#571829"))
+		PixelVFX.cue_arc(canvas, center, QUAKE_RADIUS, 0, TAU, 6, Color("#ff653c"))
+		PixelVFX.cue_arc(canvas, center, QUAKE_RADIUS - 6, -PI / 2, -PI / 2 + TAU * t, 4, Color("#ffefb7"))
+		var radius := lerpf(QUAKE_RADIUS - 10, 15, t)
+		for i in 6:
+			var aim := Vector2.from_angle(TAU * i / 6 + t * 0.6)
+			var tip := center + aim * radius
+			for sign in [-1, 1]:
+				PixelVFX.cue_segment(canvas, tip + aim.rotated(sign * 0.62) * 16, tip, 4, Color("#ffe292"))
+	else:
+		var age := PixelVFX.LIFETIME - float(enemy.attack_fx)
+		var wave := 1.0 - smoothstep(0.14, 0.42, age)
+		if wave > 0:
+			var radius := lerpf(28.0, QUAKE_RADIUS, ease(minf(age / 0.32, 1.0), 0.42))
+			PixelVFX.cue_arc(canvas, center, radius, 0, TAU, 14, Color(0.78, 0.14, 0.05, wave))
+			PixelVFX.cue_arc(canvas, center, radius, 0, TAU, 6, Color(1, 0.93, 0.6, wave))
+		PixelVFX.draw_quake_wave(canvas, center, age, QUAKE_RADIUS, Color("#ff934c"))
+		PixelVFX.draw(canvas, "impact-quake", center, age, Vector2.ONE * 2)
+		for i in 6:
+			var edge := center + Vector2.from_angle(TAU * i / 6) * 76
+			PixelVFX.draw(canvas, "attack-quake-crag", edge - Vector2(0, 20), age, Vector2.ONE * 2, 0, Color(1.3, 0.9, 0.8, 1.0 - smoothstep(0.42, PixelVFX.LIFETIME, age)))
+
 static func _warning(canvas: Control, enemy: Dictionary) -> void:
 	const EDGE := Color("#ffd389")
 	const HOT := Color("#fff1c9")
 	const SHADE := Color(1, 0.55, 0.2, 0.25)
 	var point: Vector2 = enemy.position
 	var direction: Vector2 = enemy.guard_direction
-	var progress := 1.0 if enemy.guard_phase == "leap" else 1.0 - float(enemy.guard_left) / float(WINDUP[enemy.behavior])
+	var progress := 1.0 if enemy.guard_phase == "leap" else windup_progress(enemy)
 	match enemy.behavior:
 		"melee", "thorn", "wolf":
-			var radius: float = RADIUS[enemy.behavior]
+			var radius := _radius(enemy)
 			var start := direction.angle() - PI * 0.5
 			PixelVFX.cue_circle(canvas, enemy.guard_target, radius, SHADE)
 			PixelVFX.cue_arc(canvas, enemy.guard_target, radius, 0.0, TAU, 4.0, EDGE)
@@ -309,16 +434,22 @@ static func _warning(canvas: Control, enemy: Dictionary) -> void:
 			_lane(canvas, point, enemy.guard_target, FLAME_WIDTH, progress)
 			PixelVFX.cue_circle(canvas, point, FLAME_WIDTH, SHADE)
 		"charger":
-			_lane(canvas, point, point + direction * 225, 32, progress)
+			_lane(canvas, point, point + direction * CHARGE_SPEED * CHARGE_TIME, CHARGE_RADIUS, progress)
+			PixelVFX.cue_circle(canvas, point, CHARGE_RADIUS, SHADE)
 		"ranged", "moth":
-			PixelVFX.cue_circle(canvas, point, 22, SHADE)
+			PixelVFX.cue_circle(canvas, point, SHOT_RADIUS, SHADE)
 			for angle: float in (SPREAD if enemy.behavior == "moth" else [0.0]):
-				_lane(canvas, point, point + direction.rotated(angle) * SHOT_SPEED * SHOT_LIFE, 22, progress)
+				_lane(canvas, point, point + direction.rotated(angle) * SHOT_SPEED * SHOT_LIFE, SHOT_RADIUS, progress)
 
 func draw_world() -> void:
 	var canvas: Control = game.world_canvas
 	for enemy: Dictionary in game.current_guards():
 		if enemy.hp <= 0: continue
+		if enemy.quake:
+			if enemy.guard_phase == "windup":
+				game.draw_field_label(enemy.position - Vector2(0, BAR_OFFSET.y + 9), "裂地震 · 离开红圈", 17, Color("#ffe092"))
+			if enemy.guard_phase == "windup" or enemy.attack_fx > 0: draw_quake(canvas, enemy)
+			continue
 		_draw_release(canvas, enemy)
 		if not show_health(enemy, game.player_foot): continue
 		var aiming: bool = enemy.guard_phase in ["windup", "leap"]
@@ -350,10 +481,10 @@ func _draw_release(canvas: Control, enemy: Dictionary) -> void:
 	var direction: Vector2 = enemy.guard_direction
 	if enemy.behavior == "charger":
 		if enemy.guard_phase == "charge":
-			PixelVFX.draw(canvas, "guard-wake", enemy.position - direction * 28.0, (0.36 - float(enemy.guard_left)) * 3.0,
+			PixelVFX.draw(canvas, "guard-wake", enemy.position - direction * 28.0, (CHARGE_TIME - float(enemy.guard_left)) * 3.0,
 				Vector2(2, 1), direction.angle(), Color.WHITE, true)
 			if enemy.weather == "storm":
-				PixelVFX.draw_lightning(canvas, PixelVFX.Bolt.CHARGE, enemy.position - Vector2(0, 24), 0.36 - float(enemy.guard_left))
+				PixelVFX.draw_lightning(canvas, PixelVFX.Bolt.CHARGE, enemy.position - Vector2(0, 24), CHARGE_TIME - float(enemy.guard_left))
 		elif enemy.guard_phase == "recover":
 			var skid_age := RECOVERY - float(enemy.guard_left)
 			if skid_age < PixelVFX.LIFETIME:
@@ -370,11 +501,11 @@ func _draw_release(canvas: Control, enemy: Dictionary) -> void:
 	elif enemy.behavior == "thorn":
 		PixelVFX.draw(canvas, "H02-grove", point, age, Vector2.ONE * 2)
 		for i in 3:
-			var root := point + Vector2.from_angle(i * TAU / 3.0) * 34
+			var root := point + Vector2.from_angle(i * TAU / 3.0) * 44
 			PixelVFX.draw(canvas, "H02-vine", root - Vector2(0, 24), age, Vector2.ONE, i * 0.28 - 0.28)
 	elif enemy.behavior == "crab":
 		for angle: float in [-0.5, 0.5]:
-			PixelVFX.draw(canvas, "guard-swipe", origin + direction.rotated(angle) * 80, age, Vector2.ONE * 2, direction.angle() - angle)
+			PixelVFX.draw(canvas, "guard-swipe", origin + direction.rotated(angle) * 96, age, Vector2.ONE * 2, direction.angle() - angle)
 	elif enemy.behavior == "jelly":
 		var radius := lerpf(INNER_RING, REACH.jelly, ease(age / PixelVFX.LIFETIME, 0.3))
 		PixelVFX.cue_arc(canvas, origin, radius, 0, TAU, 9, Color(0.35, 0.86, 1, left))

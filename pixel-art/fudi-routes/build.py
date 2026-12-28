@@ -1,4 +1,4 @@
-"""Bake the authored branch paths and courtyards. One sample = five world units."""
+"""Bake open ground, gated channels and the original roads at five world units per pixel."""
 import json
 import re
 from pathlib import Path
@@ -82,8 +82,27 @@ UNLOCKED = {
 }
 
 
-def field(lanes, x, y, size):
-    depth = np.full(x.shape, -64, dtype="f")
+# Keep the building silhouettes clear. World bounds from MaterialArt.building_rect
+# snapped to the five-unit grid, with the forge steps flush to the last stone.
+FOUNDATIONS = {
+    "grove": (695, 240, 1390, 685), "post": (475, 205, 1120, 645), "quarry": (2800, 190, 3280, 630),
+    "ruins": (635, 505, 1125, 945), "refuge": (630, 445, 1305, 885), "wetland": (2810, 390, 3455, 765),
+    "causeway": (540, 140, 1140, 565), "kilnwood": (2735, 350, 3420, 795), "archive": (285, 0, 895, 645),
+}
+RIVERS = {
+    "wetland": [
+        (256, (48,-5), (50,16), (51,38), (47,61), (43,79), (33,91), (27,105)),
+        (404, (51,60)), (202, (48,61), (56,64), (67,52), (77,57)), (175, (56,64), (62,76)),
+    ],
+    "causeway": [
+        (314, (46,-5), (49,14), (57,35), (57,44), (60,57), (72,79), (77,96), (82,105)),
+        (480, (57,44)),
+    ],
+}
+
+
+def field(lanes, x, y, size, floor=-64):
+    depth = np.full(x.shape, floor, dtype="f")
     for radius, *vertices in lanes:
         points = np.array(vertices, dtype="f") * size / 100
         if len(points) == 1:
@@ -94,6 +113,35 @@ def field(lanes, x, y, size):
             t = np.clip(((x-a)*u + (y-b)*v) / (u*u+v*v), 0, 1)
             np.maximum(depth, radius - np.hypot(x-a-u*t, y-b-v*t), out=depth)
     return depth
+
+
+def river(key, x, y):
+    return field(RIVERS[key], x, y, np.array(SIZES[key], dtype="f"), -256)
+
+
+def open_ground(key, x, y, size, noise):
+    w, h = size
+    # Broad lobes leave the corners to scenery and keep the four approaches open.
+    rng = np.random.default_rng(530 + list(MAPS).index(key))
+    edge = Image.fromarray(rng.normal(size=(7, 10)).astype("f"))
+    radius = .485 if key in RIVERS else .468
+    land = 1 - ((x/w - .5)/radius)**4 - ((y/h - .5)/radius)**4
+    land = land * (h/9) + 34*np.asarray(edge.resize(x.shape[::-1], Image.Resampling.BICUBIC)) + noise*.38
+    land = np.minimum(land, np.minimum(np.minimum(x, w-x), np.minimum(y, h-y))-30)
+    if key in RIVERS:
+        land = np.minimum(land, -river(key, x, y) + noise)
+    # Retain the original stone fronts, including the two parapets of the stair.
+    if key == "refuge":
+        land = np.minimum(land, np.hypot(x-2795, y-2005) - 150)
+        rim = field([(210, (63,85), (74,88)), (158, (76,85), (80,77))], x, y, size, -256)
+        land = np.minimum(land, -rim)
+    elif key == "causeway":
+        land = np.minimum(land, np.hypot(x-1220, y-2260) - 284)
+    elif key == "kilnwood":
+        land = np.minimum(land, np.hypot(x-3570, y-2310) - 330)
+    left, top, right, bottom = FOUNDATIONS[key]
+    wall = np.maximum(np.maximum(left-x, x-right), np.maximum(top-y, y-bottom))
+    return np.minimum(land, wall)
 
 
 def bake(key, data):
@@ -107,6 +155,7 @@ def bake(key, data):
     noise = sum(np.asarray(Image.fromarray(rng.normal(size=(n, n*2)).astype("f")).resize(
         (x.shape[1], x.shape[0]), Image.Resampling.BICUBIC)) * amp for n,amp in [(24,10),(64,5),(160,3)])
     fixed += noise
+    fixed = np.maximum(fixed, open_ground(key, x, y, size, noise))
     if key == "wetland":
         unlocked += noise
     if key == "causeway":

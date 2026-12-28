@@ -35,7 +35,19 @@ func pixels() -> Image:
 	await RenderingServer.frame_post_draw
 	return root.get_texture().get_image()
 
-func compare_frames() -> void:
+func check_motes(expected: bool, label: String) -> void:
+	var center := Vector2i(game.world_to_screen(game.player_foot))
+	var area := Rect2i(center - Vector2i(178, 212), Vector2i(356, 290))
+	weather.motes.show()
+	await frames(2)
+	await RenderingServer.frame_post_draw
+	var shown := root.get_texture().get_image().get_region(area)
+	weather.motes.hide()
+	await RenderingServer.frame_post_draw
+	var hidden := root.get_texture().get_image().get_region(area)
+	check((shown.get_data() != hidden.get_data()) == expected, label)
+
+func compare_frames() -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 500
 	game.add_child(layer)
@@ -65,6 +77,8 @@ func compare_frames() -> void:
 	weather.tick(0.9)
 	var later := await pixels()
 	check(paused.get_data() == later.get_data(), "菜单暂停风动")
+	game.menu.hide()
+	return layer
 
 func run() -> void:
 	if not str(ProjectSettings.get_setting("application/config/custom_user_dir_name", "")).begins_with("Cun-Fudi-Progress-"):
@@ -81,7 +95,18 @@ func run() -> void:
 	check(bend != Art.sway(point + Vector2(350, 0), 1.0, wind), "风沿地面依次掠过不同位置")
 	check(Art.sway(point, 1.0, 0) == 0 and Art.sway(point, 3.0, 0) == 0, "小地图零风力静止")
 	if DisplayServer.get_name() != "headless":
-		await compare_frames()
+		var layer := await compare_frames()
+		layer.queue_free()
+		game.enter_region("refuge")
+		game.player_foot = Vector2(1320, 720)
+		game.model.position = game.player_foot
+		game._update_camera()
+		weather.tick(95.0 - weather.elapsed)
+		await check_motes(true, "晴天松树飘叶")
+		weather.tick(85.0)
+		await check_motes(true, "入夜林间有萤火")
+		game.set_smooth_graphics(true)
+		await check_motes(false, "流畅档停用微粒")
 	print("FUDI_PROGRESS_RESULT: %d checks, %d failures" % [checks, failures])
 	current_scene.free()
 	current_scene = null

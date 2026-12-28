@@ -5,6 +5,9 @@ var fx
 func wear(id: String = "", amount: int = 0, weapon: String = "") -> void:
 	game.finished = false
 	gear.close()
+	game.slash_chain_left = 0.0
+	game.facing = Vector2.RIGHT
+	game.player_foot = Maps.MAPS[game.region].spawn * Maps.MAPS[game.region].size
 	for slot: String in Catalog.SLOTS:
 		gear.unequip_slot(slot)
 	for i in range(amount):
@@ -41,8 +44,7 @@ func run_checks() -> void:
 	fx = gear.effects
 	for item: String in Loot.ITEMS:
 		game.inventory[item] = 2
-	game.player_foot = Maps.MAPS.grove.spawn * Maps.MAPS.grove.size
-	game.facing = Vector2.RIGHT
+	game.enter_region("kilnwood")
 	var counts: Dictionary = game.inventory.duplicate()
 	check(Catalog.set_counts(gear.equipped) == {"s1": 0, "s2": 0, "s3": 0, "s4": 0, "s5": 0}, "背包副本与武器不计入套装数量")
 	for id: String in Loot.SETS:
@@ -119,16 +121,17 @@ func run_checks() -> void:
 	gear.unequip_slot("necklace")
 	check(fx.burns.is_empty(), "换装立即清理遗留灼烧")
 	wear("s2", 5)
-	enemy = target(220)
+	enemy = target(275)
 	check(game.attack("l") and enemy.hp == 500 - (42 + int(gear.bonuses().attack) + 12), "烽炉5件L扩大范围并额外造成12伤害")
-	check(fx.attack_radius("l", 180) == 230 and fx.attack_radius("j", 112) == 112, "烽炉仅扩大L范围")
+	check(fx.attack_radius("l", game.ATTACKS.l.radius) == 275 and fx.attack_radius("j", game.ATTACKS.j.radius) == 140, "烽炉仅扩大L范围")
+	enemy.position = game.player_foot + Vector2(220, 0)
 	enemy = target()
-	check(game.attack("u") and enemy.hp == 500 - (32 + gear.bonuses().attack + 8), "烽炉5件回旋斩额外造成8点直接伤害")
+	check(game.attack("u") and enemy.hp == 500 - (32 + gear.bonuses().attack + 8) - 24, "烽炉5件回旋斩额外造成8点直伤，聚拢已点燃目标触发一次24点爆燃")
 	gear.unequip_slot("ring")
 	game.cooldowns.u = 0
 	before = enemy.hp
 	check(game.attack("u") and enemy.hp == before - 32 - gear.bonuses().attack, "卸至4件取消回旋斩额外直伤")
-	check(fx.attack_radius("l", 180) == 180, "卸至4件取消L范围加成")
+	check(fx.attack_radius("l", game.ATTACKS.l.radius) == 225, "卸至4件取消L范围加成")
 	wear("s3", 2)
 	check(gear.bonuses().defense == 10, "镜潮2件额外减伤3")
 	wear("s3", 4)
@@ -176,17 +179,16 @@ func run_checks() -> void:
 	traps._try_hit(spores, traps.Catalog.TRAPS.spores)
 	check(spores.hit and game.player_ailments["status-poison"].duration == traps.slow_left, "孢子命中时毒雾附着时间匹配已有异常")
 	fx.tick(8.0)
+	game.boss_room.enter("H08")
 	game.hurt_timer = 0
 	var bosses = game.get_node("Bosses")
-	var boss: Dictionary = bosses.bosses.H02
-	var boss_position: Vector2 = boss.position
+	var boss: Dictionary = bosses.bosses.H08
 	boss.position = game.player_foot + Vector2(70, 0)
 	bosses.Skills.lock(boss, game.player_foot)
 	boss.windup = 0.001
 	bosses.tick(0.01)
-	boss.position = boss_position
 	check(game.health == 100 and fx.shield_points < 18, "镜潮护盾实际吸收Boss预警攻击")
-	game.player_foot = Maps.MAPS.grove.spawn * Maps.MAPS.grove.size
+	game.boss_room.leave()
 	# Weapon effects run through the actual attack paths.
 	wear("", 0, "w01-ashen-echo")
 	fx.echo_ready = fx.elapsed
@@ -218,24 +220,33 @@ func run_checks() -> void:
 	wear("", 0, "w02-ruinsplitter")
 	game.mana = 60
 	# Keep random drops outside auto-pickup range (64 px offset + 32 px pickup).
-	enemy = target(100, 175)
+	var origin: Vector2 = game.player_foot
+	enemy = target(114, 175)
 	game.attack("j")
 	check(enemy.hp == 175 - ceili((26 + 18) * 1.6) and game.mana == 60, "裂墟重刃在35%生命阈值增伤60%，未击杀不返蓝")
 	check(fx.visuals[-1].fx == "proc-execute", "破墟斩出现处决星芒")
+	game.player_foot = origin
+	game.slash_chain_left = 0.0
 	enemy.hp = 176
 	game.cooldowns.j = 0
 	game.attack("j")
 	check(enemy.hp == 176 - 26 - 18, "高于35%时不触发破墟斩")
+	game.player_foot = origin
+	game.slash_chain_left = 0.0
 	enemy.hp = 70
 	enemy.max_hp = 200
 	game.cooldowns.j = 0
 	check(game.attack("j") and enemy.hp == 0 and game.mana == 68, "35%血线触发破墟斩击杀返还8法力")
-	enemy = target(100, 40)
+	game.player_foot = origin
+	game.slash_chain_left = 0.0
+	enemy = target(114, 40)
 	enemy.max_hp = 100
 	game.cooldowns.j = 0
 	check(game.attack("j") and enemy.hp == 0 and game.mana == 68, "高于35%时一般击杀不返蓝")
 	game.mana = 98
-	enemy = target(100, 10)
+	game.player_foot = origin
+	game.slash_chain_left = 0.0
+	enemy = target(114, 10)
 	game.cooldowns.j = 0
 	check(game.attack("j") and game.mana == game.MAX_MANA, "破墟斩返还法力不超过上限")
 	wear("", 0, "w03-prism-saber")
@@ -246,6 +257,8 @@ func run_checks() -> void:
 	check(enemy.hp == 500 - 3 * (20 + 14), "近距离三颗灵弹均可实际命中")
 	check(game.enemy_feedback.bursts[-1].impact == "impact-bolt-prism", "棱光弹真实命中后碎裂")
 	game.enemy_feedback.clear()
+	game.guards.tick(0.2)
+	enemy.position = game.player_foot + Vector2(80, 0)
 	before = enemy.hp
 	game.attack("i")
 	game._process(0.14)
@@ -262,30 +275,33 @@ func run_checks() -> void:
 	game.attack("j")
 	check(enemy.hp < 500 and fx.enemy_speed_scale(enemy) == 0.65, "骨枝长戟扩大J范围并减速")
 	check(fx.visuals[-1].fx == "H02-grove", "长戟命中时展示缚根")
+	game.guards.tick(0.18)
 	var start: Vector2 = enemy.position
 	game._process(0.1)
 	check(absf(start.distance_to(enemy.position) - 76.0 * 0.65 * 0.1) < 0.1, "小怪追踪实际使用缚根减速")
 	fx.tick(2.0)
 	check(fx.enemy_speed_scale(enemy) == 1.0, "缚根2秒到期恢复移速")
-	enemy.position = game.player_foot - Vector2(180, 0)
-	var outside := target(181)
+	enemy.position = game.player_foot - Vector2(216, 0)
+	var outside := target(217)
 	before = enemy.hp
 	game.attack("u")
-	check(enemy.hp == before - 32 - 15 and outside.hp == 500 and fx.enemy_speed_scale(enemy) == 0.65, "骨枝回旋斩扩大半径至180，身后命中也缚根")
+	check(enemy.hp == before - 32 - 15 and outside.hp == 500 and fx.enemy_speed_scale(enemy) == 0.65, "骨枝回旋斩扩大半径至216，身后命中也缚根")
 	fx.tick(2)
 	check(fx.enemy_speed_scale(enemy) == 1.0, "回旋斩缚根2秒结束")
+	game.boss_room.enter("H08")
+	game.facing = Vector2.RIGHT
 	boss.position = game.player_foot + Vector2(160, 0)
-	boss.home = boss.position
 	boss.cooldown = 10.0
 	boss.windup = 0.0
 	game.cooldowns.j = 0
 	game.attack("j")
 	start = boss.position
 	bosses.tick(0.1)
-	check(fx.enemy_speed_scale(boss) == 0.65 and absf(start.distance_to(boss.position) - float(bosses.Catalog.DEFINITIONS.H02.speed) * 0.65 * 0.1) < 0.1, "长戟减速作用于真实Boss追踪且不取消预警")
-	boss.position = boss.home + Vector2(700, 0)
+	check(fx.enemy_speed_scale(boss) == 0.65 and absf(start.distance_to(boss.position) - float(bosses.Catalog.DEFINITIONS.H08.speed) * 0.65 * 0.1) < 0.1, "长戟减速作用于真实Boss追踪且不取消预警")
+	game.boss_room.leave()
 	wear("", 0, "w06-falling-crag")
-	enemy = target(100)
+	# Keep a kill drop clear of the next J step, even at its nearest 64 px offset.
+	enemy = target(132)
 	game.attack("l")
 	check(game.effects[-1].fx == "attack-quake-crag" and game.enemy_feedback.bursts[-1].impact == "impact-quake", "坠岩L出手和命中使用不同的地面特效")
 	before = enemy.hp
@@ -311,8 +327,8 @@ func run_checks() -> void:
 	outside = target(311)
 	# Measure the hammer's own aftershock without the rain chain.
 	var weather = game.get_node("Weather")
-	var sky: String = weather.climates.grove
-	weather.climates.grove = "clear"
+	var sky: String = weather.climates.kilnwood
+	weather.climates.kilnwood = "clear"
 	for guard in [enemy, rim, outside]: guard.speed = 0
 	game.attack("o")
 	check(fx.pending.is_empty(), "坠岩引雷蓄力时尚未开始余震计时")
@@ -322,7 +338,7 @@ func run_checks() -> void:
 	check(before == 500 - 56 - 20 and enemy.hp == before, "坠岩引雷从落地开始延迟0.45秒")
 	fx.tick(0.01)
 	check(enemy.hp == before - 14 and rim.hp == before - 14 and outside.hp == before, "落雷点半径110以内追加14伤害，圈外只受引雷直伤")
-	weather.climates.grove = sky
+	weather.climates.kilnwood = sky
 	wear("", 0, "w01-ashen-echo")
 	fx.echo_ready = fx.elapsed
 	enemy = target()
@@ -377,8 +393,8 @@ func run_checks() -> void:
 	game.enter_region("grove")
 	check(fx.shield_points == 18 and fx.shield_charge == charge, "旅行保留镜潮护盾及充能进度")
 	if Loot.ITEMS.has("w01-ashen-echo@mutated"):
+		game.enter_region("kilnwood")
 		wear("", 0, "w01-ashen-echo@mutated")
-		game.enter_region("grove")
 		fx.echo_ready = fx.elapsed
 		enemy = target()
 		game.attack("j")

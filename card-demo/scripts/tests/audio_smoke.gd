@@ -33,6 +33,85 @@ func key(code: int) -> void:
 		Input.parse_input_event(e)
 		Input.flush_buffered_events()
 
+func check_generated_cues() -> Array[WeakRef]:
+	var refs: Array[WeakRef] = []
+	var cooldowns := {"slash_heavy": 0.07, "guard_interrupt": 0.07, "poise_break": 0.07,
+		"proc_burst": 0.18, "ui_scroll": 0.07, "chime": 0.25}
+	for kind: String in cooldowns:
+		var sound: AudioStreamWAV = audio.cache["sfx/" + kind]
+		refs.append(weakref(sound))
+		var pcm := sound.data
+		var peak := 0
+		for i in range(0, pcm.size(), 2):
+			peak = maxi(peak, absi(pcm.decode_s16(i)))
+		check(sound.mix_rate == 22050 and sound.format == AudioStreamWAV.FORMAT_16_BITS and not sound.stereo, kind + " mono PCM16 22050 Hz")
+		check(peak > 0 and linear_to_db(peak / 32768.0) <= -5.0 and pcm.decode_s16(0) == 0 and pcm.decode_s16(pcm.size() - 2) == 0, "%s no clipping, peak %d" % [kind, peak])
+		for voice in audio.voices: voice.stop()
+		audio.clock += 1.0
+		game.sound_requested.emit(kind)
+		var started: float = audio.clock
+		check(audio.voices[0].playing and audio.voices[0].stream == sound, kind + " plays cached audio")
+		audio.clock += cooldowns[kind] - 0.001
+		game.sound_requested.emit(kind)
+		check(audio.last_sfx[kind] == started and not audio.voices[1].playing, kind + " suppresses overlapping hits")
+		audio.clock += 0.002
+		game.sound_requested.emit(kind)
+		check(audio.last_sfx[kind] == audio.clock and audio.voices[1].stream == sound, kind + " reuses stream after cooldown")
+		if kind == "poise_break": check(audio.duck_left == 0.38, "poise break ducks the score")
+	audio.set_muted(true)
+	audio.last_sfx.clear()
+	for kind: String in cooldowns: game.sound_requested.emit(kind)
+	check(audio.last_sfx.is_empty(), "mute suppresses all six generated cues")
+	audio.set_muted(false)
+	return refs
+
+func check_action_cues() -> void:
+	game.enter_region("kilnwood")
+	settle()
+	game.player_foot = Vector2(1220, 1670)
+	game.facing = Vector2.RIGHT
+	var guard: Dictionary = game.Guards.create(game.player_foot + Vector2(90, 0), "ranged")
+	guard.hp = 300
+	guard.max_hp = 300
+	guard.guard_phase = "windup"
+	game.states.kilnwood.enemies.assign([guard])
+	game._clear_combo()
+	for i in 3:
+		audio.clock += 0.4
+		game.cooldowns.j = 0.0
+		game.attack("j")
+		check(audio.last_sfx.has("slash_heavy") == (i == 2) and audio.last_sfx.has("guard_interrupt") == (i == 2), "slash and windup cues at step %d" % (i + 1))
+	game.equipment.effects._fire_whirl(guard, true)
+	check(audio.last_sfx.has("proc_burst"), "fire whirl triggers build accent")
+	for voice in audio.voices: voice.stop()
+	audio.cue("warning")
+	game.toggle_menu()
+	audio.update_audio(0.01)
+	check(game.menu.visible and audio.voices[0].playing and audio.voices[0].stream == audio.cache["sfx/warning"], "opening a menu preserves the warning")
+	check(audio.voices[1].playing and audio.voices[1].stream == audio.cache["sfx/ui_scroll"], "menu scroll survives pause transition")
+	game.close_menu()
+	audio.clock += 0.2
+	game.open_journal()
+	check(audio.last_sfx.ui_scroll == audio.clock, "journal scroll")
+	game.journal.hide()
+	audio.clock += 0.2
+	game.equipment.open()
+	check(audio.last_sfx.ui_scroll == audio.clock, "equipment scroll")
+	game.equipment.close()
+	game.dialogue.show()
+	audio.update_audio(0.01)
+	for voice in audio.voices: voice.stop()
+	game.sound_requested.emit("chime")
+	game.dialogue.hide()
+	audio.update_audio(0.01)
+	check(audio.voices[0].playing and audio.voices[0].stream == audio.cache["sfx/chime"], "quest chime survives dialogue close")
+	game.enter_region("quarry")
+	for voice in audio.voices: voice.stop()
+	audio.clock += 0.3
+	game.sound_requested.emit("chime")
+	audio.update_audio(0.01)
+	check(audio.voices[0].playing and audio.voices[0].stream == audio.cache["sfx/chime"], "first sight chime survives region refresh")
+
 func run() -> void:
 	if not str(ProjectSettings.get_setting("application/config/custom_user_dir_name", "")).begins_with("Cun-Audio-"):
 		printerr("Audio checks require tests/audio.tests.ps1 and an isolated save directory.")
@@ -48,6 +127,21 @@ func run() -> void:
 	await frames()
 	audio = game.get_node("Audio")
 	check(audio.ready_audio and audio.music.size() == 2 and audio.voices.size() == 12, "scene-owned initialized players")
+	check(audio.cache.has("sfx/slash") and audio.cache.has("sfx/hit"), "first melee sounds loaded before input")
+	for i in 120:
+		if audio.current_track == "map_grove": break
+		await process_frame
+	settle()
+	game.enter_region("wetland")
+	audio.update_audio(0.0)
+	check(audio.loading_track == "music/map_wetland" and audio.current_track == "map_grove" and audio.music[audio.active_slot].playing, "cold travel keeps previous track playing during background load")
+	game.enter_region("kilnwood")
+	var played_stale := false
+	for i in 120:
+		await process_frame
+		if audio.current_track == "map_wetland": played_stale = true
+		if audio.current_track == "map_kilnwood": break
+	check(not played_stale and audio.current_track == "map_kilnwood" and audio.loading_track.is_empty(), "rapid travel starts only the latest requested track")
 	# Keep game.is_processing true for audio decisions while preventing simulation drift.
 	game.set_process(false)
 	audio.set_process(false)
@@ -91,6 +185,7 @@ func run() -> void:
 	for id: String in Bosses.DEFINITIONS:
 		var config: Dictionary = Bosses.DEFINITIONS[id]
 		game.enter_region(config.region)
+		game.boss_room.enter(id)
 		var b: Dictionary = game.get_node("Bosses").bosses[id]
 		game.player_foot = b.position + Vector2(-100, 0)
 		settle()
@@ -105,11 +200,12 @@ func run() -> void:
 		settle()
 		check(audio.active_slot == phase_slot and audio.fade_left == 0.0, "one transition per phase " + id)
 		b.enraged = false
-		game.player_foot = Maps.MAPS[game.region].spawn * Maps.MAPS[game.region].size
+		game.boss_room.leave()
 		settle()
 		settle()
 		check(audio.current_track == "map_" + game.region and audio.music[audio.active_slot].pitch_scale == 1.0, "disengagement " + id)
 	game.enter_region("grove")
+	game.boss_room.enter("H02")
 	var boss: Dictionary = game.get_node("Bosses").bosses.H02
 	game.player_foot = boss.position + Vector2(-100, 0)
 	settle()
@@ -126,19 +222,22 @@ func run() -> void:
 	check(audio.current_track == "map_grove", "dead boss cannot retain combat music")
 	# Surviving mutated chest boss must use its actual art identity.
 	var chests = game.get_node("Chests")
-	var chest: Dictionary = chests.regions.grove[0]
+	game.boss_room.leave()
+	game.enter_region("kilnwood")
+	settle()
+	var chest: Dictionary = chests.regions.kilnwood[0]
 	chest.state = "guarding"
 	chest.boss = {"art": "H05", "position": game.player_foot, "home": game.player_foot, "hp": 100, "windup": 0.0, "flash": 0.0}
 	settle()
 	check(audio.current_track == "boss_H05" and audio.active_start == 0.0, "mutated chest boss soundtrack")
 	chest.boss.hp = 0
 	settle()
-	check(audio.current_track == "map_grove", "chest boss death restores map")
+	check(audio.current_track == "map_kilnwood", "chest boss death restores map")
 	chest.state = "opened"
-	game.states.grove.weather = "storm"
+	game.states.kilnwood.weather = "storm"
 	settle()
 	check(audio.ambient_keys[1] == "amb_rain", "storm rain bed")
-	game.states.grove.weather = "snow"
+	game.states.kilnwood.weather = "snow"
 	settle()
 	check(audio.ambient_keys[1] == "amb_wind", "snow wind bed")
 	audio.set_muted(true)
@@ -170,7 +269,7 @@ func run() -> void:
 	game.cooldowns.l = 0
 	game.attack("l")
 	check(audio.last_sfx.has("slam"), "L impact cue")
-	game.states.grove.pickups.append({"item": "wood", "position": game.player_foot})
+	game.states.kilnwood.pickups.append({"item": "wood", "position": game.player_foot})
 	game._collect_nearby()
 	check(audio.last_sfx.has("pickup"), "actual collection cue")
 	game.hurt_timer = 0.0
@@ -260,6 +359,9 @@ func run() -> void:
 	game.resume_exploration()
 	settle()
 	check(audio.current_track == "map_grove", "resume restores exploration soundtrack")
+	var generated := check_generated_cues()
+	check_action_cues()
+	settle() # Finish the region crossfade before testing a pending load on exit.
 	var after := FileAccess.get_file_as_string(save_file) if FileAccess.file_exists(save_file) else ""
 	check(before == after, "spirit save unchanged")
 	if DisplayServer.get_name() != "headless":
@@ -270,9 +372,13 @@ func run() -> void:
 		root.get_texture().get_image().save_png("user://audio_settings.png")
 		print("AUDIO_CAPTURE: " + ProjectSettings.globalize_path("user://audio_settings.png"))
 	var streams: Dictionary = audio.cache
+	streams.erase("music/map_wetland")
+	audio.request_track("map_wetland")
+	check(not audio.loading_track.is_empty(), "exit while a track is still pending")
 	game.queue_free()
 	await create_timer(0.2).timeout
 	check(streams.is_empty(), "audio cache released on exit")
+	check(generated.all(func(sound: WeakRef): return sound.get_ref() == null), "all generated streams released on exit")
 	check(root.get_node_or_null("Fudi") == null, "audio players freed with scene")
 	print("AUDIO_RESULT: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)

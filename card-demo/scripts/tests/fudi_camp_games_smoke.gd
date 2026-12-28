@@ -56,6 +56,7 @@ func run() -> void:
 	await shot("boxes")
 	await tap(KEY_ESCAPE)
 	check(not game._paused() and game.inventory.crystal == original and not table.rewarded, "中途离开无奖励")
+	check(table.completed == 0, "中途退出不计入图鉴")
 	await tap(KEY_F)
 	await tap(KEY_RIGHT)
 	await tap(KEY_ENTER)
@@ -83,6 +84,7 @@ func run() -> void:
 	check(table.rewarded and game.inventory.crystal == original + 2, "挑仓完成后首奖入账")
 	var saved: Dictionary = game.persistence.read_save()
 	check(saved.camp_rewarded and int(saved.inventory.crystal) == original + 2, "领奖记录和灵晶同时保存")
+	check(saved.camp_completed == table.Game.TEAMS, "只收录完成三轮的开箱大乱斗")
 	await tap(KEY_ESCAPE)
 	game.enter_region("post")
 	game.states.post.rested = true
@@ -105,6 +107,7 @@ func run() -> void:
 	check(offered == roundi(sum * 0.55 / 20), "首轮报价按含自留箱的剩余均分计算")
 	await click(table.actions[1])
 	check(has_text("本局得分    %d" % offered) and game.inventory.crystal == original + 2, "接受报价按报价结算，跨玩法不重复发奖")
+	check(game.persistence.read_save().camp_completed == 3, "第二项完成时记录二十六匣，即使已领首奖")
 	await shot("deal")
 	await tap(KEY_ESCAPE)
 	for id in Maps.IDS:
@@ -118,7 +121,7 @@ func run() -> void:
 	game = current_scene
 	game.set_process(false)
 	table = game.camp_games
-	check(not table.rewarded, "重开福地后首奖重置")
+	check(not table.rewarded and table.completed == 0, "重开福地后首奖和图鉴重置")
 	original = game.inventory.crystal
 	await tap(KEY_F)
 	for final_action in [1, 2]:

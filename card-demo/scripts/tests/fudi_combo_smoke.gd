@@ -1,6 +1,6 @@
 extends "res://scripts/tests/fudi_progress_smoke.gd"
 
-const START := Vector2(1220, 1670)
+const START := Vector2(1720, 1670)
 
 func hold(key: Key, pressed: bool) -> void:
 	var event := InputEventKey.new()
@@ -16,6 +16,7 @@ func run() -> void:
 		return
 	ProjectSettings.set_setting("fudi/persistence_enabled", false)
 	await open_game()
+	game.enter_region("quarry")
 	game.get_node("Weather").tick(80)
 	await check_poses()
 	await check_counter()
@@ -60,7 +61,7 @@ func check_counter() -> void:
 	var enemy: Dictionary = game.Guards.create(START + Vector2(78, 0), "melee")
 	enemy.hp = 89
 	enemy.max_hp = 89
-	game.states.grove.enemies.assign([enemy])
+	game.states.quarry.enemies.assign([enemy])
 	enemy.guard_phase = "windup"
 	enemy.guard_direction = Vector2.LEFT
 	enemy.guard_target = enemy.position + Vector2.LEFT * 45
@@ -87,35 +88,35 @@ func check_counter() -> void:
 	check(is_equal_approx(game.mana, 55.36) and is_equal_approx(game.counter_left, 1.15), "同一次闪身不重复回蓝或延长反击")
 	await capture("dodge")
 	await tap(KEY_J)
-	check(game.slash_queued and enemy.hp == 89, "闪身中提前按 J 不立即判伤")
+	check(game.queued_skill == "j" and enemy.hp == 89, "闪身中提前按 J 不立即判伤")
 	hold(KEY_A, true)
 	game._process(0.10)
 	hold(KEY_A, false)
-	check(game.player_foot.distance_to(START + Vector2.RIGHT * 156) < 0.01 and game.facing == Vector2.LEFT, "固定距离，收势时可转向反击")
-	check(game.slash_step == 0 and not game.slash_queued and enemy.hp == 52 and game.cooldowns.j == 0 and game.counter_left == 0, "看破斩击造成37伤害并立即刷新 J")
+	check(game.player_foot.distance_to(START + Vector2.RIGHT * (156 - 14)) < 0.01 and game.facing == Vector2.LEFT, "闪避 156 后反向首斩垫步 14")
+	check(game.slash_step == 0 and game.queued_skill == "" and enemy.hp == 52 and game.cooldowns.j == 0 and game.counter_left == 0, "看破斩击造成37伤害并立即刷新 J")
 	check(game.enemy_feedback.hitstop > 3.5 * 0.012 and game.equipment.effects.notice == "看破反击", "看破触发加强顿帧与金色浮字")
 	await capture("counter")
 	await tap(KEY_SPACE)
 	check(game.model.action == "j", "闪避冷却不得重复施放")
 	game._process(0.1)
 	await tap(KEY_J)
-	check(game.slash_step == 1 and enemy.hp == 26, "立即衔接第二斩，不重复增伤")
+	check(game.slash_step == 1 and enemy.hp == 23, "立即衔接第二斩，1.1 倍基伤取整为 29")
 	await tap(KEY_J)
-	check(not game.slash_queued, "过早按键不会储存下一刀")
+	check(game.queued_skill == "", "过早按键不会储存下一刀")
 	var force: float = game.enemy_feedback.hitstop
 	game._process(0.22)
 	await tap(KEY_J)
 	await tap(KEY_J)
-	check(game.slash_queued and game.slash_step == 1, "冷却末段可缓存一刀")
+	check(game.queued_skill == "j" and game.slash_step == 1, "冷却末段可缓存一刀")
 	game._process(0.11)
-	check(game.slash_step == 2 and not game.slash_queued and enemy.hp == 0, "预输入连斩不重复判伤")
+	check(game.slash_step == 2 and game.queued_skill == "" and enemy.hp == 0, "预输入连斩不重复判伤")
 	check(game.enemy_feedback.hitstop > force and game.enemy_feedback.finishing, "末段触发交叉冲击")
 	await capture("finisher")
 	game._process(1.0)
 	check(game.attack("j") and game.slash_step == 0 and game.enemy_feedback.hitstop == 0, "连击超时重置，空挥不顿帧")
 
 func check_spin_counter() -> void:
-	game.enter_region("grove")
+	game.enter_region("quarry")
 	game.cooldowns.u = 0.0
 	game.hurt_timer = 0.0
 	game.mana = 99
@@ -126,20 +127,20 @@ func check_spin_counter() -> void:
 	game.cooldowns.j = 0.2
 	var first: Dictionary = game.Guards.create(game.player_foot + Vector2.RIGHT * 50, "melee")
 	var second: Dictionary = game.Guards.create(game.player_foot + Vector2.LEFT * 50, "melee")
-	game.states.grove.enemies.assign([first, second])
+	game.states.quarry.enemies.assign([first, second])
 	await tap(KEY_U)
 	check(first.hp == 15 and second.hp == 28 and game.cooldowns.j == 0 and game.counter_left == 0, "回旋斩只强化首个命中目标并刷新 J")
 	game.counter_left = 1.2
-	game.states.grove.enemies.clear()
+	game.states.quarry.enemies.clear()
 	game.attack("j")
 	check(game.counter_left == 1.2 and game.cooldowns.j > 0, "空挥保留看破且不刷新冷却")
 	game._process(1.21)
 	var guard: Dictionary = game.Guards.create(game.player_foot + game.facing * 50, "melee")
-	game.states.grove.enemies.append(guard)
+	game.states.quarry.enemies.append(guard)
 	game.attack("j")
 	check(game.counter_left == 0 and guard.hp == 34 and game.cooldowns.j > 0, "看破到期后斩击恢复普通伤害与冷却")
-	game.states.grove.enemies.clear()
-	game.enter_region("grove")
+	game.states.quarry.enemies.clear()
+	game.enter_region("quarry")
 	game.cooldowns.j = 0.0
 	game.attack("j")
 
@@ -150,26 +151,26 @@ func check_limits() -> void:
 	game._process(0.5)
 	game.menu.hide()
 	game._process(0.21)
-	check(not game.slash_queued and game.cooldowns.j == 0, "菜单取消待出招，关闭后不自动补刀")
+	check(game.queued_skill == "" and game.cooldowns.j == 0, "菜单取消待出招，关闭后不自动补刀")
 	game.cooldowns.i = 0.0
 	game.attack("i")
 	await tap(KEY_SPACE)
-	check(game.model.action == "i" and game.dodge_age == game.DODGE_COOLDOWN, "闪身不能跳过蓄力")
-	game.enter_region("grove")
-	var edge := START + Vector2.UP * 60
+	check(game.model.action == "dodge" and game.dodge_age == 0 and not game._casting() and is_equal_approx(game.cooldowns.i, 1.2), "闪身取消拉弓并退还半段冷却")
+	game.enter_region("quarry")
+	var edge: Vector2 = game.Buildings.Catalog.entrance("quarry") + Vector2.UP * 50
 	game.player_foot = edge
 	game.facing = Vector2.UP
 	game.hurt_timer = 0.0
 	await tap(KEY_SPACE)
 	game._process(0.15)
-	check(game.player_foot.y < edge.y and game.player_foot.y > edge.y - 145 and Maps.walkable("grove", game.player_foot), "无方向键时按朝向闪身，受路沿阻挡")
+	check(game.player_foot.y < edge.y and game.player_foot.y > edge.y - 145 and Maps.walkable("quarry", game.player_foot), "无方向键时按朝向闪身，受铸造大殿外墙阻挡")
 	check(game.take_enemy_hit(11) == 11, "闪身末段已可受伤")
 	check(game.counter_left == 0, "普通闪身不触发反击")
 	await tap(KEY_J)
 	game.counter_left = 1.0
 	game.enter_region("post")
 	check(game.counter_left == 0, "过图清除看破")
-	check(not game.slash_queued and not game.dodge_success and game.dodge_trail.is_empty() and game.dodge_age == game.DODGE_COOLDOWN and game.model.action == "", "旅行清除瞬态，保留武学点数")
+	check(game.queued_skill == "" and not game.dodge_success and game.dodge_trail.is_empty() and game.dodge_age == game.DODGE_COOLDOWN and game.model.action == "", "旅行清除瞬态，保留武学点数")
 	await tap(KEY_SPACE)
 	game.counter_left = 1.0
 	game._end_round(false)

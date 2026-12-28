@@ -54,27 +54,47 @@ func check_graphics_modes() -> void:
 	var bosses = game.get_node("Bosses")
 	var boss: Dictionary = bosses.bosses.H02
 	check(not game.smooth_graphics, "默认使用标准画面")
+	for i in 64: game._tick_hints(1.0 / 32)
+	for i in 59: game._tick_hints(1.0 / 58)
+	for i in 64: game._tick_hints(1.0 / 32)
+	check(game.graphics_button.text == "画面性能：标准", "短暂掉帧和接近六十帧的波动不触发建议")
+	for i in 32: game._tick_hints(1.0 / 32)
+	game.toggle_menu()
+	check(game.menu.visible and not game.smooth_graphics and game.graphics_button.text == "画面性能：标准 · 建议流畅", "持续低帧只在菜单建议流畅，不自动降档")
+	game.close_menu()
+	for i in 64: game._tick_hints(1.0 / 64)
+	check(game.graphics_button.text == "画面性能：标准", "稳定恢复后撤去流畅建议")
+	for i in 96: game._tick_hints(1.0 / 32)
 	game.player_foot = boss.home
 	game._update_camera()
-	boss.cooldown = 0
-	bosses.tick(0.01)
-	var warning: Array = bosses.play_visible().visible_warnings
 	var step := Vector2(0, -1200)
 	var stop: Vector2 = game.move_world(boss.home, step)
 	var mask: PackedByteArray = game.fog.mask.get_data()
 	game.set_smooth_graphics(true)
+	for i in 96: game._tick_hints(1.0 / 32)
+	check(game.graphics_button.text == "画面性能：流畅", "流畅档不重复建议切换")
 	await frames()
 	check(not light.get_shader_parameter("water") and not light.get_shader_parameter("relief") and terrain.get_shader_parameter("wind") == 0.0 and terrain.get_shader_parameter("rain") == 0.0, "流畅档停用反射、浮雕、风动和雨圈")
 	for i in 12: scene_light._light(boss.home, 240, 1)
 	check(scene_light.lights.size() == 8, "流畅档同时最多八盏灯")
 	check(stop != boss.home + step and game.move_world(boss.home, step) == stop and game.fog.mask.get_data() == mask, "切换画面保持碰撞落点和迷雾")
+	game.set_smooth_graphics(false)
+	for i in 32: game._tick_hints(1.0 / 32)
+	check(game.graphics_button.text == "画面性能：标准", "切回标准后重新计时，不沿用原先低帧记录")
+	await frames()
+	check(light.get_shader_parameter("water") and light.get_shader_parameter("relief") and is_equal_approx(terrain.get_shader_parameter("wind"), 0.6) and is_equal_approx(terrain.get_shader_parameter("rain"), 0.55), "原地切回标准档恢复润雨与光照")
+	game.boss_room.enter("H02")
+	game.player_foot = boss.home
+	game._update_camera()
+	bosses.begin_move(boss, 0)
+	var warning: Array = bosses.play_visible().visible_warnings
+	game.set_smooth_graphics(true)
+	await frames()
 	check(warning.size() == 1 and bosses.play_visible().visible_warnings == warning, "切换画面不改变首领预警范围")
 	game.hurt_timer = 0
 	bosses.tick(boss.windup)
 	check(game.health == 100 - bosses.Skills.MOVES.H02[0].damage, "流畅档首领预警结束照常判伤")
 	game.set_smooth_graphics(false)
-	await frames()
-	check(light.get_shader_parameter("water") and light.get_shader_parameter("relief") and is_equal_approx(terrain.get_shader_parameter("wind"), 0.6) and is_equal_approx(terrain.get_shader_parameter("rain"), 0.55), "原地切回标准档恢复润雨与光照")
 	game.enter_region("refuge")
 	weather.tick(12.0)
 	var start := Vector2(2680, 2230)
@@ -111,8 +131,11 @@ func run_checks() -> void:
 		check(weather.plots[id].size() == 6 and game.remaining_resources(id) == Catalog.REGIONS[id].resources, "初始野生资源保留，新增六处幼苗: " + id)
 		for plot: Dictionary in weather.plots[id]:
 			check(Maps.walkable(id, plot.position, 55) and plot.position.distance_to(Maps.MAPS[id].spawn * Maps.MAPS[id].size) >= 400, "药圃可达且远离安全出生点: " + id + "/" + str(plot.item))
-		var weather_config: Dictionary = Ecology.WEATHER[weather.climates[id]]
-		check(game.states[id].enemies[0].name == weather_config.monster and game.states[id].enemies[0].hp == weather_config.hp, "守卫匹配当地天气及生命属性: " + id)
+		if id in Maps.TOWNS:
+			check(game.states[id].enemies.is_empty(), "城镇不生成天气守卫: " + id)
+		else:
+			var weather_config: Dictionary = Ecology.WEATHER[weather.climates[id]]
+			check(game.states[id].enemies[0].name == weather_config.monster and game.states[id].enemies[0].hp == weather_config.hp, "守卫匹配当地天气及生命属性: " + id)
 		game.enter_region(id)
 		game.player_foot = weather.plots[id][0].position + Vector2(60, 0)
 		game._update_camera()
@@ -170,13 +193,13 @@ func run_checks() -> void:
 	weather.tick(20)
 	check(weather.elapsed == elapsed_before, "切换确认暂停生态")
 	game.tools.confirm.hide()
-	var enemy: Dictionary = game.states.grove.enemies[0]
-	enemy.hp = 30
-	game.states.grove.enemies.remove_at(1)
-	var enemies_before: int = game.states.grove.enemies.size()
+	var enemy: Dictionary = game.states.refuge.enemies[0]
+	enemy.hp = 45
+	game.states.refuge.enemies.remove_at(1)
+	var enemies_before: int = game.states.refuge.enemies.size()
 	weather.tick(75 - weather.elapsed)
-	check(weather.climates.grove == "clear" and weather.climates.quarry == "wind", "五地同步轮换但各自遵循气候表")
-	check(enemy.hp == 26 and enemy.max_hp == 52 and game.states.grove.enemies.size() == enemies_before, "天气转换保留守卫受伤比例，不复活已清除守卫")
+	check(weather.climates.grove == "clear" and weather.climates.refuge == "clear" and weather.climates.quarry == "wind", "十地同步轮换但各自遵循气候表")
+	check(enemy.hp == 26 and enemy.max_hp == 52 and game.states.refuge.enemies.size() == enemies_before, "天气转换保留守卫受伤比例，不复活已清除守卫")
 	check(enemy.speed == 80 and enemy.damage == 8, "天气改变实际移动与攻击配置")
 	weather.tick(10)
 	check(weather.plots.quarry[4].growth == 13, "炎阳转疾风后石缝苔按春季速度恢复生长")
@@ -185,31 +208,32 @@ func run_checks() -> void:
 	game.enter_region("grove")
 	check(weather.elapsed == 85 and weather.plots.grove[0].growth == grove_growth, "往返地图保留天气与药圃进度")
 	# Combat uses weather stats; controlled fixtures avoid unrelated enemies/pickups.
-	game.player_foot = Maps.MAPS.grove.spawn * Maps.MAPS.grove.size
-	game.states.grove.enemies = [game.Guards.create(game.player_foot, "melee").merged({"hp": 80, "max_hp": 80, "damage": 15, "speed": 60.0, "flash": 0.0, "drop": "warmflower"}, true)]
-	game.states.grove.enemies[0].merge({"guard_phase": "windup", "guard_left": 0.001, "guard_target": game.player_foot}, true)
+	game.enter_region("refuge")
+	game.player_foot = Vector2(1800, 1200)
+	game.states.refuge.enemies = [game.Guards.create(game.player_foot, "melee").merged({"hp": 80, "max_hp": 80, "damage": 15, "speed": 60.0, "flash": 0.0, "drop": "warmflower"}, true)]
+	game.states.refuge.enemies[0].merge({"guard_phase": "windup", "guard_left": 0.001, "guard_target": game.player_foot}, true)
 	game.hurt_timer = 0
 	game._process(0.1)
 	check(game.health == 85, "熔火怪蓄力攻击实际伤害为15")
-	game.states.grove.enemies[0].position = game.player_foot + Vector2(120, 0)
-	var enemy_start: Vector2 = game.states.grove.enemies[0].position
-	game.states.grove.enemies[0].guard_phase = "idle"
+	game.states.refuge.enemies[0].position = game.player_foot + Vector2(120, 0)
+	var enemy_start: Vector2 = game.states.refuge.enemies[0].position
+	game.states.refuge.enemies[0].guard_phase = "idle"
 	game._process(0.1)
-	check(is_equal_approx(enemy_start.distance_to(game.states.grove.enemies[0].position), 6.0), "熔火怪实际按60移速追击")
-	var loot_before: int = game.remaining_resources("grove").get("warmflower", 0)
+	check(is_equal_approx(enemy_start.distance_to(game.states.refuge.enemies[0].position), 6.0), "熔火怪实际按60移速追击")
+	var loot_before: int = game.remaining_resources("refuge").get("warmflower", 0)
 	# Keep the weather-material assertion deterministic under random equipment loot.
 	var probe := RandomNumberGenerator.new()
 	probe.seed = 20261019
 	for i in range(1000):
 		var state := probe.state
-		if not game.Loot.roll_monster("grove", probe).is_empty():
+		if not game.Loot.roll_monster("refuge", probe).is_empty():
 			game.loot_rng.state = state
 			break
-	game.states.grove.enemies[0].hp = 0
+	game.states.refuge.enemies[0].hp = 0
 	game._remove_dead()
-	check(game.remaining_resources("grove").get("warmflower", 0) == loot_before + 1, "击败属性怪掉落对应植物材料")
+	check(game.remaining_resources("refuge").get("warmflower", 0) == loot_before + 1, "击败属性怪掉落对应植物材料")
 	game._remove_dead()
-	check(game.remaining_resources("grove").get("warmflower", 0) == loot_before + 1, "重复清理死亡列表不重复掉落")
+	check(game.remaining_resources("refuge").get("warmflower", 0) == loot_before + 1, "重复清理死亡列表不重复掉落")
 	weather.tick(100)
 	check(weather.climates.grove == "fog", "跨越气候边界正确分段推进")
 	var dew: Dictionary = weather.plots.grove[2]

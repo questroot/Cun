@@ -6,6 +6,9 @@ const UI = preload("res://scripts/scenes/exploration_style.gd")
 const ROOT := "res://assets/audio/"
 const FADE := 1.2
 const BATTLE_FADE := 0.36
+const CUE_SECONDS := {"slash_heavy": 0.34, "guard_interrupt": 0.15, "poise_break": 0.61,
+	"proc_burst": 0.24, "ui_scroll": 0.21, "chime": 0.62}
+const CUE_COOLDOWN := {"hit": 0.12, "pickup": 0.12, "proc_burst": 0.18, "chime": 0.25}
 const AMBIENCE := {"grove": "forest", "post": "wind", "quarry": "fire", "ruins": "water", "refuge": "wind", "wetland": "water", "causeway": "wind", "kilnwood": "fire", "archive": "wind", "snowridge": "wind"}
 const STEPS := {"grove": "grass", "post": "stone", "quarry": "stone", "ruins": "stone", "refuge": "snow", "wetland": "water", "causeway": "stone", "kilnwood": "grass", "archive": "stone", "snowridge": "snow"}
 var game
@@ -15,6 +18,8 @@ var voices: Array[AudioStreamPlayer] = []
 var cache: Dictionary = {}
 var last_sfx: Dictionary = {}
 var observed: Dictionary = {}
+var loading_track := ""
+var failed_track := ""
 var requested := ""
 var current_track := ""
 var active_slot := 0
@@ -49,6 +54,8 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	ready_audio = false
+	if not loading_track.is_empty():
+		ResourceLoader.load_threaded_get(ROOT + loading_track + ".ogg")
 	for p: AudioStreamPlayer in voices + music + ambient:
 		p.stop()
 		p.stream = null
@@ -72,6 +79,11 @@ func initialize() -> void:
 	for asset: Dictionary in preload("res://assets/audio/manifest.json").data.assets:
 		if asset.id.begins_with("boss_") and asset.path.begins_with("music/"):
 			climax_at[asset.id] = asset.sections[4].seconds
+	# The first melee contact plays both sounds in the input frame.
+	stream("sfx/slash")
+	stream("sfx/hit")
+	for kind: String in CUE_SECONDS:
+		cache["sfx/" + kind] = _synthesize_cue(kind)
 	game.sound_requested.connect(cue)
 	last_health = game.health
 	last_foot = game.player_foot
@@ -85,16 +97,19 @@ func stream(path: String, loop: bool = false) -> AudioStream:
 		var sound := load(ROOT + path + extension) as AudioStream
 		if sound == null:
 			return null
-		sound = sound.duplicate() as AudioStream
-		if sound is AudioStreamWAV and loop:
-			sound.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			sound.loop_begin = 0
-			sound.loop_end = int(round(sound.get_length() * sound.mix_rate))
-		elif sound is AudioStreamOggVorbis:
-			sound.loop = loop
-			sound.loop_offset = 0.0
-		cache[path] = sound
+		_cache_stream(path, sound, loop)
 	return cache[path]
+
+func _cache_stream(path: String, source: AudioStream, loop: bool) -> void:
+	var sound := source.duplicate() as AudioStream
+	if sound is AudioStreamWAV and loop:
+		sound.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		sound.loop_begin = 0
+		sound.loop_end = int(round(sound.get_length() * sound.mix_rate))
+	elif sound is AudioStreamOggVorbis:
+		sound.loop = loop
+		sound.loop_offset = 0.0
+	cache[path] = sound
 
 # A short rising and falling chirp shares the effects bus, mute and volume controls.
 func _cat_call() -> AudioStreamWAV:
@@ -111,10 +126,56 @@ func _cat_call() -> AudioStreamWAV:
 	call.data = samples
 	return call
 
+# Render once at scene startup. Keep the noise independent of combat and loot RNG.
+func _synthesize_cue(kind: String) -> AudioStreamWAV:
+	var sound := AudioStreamWAV.new()
+	sound.format = AudioStreamWAV.FORMAT_16_BITS
+	sound.mix_rate = 22050
+	var wave := PackedFloat32Array()
+	wave.resize(roundi(sound.mix_rate * CUE_SECONDS[kind]))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1227
+	var rustle := 0.0
+	var peak := 0.0
+	for i in wave.size():
+		var t := float(i) / sound.mix_rate
+		var angle := TAU * t
+		var u := float(i) / (wave.size() - 1)
+		var noise := rng.randf_range(-1.0, 1.0)
+		rustle = lerpf(rustle, noise, 0.32)
+		var value := 0.0
+		match kind:
+			"slash_heavy":
+				value = (sin(angle * 1020) + 0.45 * sin(angle * 2180) + rustle) * exp(-32.0 * t)
+				value += 1.15 * sin(angle * (168 - 52 * u)) * exp(-10.0 * t)
+			"guard_interrupt":
+				value = (sin(angle * 470) + 0.65 * sin(angle * 1590)) * exp(-31.0 * t)
+				value += (noise - rustle) * (exp(-68.0 * t) + 0.55 * exp(-130.0 * absf(t - 0.035)))
+			"poise_break":
+				value = (sin(angle * 294) + 0.6 * sin(angle * 707) + 0.26 * sin(angle * 1261)) * exp(-5.8 * t)
+				value += (2.2 * rustle + sin(angle * 93)) * exp(-18.0 * t)
+			"proc_burst":
+				value = (sin(angle * 1319) + 0.7 * sin(angle * 1976) + 0.5 * sin(angle * (2360 + 320 * u))) * exp(-17.0 * t)
+			"ui_scroll":
+				value = (rustle + 0.12 * noise) * sin(PI * u) * (0.72 + 0.28 * cos(angle * (10 + 8 * u)))
+			"chime":
+				# Five pentatonic resonances with a softer upper shimmer.
+				value = (sin(angle * 784) + 0.6 * sin(angle * 1175)) * exp(-5.5 * t)
+				value += (0.38 * sin(angle * 880) + 0.5 * sin(angle * 988) + 0.43 * sin(angle * 1319)) * exp(-8.0 * t)
+		wave[i] = value * smoothstep(0.0, 0.004, t) * (1.0 - smoothstep(0.8, 1.0, u))
+		peak = maxf(peak, absf(wave[i]))
+	var pcm := PackedByteArray()
+	pcm.resize(wave.size() * 2)
+	var gain := 18000.0 / peak # -5.20 dBFS before the effects slider.
+	for i in wave.size():
+		pcm.encode_s16(i * 2, roundi(wave[i] * gain))
+	sound.data = pcm
+	return sound
+
 func cue(kind: String) -> void:
 	if not ready_audio or muted or effects_level <= 0:
 		return
-	if clock - float(last_sfx.get(kind, -100.0)) < (0.12 if kind == "hit" or kind == "pickup" else 0.07):
+	if clock - float(last_sfx.get(kind, -100.0)) < CUE_COOLDOWN.get(kind, 0.07):
 		return
 	# Drop excess sounds instead of cutting off an important warning/jingle.
 	for p: AudioStreamPlayer in voices:
@@ -123,13 +184,15 @@ func cue(kind: String) -> void:
 			var step := kind.begins_with("step_")
 			p.pitch_scale = randf_range(0.95, 1.05) if step else 1.0
 			var gain := 0.18 if step else 0.48
+			if kind == "ui_scroll": gain = 0.22
+			if kind in ["proc_burst", "chime"]: gain = 0.32
 			if kind == "hit":
 				# Separate the low contact sound from the higher swing on the same frame.
 				p.pitch_scale = randf_range(0.60, 0.70)
 				gain = 0.62
 			p.volume_db = linear_to_db(maxf(effects_level * gain, 0.0001))
 			p.play()
-			if kind in ["warning", "boss_phase", "boss_down"]:
+			if kind in ["warning", "boss_phase", "boss_down", "poise_break"]:
 				duck_left = 0.38
 			last_sfx[kind] = clock
 			return
@@ -138,6 +201,15 @@ func request_track(key: String, start := 0.0) -> void:
 	requested = key
 	requested_start = start
 	if fade_left > 0 or (requested == current_track and start == active_start):
+		return
+	# Keep the current mix playing until the latest requested score is ready.
+	if not key.is_empty() and not cache.has("music/" + key):
+		var track := "music/" + key
+		if loading_track.is_empty() and track != failed_track:
+			if ResourceLoader.load_threaded_request(ROOT + track + ".ogg") == OK:
+				loading_track = track
+			else:
+				_track_failed(track)
 		return
 	active_slot = 1 - active_slot
 	var p := music[active_slot]
@@ -159,7 +231,7 @@ func _boss_candidate(delta: float) -> String:
 	if bosses != null:
 		targets.append_array(bosses.targets(game.region))
 	var chests = game.get_node_or_null("Chests")
-	if chests != null:
+	if chests != null and not game.boss_room.active and not game.in_safe_zone():
 		for target: Dictionary in chests.targets(game.region):
 			if target.has("art"):
 				targets.append(target)
@@ -167,7 +239,7 @@ func _boss_candidate(delta: float) -> String:
 		var id: String = boss.get("id", boss.get("art", "H01"))
 		var distance: float = game.player_foot.distance_to(boss.position)
 		var inside: bool = game.player_foot.distance_to(boss.home) <= BossCatalog.LEASH_RANGE
-		if inside and (distance <= BossCatalog.SIGHT_RANGE or boss.has("art") or float(boss.flash) > 0) and distance < nearest:
+		if game.boss_room.active or (inside and distance < nearest):
 			found = id
 			battle_phase = boss.get("enraged", false)
 			nearest = distance
@@ -190,6 +262,7 @@ func _observe_warnings() -> void:
 			var b: Dictionary = bosses.bosses[id]
 			if BossCatalog.DEFINITIONS[id].region == game.region:
 				_observe_boss(id, b)
+	if game.boss_room.active: return
 	var chests = game.get_node_or_null("Chests")
 	if chests != null:
 		for i in range(chests.regions[game.region].size()):
@@ -221,7 +294,21 @@ func _process(delta: float) -> void:
 	if ready_audio:
 		update_audio(minf(delta, 0.1))
 
+func _track_failed(track: String) -> void:
+	# A broken file must not block other tracks or retry on every frame.
+	failed_track = track
+	push_error("Cannot load " + ROOT + track + ".ogg")
+
 func update_audio(delta: float) -> void:
+	if not loading_track.is_empty():
+		var path := ROOT + loading_track + ".ogg"
+		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			var sound := ResourceLoader.load_threaded_get(path) as AudioStream
+			if sound != null:
+				_cache_stream(loading_track, sound, true)
+			else:
+				_track_failed(loading_track)
+			loading_track = ""
 	clock += delta
 	var paused: bool = game._paused() or panel.visible or not game.is_processing()
 	if game.region != last_region:
@@ -235,7 +322,7 @@ func update_audio(delta: float) -> void:
 		duck_left = 0.0
 		observed.clear()
 		for p: AudioStreamPlayer in voices:
-			p.stop()
+			if p.stream != cache["sfx/chime"]: p.stop()
 		cue("discovery")
 	if not paused and not game.finished:
 		var travel: float = last_foot.distance_to(game.player_foot)
@@ -261,6 +348,7 @@ func update_audio(delta: float) -> void:
 	# Pause existing transient gameplay sounds while browsing; UI cues remain audible.
 	if paused != previous_pause:
 		for p: AudioStreamPlayer in voices:
+			if p.stream in [cache["sfx/ui_scroll"], cache["sfx/chime"], cache.get("sfx/warning")]: continue
 			p.stop()
 		previous_pause = paused
 	fade_left = maxf(0, fade_left - delta)

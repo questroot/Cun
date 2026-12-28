@@ -31,17 +31,16 @@ func run() -> void:
 				intact = false
 		check(intact, "旋风图层 %d 的十六帧均非空且有透明边界" % row)
 
-	game.enter_region("grove")
-	game.get_node("Weather").tick(81.0)
+	game.enter_region("kilnwood")
 	game.player_foot = ORIGIN
 	game.model.position = ORIGIN
 	game._update_camera()
 	game.cooldowns.u = 0.0
-	var inside: Dictionary = game.Guards.create(ORIGIN + Vector2(144, 0), "melee")
-	var outside: Dictionary = game.Guards.create(ORIGIN - Vector2(145, 0), "melee")
-	game.states.grove.enemies.assign([inside, outside])
+	var inside: Dictionary = game.Guards.create(ORIGIN + Vector2(180, 0), "melee")
+	var outside: Dictionary = game.Guards.create(ORIGIN - Vector2(181, 0), "melee")
+	game.states.kilnwood.enemies.assign([inside, outside])
 	await tap(KEY_U)
-	check(inside.hp == 28 and outside.hp == 60, "U 的命中范围仍为半径 144")
+	check(inside.hp == 28 and outside.hp == 60, "回旋斩命中半径 180，超出 1 像素不判伤")
 	var effect: Dictionary = game.effects.front()
 	check(effect.fx == "attack-spin" and effect.position == ORIGIN, "保留出手斩弧与原点")
 	game._process(0.02)
@@ -52,7 +51,7 @@ func run() -> void:
 		var foreground := await wind_pixels(48)
 		game.status_canvas.hide()
 		var behind := await wind_pixels(48)
-		var crown := await wind_pixels(160)
+		var crown := await wind_pixels(200)
 		game.status_canvas.show()
 		check(foreground > behind + 20, "近侧风带绕过身前")
 		check(crown > 80, "背层风口升至角色头顶")

@@ -58,6 +58,7 @@ static func set_ground(ground: TextureRect, id: String) -> void:
 			snow_cells = _snow_grid()
 			snow_grid = ImageTexture.create_from_image(snow_cells)
 		ground.texture = snow_grid
+		material.set_shader_parameter("painting", load("res://assets/backgrounds/fudi/snowridge.webp"))
 		material.set_shader_parameter("cells", ground.texture)
 		material.set_shader_parameter("grid_origin", Vector2i.ZERO)
 	else:
@@ -107,7 +108,7 @@ static func _snow_grid() -> Image:
 			cells.set_pixel(x, y, Color8(kind, kind, kind))
 	return cells
 
-static func paint(canvas: CanvasItem, id: String, visible: Rect2, clock := 0.0, wind := 0.0) -> void:
+static func paint(canvas: CanvasItem, id: String, visible: Rect2, clock := 0.0, wind := 0.0, sun := 0.0) -> void:
 	if id == "snowridge":
 		var obstacles := Maps.obstacles(id)
 		# Obstacle 2 is the observatory, drawn as a separate building.
@@ -119,17 +120,20 @@ static func paint(canvas: CanvasItem, id: String, visible: Rect2, clock := 0.0, 
 			if visible.intersects(target):
 				canvas.draw_texture_rect_region(CRAGS, target, Rect2(240 * i, 0, 240, 300))
 		canvas.draw_rect(Maps.bounds(id).grow(-20), Color("#779399"), false, 8)
-	draw_scenery(canvas, id, visible, clock, wind)
+	draw_scenery(canvas, id, visible, clock, wind, sun)
 
 static func scenery_rect(kind: String, point: Vector2) -> Rect2:
 	var size: Vector2 = Art.SCENERY[kind].get_size()
 	size *= (260.0 if kind in ["camphor", "pine", "charred_pine", "snow_pine"] else 115.0) / size.y
 	return Rect2(point - Vector2(size.x * 0.5, size.y), size)
 
-static func shadow_rect(rect: Rect2) -> Rect2:
-	return Rect2(Vector2(rect.position.x, rect.end.y - rect.size.y * 0.04), Vector2(rect.size.x, -rect.size.y * 0.23))
+static func shadow_transform(rect: Rect2, sun: float) -> Transform2D:
+	# The seasonal atlas leaves a small transparent margin below the roots.
+	var root := Vector2(rect.position.x, rect.end.y - rect.size.y * 0.03)
+	var projection := Art.shadow_projection(root, sun).scaled_local(rect.size * Vector2(1.0, 0.7))
+	return projection.translated_local(Vector2(0, -0.97))
 
-static func draw_scenery(canvas: CanvasItem, id: String, visible: Rect2, clock: float, wind: float) -> void:
+static func draw_scenery(canvas: CanvasItem, id: String, visible: Rect2, clock: float, wind: float, sun := 0.0) -> void:
 	const BEND := {"camphor": 5.0, "pine": 4.0, "charred_pine": 3.0, "snow_pine": 3.5, "reeds": 5.5, "lotus": 3.0, "shrub": 3.5}
 	const WATER := [Vector2(0.20, 0.29), Vector2(0.40, 0.53), Vector2(0.60, 0.72)]
 	var season := Art.season(clock)
@@ -140,19 +144,27 @@ static func draw_scenery(canvas: CanvasItem, id: String, visible: Rect2, clock: 
 		var point: Vector2 = prop[1] * data.size
 		var rect := scenery_rect(prop[0], point)
 		var size := rect.size
-		if not visible.intersects(rect.grow(52)) or building.intersects(rect): continue
+		if building.intersects(rect): continue
+		var water: bool = id == "causeway" and prop[1] in WATER
+		var bounds := rect.grow(52)
+		var shadow: Transform2D
+		if sun > 0.0 and not water:
+			shadow = shadow_transform(rect, sun)
+			bounds = bounds.merge(shadow * Rect2(0, 0, 1, 1))
+		if not visible.intersects(bounds): continue
 		var frame := Art.scenery_frame(prop[0], season)
 		var art: Texture2D = frame[0]
 		var source: Rect2 = frame[1]
+		# Only the three stands out in the causeway channel have open water below.
+		if water:
+			var reflection := Rect2(Vector2(rect.position.x, rect.end.y - size.y * 0.04), size * Vector2(1, -0.23))
+			canvas.draw_texture_rect_region(art, reflection, source, Color(0.47, 0.74, 0.88, 0.4))
+		elif sun > 0.0:
+			Art.draw_shadow(canvas, art, Rect2(0, 0, 1, 1), source, shadow, 0.40 * sun)
+		canvas.draw_ellipse(point - Vector2(0, size.y * 0.03), size.x * 0.19, size.x * 0.04, Color(0.02, 0.04, 0.08, 0.42))
 		if wind == 0.0:
-			canvas.draw_ellipse(point, size.x * 0.25, size.x * 0.0625, Color(0.02, 0.04, 0.04, 0.23))
 			canvas.draw_texture_rect_region(art, rect, source)
 			continue
-		# Only the three stands out in the causeway channel have open water below.
-		var water: bool = id == "causeway" and prop[1] in WATER
-		var tint := Color(0.47, 0.74, 0.88, 0.4) if water else Color(0.04, 0.06, 0.09, 0.27)
-		canvas.draw_texture_rect_region(art, shadow_rect(rect), source, tint)
-		canvas.draw_ellipse(point, size.x * 0.19, size.x * 0.04, Color(0.02, 0.04, 0.04, 0.23))
 		var bend: float = Art.sway(point, clock, wind) * BEND[prop[0]]
 		Art.draw_foliage(canvas, art, rect, source, bend, source.size.y * 0.017, source.size.y * 0.76)
 

@@ -12,6 +12,7 @@ func run() -> void:
 	var idle: Texture2D = hero.texture
 	var samples: Array[PackedByteArray] = []
 	for item: String in Gear.WEAPONS:
+		hero.reset_strike()
 		game.inventory[item] = 1
 		check(gear.equip_item(item), "装备 " + item)
 		var sheet: Texture2D = hero.weapon_art
@@ -20,10 +21,12 @@ func run() -> void:
 		var valid := true
 		for sector in 8:
 			var direction := Vector2.RIGHT.rotated(sector * TAU / 8)
-			hero.update_movement(Vector2.ZERO, 0.0)
+			hero.reset_strike()
 			for step in 8:
-				hero.update_movement(direction, 0.05 if step == 0 else 0.10)
-				valid = valid and hero.texture == sheet and hero.frame == 1 + sector * 8 + step
+				var travel: float = hero.step_distance * (0.5 if step == 0 else 1.0)
+				hero.update_movement(direction * travel, travel / 260.0)
+				var index := 7 - step if sector in [3, 4, 5] else step
+				valid = valid and hero.texture == sheet and hero.frame == 1 + sector * 8 + index
 			for attack in 5:
 				var kind: String = ["j", "j", "j", "l", "u"][attack]
 				hero.strike(kind, direction, attack)
@@ -34,12 +37,16 @@ func run() -> void:
 					valid = valid and hero.texture == sheet and hero.frame == 65 + attack * 48 + sector * 6 + step
 					previous = end
 				hero.update_movement(Vector2.ZERO, 0.02)
-				valid = valid and hero.frame == 0 and hero.texture == sheet
+				if sector == 2:
+					valid = valid and hero.frame == 0 and hero.texture == sheet
+				else:
+					valid = valid and hero.frame == sector and hero.texture == hero.motion_art
 		check(valid, "八向全步态与五组近战逐帧 " + item)
 		for kind: String in ["i","k","o"]:
 			hero.strike(kind, Vector2.LEFT, 0)
 			check(hero.texture == hero.ATTACK_ART, "弓和施法保留专属动作 " + kind)
 			hero.update_movement(Vector2.ZERO, 1.0)
+		hero.reset_strike()
 		if DisplayServer.get_name() != "headless":
 			await capture("weapon_" + item)
 			var centre: Vector2 = game.world_to_screen(game.player_foot)

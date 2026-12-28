@@ -3,8 +3,8 @@ const letters = ['A','B']
 const defaults = {key:'j', boss:'H03', percent:100, seconds:10, bolts:3, armorValue:0}
 let gear, settings, trial, draft, conditions
 const modifiers = {
-  ruins: ['泉韵印', 'K / I +12% · 回蓝 6.5/秒'],
-  kilnwood: ['阻燃印', '火伤 +20%'],
+  ruins: ['泉韵印', '满蓝返 40% · K / I +12%'],
+  kilnwood: ['阻燃印', '火伤 +20% · 灼烧回蓝'],
   quarry: ['重锻印', '破防直伤再增 15%'],
   stagger: ['开场破防', '前 3 秒直伤 ×1.5']
 }
@@ -41,7 +41,7 @@ function kit(i, build) {
   }).join('')
   const effects = []
   if (weapon) {
-    const description = build.kilnwood && build.weapon==='w01' ? '斩击或回旋斩命中 0.35 秒后追加 12 点火伤，共享 2 秒冷却。' : weapons[weapon][4]
+    const description = build.kilnwood && build.weapon==='w01' ? '斩击或回旋斩命中 0.35 秒后追加 12 点火伤并点燃，共享 2 秒冷却。' : weapons[weapon][4]
     effects.push(`<li><b>武器</b>${description}</li>`)
   }
   for (const [id,[title,...text]] of Object.entries(series)) {
@@ -49,6 +49,9 @@ function kit(i, build) {
     ;[2,4,5].forEach((n,j) => {
       if (build.counts[id]>=n) effects.push(`<li><b>${title} ${n}</b>${text[j]}</li>`)
     })
+  }
+  if (build.counts.s2 >= 4 || build.weapon==='w01') {
+    effects.push(`<li><b>风火聚爆</b>回旋斩命中灼烧目标时造成 ${build.kilnwood?'29 + 15':'24 + 12'} 点火伤，第二段延迟 0.35 秒。</li>`)
   }
   $('kit'+i).innerHTML = `
     <div class="hero">
@@ -110,6 +113,8 @@ const metrics = [
   ['直接伤害', r=>fmt(r.parts.direct)],
   ['灼烧', r=>fmt(r.parts.burn)],
   ['风火卷', r=>fmt(r.parts.whirl)],
+  ['二次爆燃', r=>fmt(r.parts.flare)],
+  ['雷阵', r=>fmt(r.parts.storm)],
   ['回响 / 余震', r=>fmt(r.parts.extra)]
 ]
 function compareRows(rows,runs) {

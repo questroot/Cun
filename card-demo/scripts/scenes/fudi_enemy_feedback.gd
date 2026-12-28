@@ -11,6 +11,7 @@ const DIGITS := preload("res://assets/fudi/ecology/damage.png")
 const NUMBER_LIFE := 0.82
 enum NumberStyle { HIT, HEAVY, BURN, HURT }
 const Guards := preload("res://scripts/scenes/fudi_guards.gd")
+const Art := preload("res://scripts/scenes/fudi_material_art.gd")
 const Fire := preload("res://scripts/scenes/fudi_fire.gd")
 const GUARD_SHEET := preload("res://assets/fudi/ecology/guards.png")
 const GUARD_MOVES := preload("res://assets/fudi/ecology/guard-moves.png")
@@ -32,8 +33,33 @@ const SKILL_PARTS := {
 	"H08": [["near_front_leg"], ["mane", "head"], ["moon"], ["head", "mane"], ["moon", "near_front_leg"]],
 }
 # Highest opaque pixel above the foot across all poses, so the bar stays still.
-const BOSS_HEIGHT := {"H01": 245, "H02": 221, "H03": 174, "H04": 219, "H05": 232, "H06": 233, "H07": 244, "H08": 254}
+const BOSS_HEIGHT := {"H01": 265, "H02": 221, "H03": 174, "H04": 236, "H05": 248, "H06": 233, "H07": 262, "H08": 254}
 const BOSS_RELEASE := 0.49
+# Wind-up uses fractions of the move's timer. The hit and recovery use seconds.
+const CHARGE_FRAMES := [0.12, 0.32, 0.59, 0.78]
+const RELEASE_FRAMES := [0.05, 0.10, 0.17, 0.245, 0.32, 0.41]
+# Upper-body travel per unit of height, in the order of the five authored moves.
+const FOLLOW := {
+	"H01": [0.10, 0.16, 0.09, -0.06, 0.08],
+	"H02": [0.08, 0.12, 0.06, -0.06, 0.15],
+	"H03": [0.04, -0.11, 0.08, 0.03, 0.14],
+	"H04": [0.08, 0.10, 0.13, 0.04, -0.05],
+	"H05": [0.05, 0.11, 0.03, -0.05, 0.08],
+	"H06": [0.06, 0.13, 0.12, -0.04, 0.08],
+	"H07": [-0.04, 0.13, 0.04, 0.09, 0.03],
+	"H08": [0.12, 0.15, 0.05, -0.09, 0.11],
+}
+# Connected parts share a joint in local, unmirrored foot coordinates.
+const JOINTS := {
+	"H01": [["cape"], Vector2(9, -154), 0.12],
+	"H02": [["skull", "antler_l", "antler_r"], Vector2(0, -142), 0.10],
+	"H03": [["near", "cuff"], Vector2(-26, -113), -0.17],
+	"H04": [["wing_l", "wing_r"], Vector2(0, -135), 0.12],
+	"H05": [["veil_l", "veil_r"], Vector2(-4, -154), 0.14],
+	"H06": [["pendulum"], Vector2(8, -110), 0.36],
+	"H07": [["tendril_0", "tendril_1", "tendril_2", "tendril_3"], Vector2(4, -106), 0.15],
+	"H08": [["tail"], Vector2(-60, -89), 0.21],
+}
 const MOONS := preload("res://assets/fudi/boss-motion/moon-phases.png")
 # Rear shoulder travel and return weights for the five bell strikes in metal.py.
 const BELL_SWING := [Vector2(15, 6), Vector2(31, 22), Vector2(12, 6), Vector2(-4, -19), Vector2(17, 6)]
@@ -61,17 +87,30 @@ func clear() -> void:
 
 func strike(point: Vector2, direction: Vector2, strength: float, bolt: bool = false, finisher: bool = false) -> void:
 	# A sweep or a volley makes one impact, even when several targets connect.
-	var hold := strength * 0.012
+	var hold := minf(0.095, strength * (0.014 if strength >= 5.0 else 0.009))
 	if hold > hitstop:
 		hitstop = hold
 		kick_left = KICK_DURATION
-		impulse = direction * strength
+		impulse = direction * minf(strength * 1.26, 9.0)
 		contact = point
 		cool_light = bolt
 		finishing = finisher
 
 func draw_finisher(canvas: Node2D) -> void:
-	if not finishing or kick_left == 0.0: return
+	if kick_left == 0.0: return
+	var progress := 1.0 - kick_left / KICK_DURATION
+	var heavy := impulse.length() >= 6.0
+	var gold := Color("#88f3ff" if cool_light else "#ffb544", 1.0 - progress)
+	var size := 1.4 if heavy else 1.0
+	# The bright core is on the contact point, even during hit stop.
+	for i in (9 if heavy else 5):
+		var ray := impulse.normalized().rotated(-1.42 + i * (0.35 if heavy else 0.7))
+		var length := (1.0 - progress) * (14 + (i * 23) % 32) * size
+		var start := contact + ray * size * (4 + 60 * progress)
+		var end := start + ray * length
+		canvas.draw_line(start.round(), end.round(), gold, 4.0 * size)
+		canvas.draw_line(start.round(), start.lerp(end, 0.58).round(), Color("#fffad4", gold.a), 2.0 * size)
+	if not finishing: return
 	var t := 1.0 - kick_left / KICK_DURATION
 	var alpha := 1.0 - t * t
 	for turn: float in [-0.78, 0.78]:
@@ -205,7 +244,7 @@ static func _guard_row(enemy: Dictionary) -> int:
 static func _guard_tint(enemy: Dictionary) -> Color:
 	return Color.WHITE.lerp(enemy.get("tint", Color.WHITE), 0.42)
 
-static func draw_guard(canvas: CanvasItem, enemy: Dictionary, player: Vector2, clock: float) -> void:
+static func draw_guard(canvas: CanvasItem, enemy: Dictionary, player: Vector2, clock: float, sun := 0.0) -> void:
 	var point: Vector2 = enemy.position
 	var left := point.x > player.x
 	if enemy.has("behavior") and enemy.guard_phase != "idle":
@@ -216,7 +255,7 @@ static func draw_guard(canvas: CanvasItem, enemy: Dictionary, player: Vector2, c
 	var tint := _guard_tint(enemy)
 	if enemy.flash > 0.0:
 		var flash := minf(1.0, enemy.flash / HIT_FLASH)
-		point += enemy.hit_direction * 14.0 * rebound(flash)
+		point += enemy.hit_direction * 19.0 * rebound(flash)
 		frame = 22 if flash > 0.5 else 23
 		tint = tint.lerp(Color(1.8, 1.32, 0.98), flash * flash)
 	var row := _guard_row(enemy)
@@ -225,20 +264,18 @@ static func draw_guard(canvas: CanvasItem, enemy: Dictionary, player: Vector2, c
 	var back := point
 	if burning:
 		if enemy.guard_phase == "windup":
-			power = 1.0 - float(enemy.guard_left) / Guards.WINDUP[enemy.behavior]
+			power = Guards.windup_progress(enemy)
 		# Leave room behind the lifted fist and the throwing guard's wide hat.
 		var offset := 10 if row == 2 else 13
 		offset += roundi(power * (7 if row == 0 else 4))
 		back += Vector2(offset if left else -offset, -21 if row == 2 else -18) * PIXEL_SCALE
 		clock += fposmod(enemy.home.x, 1.25)
 		Fire.draw(canvas, back, clock, power, Fire.SMALL, false)
-	_guard_frame(canvas, point, row, frame, left, tint, Guards.lift(enemy))
+	_guard_frame(canvas, point, row, frame, left, tint, Guards.lift(enemy), sun)
 	if burning: Fire.draw(canvas, back, clock, power, Fire.SMALL, true)
 
-static func _guard_frame(canvas: CanvasItem, point: Vector2, row: int, frame: int, left: bool, tint: Color, lift := 0.0) -> void:
+static func _guard_frame(canvas: CanvasItem, point: Vector2, row: int, frame: int, left: bool, tint: Color, lift := 0.0, sun := 0.0) -> void:
 	var radius := 38.0 if row == 2 else 31.0
-	canvas.draw_ellipse(point, radius, radius * 0.28, Color(0.03, 0.05, 0.09, 0.46 * tint.a))
-	canvas.draw_set_transform(point - Vector2(0, roundf(lift)), 0, Vector2(-1 if left else 1, 1) * PIXEL_SCALE)
 	var sheet := GUARD_SHEET
 	if row >= 4:
 		sheet = BEAST_SHEET
@@ -248,8 +285,17 @@ static func _guard_frame(canvas: CanvasItem, point: Vector2, row: int, frame: in
 		frame -= 28
 		row += floori(frame / 10.0)
 		frame %= 10
-	canvas.draw_texture_rect_region(sheet, Rect2(Vector2(-32, -44), GUARD_CELL),
-		Rect2(Vector2(frame, row) * GUARD_CELL, GUARD_CELL), tint)
+	var scale := Vector2(-1 if left else 1, 1) * PIXEL_SCALE
+	var target := Rect2(Vector2(-32, -44), GUARD_CELL)
+	var source := Rect2(Vector2(frame, row) * GUARD_CELL, GUARD_CELL)
+	var offset := Vector2.UP * roundf(lift)
+	if sun > 0.0:
+		var projection := Art.shadow_projection(point, sun).translated_local(offset).scaled_local(scale)
+		Art.draw_shadow(canvas, sheet, target, source, projection, 0.40 * sun)
+	var contact_opacity := lerpf(0.46, 0.16, smoothstep(0, 60, lift))
+	canvas.draw_ellipse(point, radius, radius * 0.28, Color(0.03, 0.05, 0.09, contact_opacity * tint.a))
+	canvas.draw_set_transform(point + offset, 0, scale)
+	canvas.draw_texture_rect_region(sheet, target, source, tint)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 static func reset_boss(boss: Dictionary) -> void:
@@ -264,17 +310,17 @@ static func step_boss(boss: Dictionary, next: Vector2) -> void:
 	if boss.attack_pose <= 0: boss["direction"] = offset
 	boss.position = next
 
-# Each skill has five anticipation frames, four impact frames and three recovery frames.
+static func _charge(boss: Dictionary) -> float:
+	return 1.0 - float(boss.windup) / float(Skills.current(boss).windup)
+
 static func boss_frame(boss: Dictionary, clock: float) -> int:
 	if boss.windup > 0:
-		var progress := 1.0 - float(boss.windup) / float(Skills.current(boss).windup)
 		var move: int = 2 if boss.get("shadow_bite", false) else boss.skill_index
-		if boss.has("ultimate"): move = (boss.skill_index + 4) % 5
-		return 16 + move * 12 + clampi(floori(progress * 5), 0, 4)
+		return 16 + move * 12 + CHARGE_FRAMES.bsearch(_charge(boss), false)
 	if boss.attack_pose > 0:
-		# Combat has already advanced to the next skill at the instant of impact.
-		var released: int = (boss.skill_index + 4) % 5
-		return 16 + released * 12 + 5 + mini(6, floori((BOSS_RELEASE - boss.attack_pose) / 0.07))
+		# Only chest guards still advance the index on impact.
+		var released: int = (boss.skill_index + 4) % 5 if boss.has("art") else boss.skill_index
+		return 16 + released * 12 + 5 + RELEASE_FRAMES.bsearch(BOSS_RELEASE - float(boss.attack_pose), false)
 	# Recoil and flash still apply during a cast. Keep its telegraphed motion readable.
 	if boss.flash > 0: return 14 if boss.flash > HIT_FLASH * 0.5 else 15
 	if boss.walking: return 6 + floori(boss.stride / 10)
@@ -300,39 +346,95 @@ static func moon_phase(boss: Dictionary, power: float) -> int:
 	if boss.hp * 4 <= boss.max_hp * 3: return maxi(1, phase)
 	return phase
 
+static func _boss_power(boss: Dictionary) -> float:
+	if boss.windup > 0: return _charge(boss)
+	return clampf((boss.attack_pose - 0.21) / 0.21, 0.0, 1.0)
+
+# The floor basis stays horizontal, even during recoil. Only floating bodies lift.
+static func boss_pose(boss: Dictionary, frame: int, clock: float, left: bool) -> Transform2D:
+	var side := -1.0 if left else 1.0
+	var scale := CHEST_BOSS_SCALE if boss.has("art") else BOSS_SCALE
+	var breath := sin(clock * TAU / 1.25)
+	var hover: bool = boss.id in ["H04", "H05", "H07"]
+	var lift := 3.0 + 2.0 * breath if hover else 0.0
+	var lean := 0.006 * breath
+	var height := 1.0 + 0.009 * breath
+	if frame >= 16:
+		var travel: float = FOLLOW[boss.id][(frame - 16) / 12]
+		if boss.windup > 0:
+			var t := _charge(boss)
+			var load := smoothstep(0.0, 0.76, t)
+			lean = travel * (-0.82 * load + 0.34 * smoothstep(0.84, 1.0, t))
+			height = 1.0 - load * (0.04 if hover else 0.085)
+			if hover: lift += 13.0 * load
+		else:
+			var t := 1.0 - float(boss.attack_pose) / BOSS_RELEASE
+			var reach := smoothstep(0.0, 0.14, t)
+			var pull := smoothstep(0.14, 0.69, t)
+			var settle := smoothstep(0.69, 1.0, t)
+			lean = travel * (0.68 + 0.32 * reach - 1.18 * pull + 0.18 * settle)
+			height = 0.94 + 0.075 * reach - 0.045 * pull + 0.03 * settle
+			if hover: lift += 13.0 * (1.0 - smoothstep(0.0, 0.4, t))
+	elif boss.walking:
+		var step := sin(boss.stride * TAU / 80.0)
+		lean = 0.038 + 0.016 * step
+		height = 1.0 - 0.028 * absf(step)
+	if boss.flash > 0:
+		var hit := rebound(minf(1.0, boss.flash / HIT_FLASH))
+		lean += side * boss.hit_direction.x * 0.095 * hit
+		height -= (0.04 + boss.hit_direction.y * 0.045) * hit
+	return Transform2D(Vector2(side, 0) * scale, Vector2(-side * lean, height) * scale, Vector2.UP * roundf(lift * scale))
+
+static func _joint_swing(boss: Dictionary, clock: float, power: float) -> float:
+	if boss.windup > 0: return -smoothstep(0.0, 0.83, power)
+	if boss.attack_pose > 0:
+		var t := 1.0 - float(boss.attack_pose) / BOSS_RELEASE
+		return -cos(TAU * t * 1.52) * (1.0 - t) * 1.45
+	if boss.flash > 0: return rebound(minf(1.0, boss.flash / HIT_FLASH))
+	if boss.walking: return 0.45 * sin(boss.stride * TAU / 80.0)
+	return 0.22 * sin(clock * TAU / 1.25)
+
+static func draw_boss_shadow(canvas: Control, boss: Dictionary, player: Vector2, clock: float, sun: float) -> void:
+	if sun == 0.0: return
+	var frame := boss_frame(boss, clock)
+	var left := _boss_left(boss, player.x < boss.position.x)
+	var pose := boss_pose(boss, frame, clock, left)
+	var projection := Art.shadow_projection(boss.position, sun) * pose
+	var power := _boss_power(boss)
+	var shade := Color(0.04, 0.07, 0.13, 0.24 * sun)
+	_draw_boss_frame(canvas, boss_sheet(boss), frame, projection, shade, power, 0, _joint_swing(boss, clock, power), true)
+
 static func draw_boss(canvas: Control, boss: Dictionary, player: Vector2, clock: float) -> void:
 	var guard := boss.has("art")
 	var scale := CHEST_BOSS_SCALE if guard else BOSS_SCALE
 	var tint := Color("#dfb8ef") if guard else Color.WHITE
 	var point: Vector2 = boss.position
 	var left := _boss_left(boss, player.x < point.x)
-	canvas.draw_ellipse(point, 45 * scale, 12 * scale, Color(0.01, 0.02, 0.03, 0.55))
-	var flash := minf(1.0, float(boss.flash) / HIT_FLASH)
-	if flash > 0.0:
-		point += boss.hit_direction * 7.0 * rebound(flash)
-		tint = tint.lerp(Color(1.8, 1.32, 0.98), flash * flash)
-	var burning: bool = boss.id == "H06" and boss.hp > 0
-	var power := 0.0
 	var frame := boss_frame(boss, clock)
-	var facing_scale := Vector2(-1 if left else 1, 1) * scale
-	if boss.windup > 0:
-		power = 1.0 - float(boss.windup) / float(Skills.current(boss).windup)
-	elif boss.attack_pose > 0:
-		power = clampf((boss.attack_pose - 0.21) / 0.21, 0.0, 1.0)
+	var pose := boss_pose(boss, frame, clock, left)
+	var air := smoothstep(0.0, 22.0, -pose.origin.y / scale)
+	var radius := (45.0 - 10.0 * air + (1.0 - pose.y.y / scale) * 42.0) * scale
+	canvas.draw_ellipse(point, radius, radius * 0.27, Color(0.01, 0.02, 0.03, 0.55 - 0.32 * air))
+	pose.origin += point
+	var flash := minf(1.0, float(boss.flash) / HIT_FLASH)
+	tint = tint.lerp(Color(1.8, 1.32, 0.98), flash * flash)
+	var burning: bool = boss.id == "H06" and boss.hp > 0
+	var power := _boss_power(boss)
 	var back := point
 	var size := Fire.MEDIUM if guard else Fire.LARGE
 	if burning:
 		var shoulder := Vector2(-50, -114)
 		if boss.windup <= 0 and frame >= 16:
 			shoulder += BELL_SWING[floori((frame - 16) / 12.0)] * BELL_RETURN[(frame - 16) % 12 - 5]
-		back += shoulder * facing_scale
+		back = pose * shoulder
 		Fire.draw(canvas, back, clock, power, size, false)
 	var phase := moon_phase(boss, power) if boss.id == "H08" else 0
-	if boss.id == "H08" and not guard and boss.attack_pose > 0 and boss.skill_index == 2:
+	if boss.id == "H08" and not guard and boss.attack_pose > 0 and boss.skill_index == 1 and boss.position != boss.cast_origin:
 		for i in [3, 2, 1]:
-			var trail: Vector2 = point.lerp(boss.cast_origin, i * 0.28)
-			_draw_boss_frame(canvas, boss_sheet(boss), 33, trail, 0, facing_scale, Color(0.65, 0.38, 1.0, boss.attack_pose * (1.1 - i * 0.22)), 0.0, phase)
-	_draw_boss_frame(canvas, boss_sheet(boss), frame, point, 0, facing_scale, tint, power, phase)
+			var trail := pose
+			trail.origin = point.lerp(boss.cast_origin, i * 0.28)
+			_draw_boss_frame(canvas, boss_sheet(boss), 33, trail, Color(0.65, 0.38, 1.0, boss.attack_pose * (1.1 - i * 0.22)), 0.0, phase)
+	_draw_boss_frame(canvas, boss_sheet(boss), frame, pose, tint, power, phase, _joint_swing(boss, clock, power))
 	if burning: Fire.draw(canvas, back, clock, power, size, true)
 
 static func boss_layers(id: String) -> Dictionary:
@@ -343,17 +445,29 @@ static func boss_layers(id: String) -> Dictionary:
 		boss_sheets[id] = sheet
 	return boss_sheets[id]
 
-static func _draw_boss_frame(canvas: Control, id: String, frame: int, point: Vector2, lean: float, scale: Vector2, tint: Color, power := 0.0, phase := 0) -> void:
+static func _draw_boss_frame(canvas: Control, id: String, frame: int, pose: Transform2D, tint: Color, power := 0.0, phase := 0, swing := 0.0, shadow := false) -> void:
 	var sheet := boss_layers(id)
-	var lit: Array = SKILL_PARTS[id.left(3)][(frame - 16) / 12] if power > 0 else []
+	var base := id.left(3)
+	var lit: Array = SKILL_PARTS[base][(frame - 16) / 12] if power > 0 and not shadow else []
 	var highlight := tint * Color(1.0 + power * 0.54, 1.0 + power * 0.42, 1.0 + power * 0.28)
-	canvas.draw_set_transform(point, lean, scale)
-	# Back to front. Coordinates are relative to the same planted foot in every form.
+	var joint: Array = JOINTS[base]
+	var pivot: Vector2 = joint[1]
+	var turn := Transform2D(float(joint[2]) * swing, Vector2.ZERO)
+	turn.origin = pivot - turn.basis_xform(pivot)
+	var moving := false
+	canvas.draw_set_transform_matrix(pose)
 	for layer: Array in sheet.poses[frame]:
+		if shadow and layer[0] in ["moon", "moon_face", "orbit", "halo", "orbit_front", "visor"]: continue
+		var hinged: bool = layer[0] in joint[0]
+		if hinged != moving:
+			moving = hinged
+			canvas.draw_set_transform_matrix(pose * turn if moving else pose)
 		var origin := Vector2(layer[1], layer[2])
 		var source := Rect2(layer[3], layer[4], layer[5], layer[6])
 		var color := highlight if layer[0] in lit else tint
-		if layer[0] in ["moon", "moon_face", "orbit"]:
+		if id == "H01" and layer[0] in ["halo", "visor"]:
+			color = highlight
+		elif layer[0] in ["moon", "moon_face", "orbit"]:
 			origin += Vector2(-6, -4 - phase * 2)
 			if layer[0] == "moon_face":
 				# The phase tile extends 30 native pixels past the opaque disc on each side.
@@ -381,8 +495,9 @@ func draw(canvas: Control) -> void:
 			tint.a = 1.0 - smoothstep(0.12, 0.92, progress)
 			var foot := point + direction * recoil_distance * collapse
 			if effect.boss:
-				_draw_boss_frame(canvas, effect.id, 14 if progress < 0.12 else 15, foot, direction.x * 0.58 * collapse,
-					effect.scale * Vector2(1.0 + 0.14 * collapse, 1.0 - 0.60 * collapse), tint, 0.0, 4)
+				var scale: Vector2 = effect.scale * Vector2(1.0 + 0.14 * collapse, 1.0 - 0.60 * collapse)
+				var pose := Transform2D(direction.x * 0.58 * collapse, scale, 0.0, foot)
+				_draw_boss_frame(canvas, effect.id, 14 if progress < 0.12 else 15, pose, tint, 0.0, 4)
 			else:
 				_guard_frame(canvas, foot, effect.row, 24 + floori(progress * 4.0), direction.x > 0, tint)
 			PixelVFX.draw(canvas, "impact-fallen", center, progress * PixelVFX.LIFETIME, Vector2.ONE * size, 0.0, color)

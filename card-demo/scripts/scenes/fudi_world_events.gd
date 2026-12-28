@@ -65,9 +65,9 @@ func _new_elite(id: String, foot: Vector2, affix: String) -> void:
 	progress = 0.0
 
 func _issue() -> void:
-	var id := _pick(Maps.IDS.filter(game.can_fast_travel))
+	var id := _pick(Maps.IDS.filter(func(key: String) -> bool: return key not in Maps.TOWNS and game.can_fast_travel(key)))
 	var occupied: Array = game.states[id].enemies + game.get_node("Chests").regions[id]
-	var foot: Vector2 = game._free_point(id, game.loot_rng, occupied)
+	var foot: Vector2 = game._free_point(id, game.loot_rng, occupied, 90.0)
 	_new_elite(id, foot, _pick(AFFIXES.keys()))
 	game.rewards.announce("精英悬赏 · M 查看", "%s · %s头目" % [game.Catalog.REGIONS[id].name, AFFIXES[elite.affix]])
 	game.persistence.request_save()
@@ -98,10 +98,10 @@ func _tick_elite(delta: float) -> void:
 			game.equipment.effects.pulse(bolt, "雷击", Color("#92ddff"))
 			if bolt.distance_to(game.player_foot) <= THUNDER_RADIUS:
 				game.take_enemy_hit(18, "status-stun", elite.position.direction_to(game.player_foot))
-	if elite.guard_phase == "idle" and elite.position.distance_to(game.player_foot) > Guards.SIGHT_RANGE:
+	if elite.guard_phase == "idle" and elite.hitstun_left == 0 and elite.alert_left == 0 and elite.position.distance_to(game.player_foot) > Guards.SIGHT_RANGE:
 		var heading := Vector2.from_angle(weather.elapsed * 0.8)
 		var foot: Vector2 = elite.position
-		elite.position = game.move_world(foot, heading * elite.speed * minf(delta, 0.1) * game.equipment.effects.enemy_speed_scale(elite))
+		elite.position = game.move_enemy(foot, heading * elite.speed * minf(delta, 0.1) * game.equipment.effects.enemy_speed_scale(elite))
 		Guards.step(elite, foot)
 
 func _new_spirit(foot: Vector2) -> void:
@@ -117,7 +117,7 @@ func _lantern_points(id: String) -> Array[Vector2]:
 	for lamp: Vector2 in game.Lighting.LANTERNS.get(id, []) + game.Lighting.WARM.get(id, []):
 		var cell: Vector2i = game.npcs._cell(id, lamp)
 		var foot := grid.get_point_position(cell)
-		if foot.distance_to(lamp) <= 180 and Maps.walkable(id, foot) and not grid.get_point_path(start, cell).is_empty():
+		if not Maps.safe(id, foot, 22) and foot.distance_to(lamp) <= 180 and Maps.walkable(id, foot) and not grid.get_point_path(start, cell).is_empty():
 			points.append(foot)
 	return points
 
@@ -144,11 +144,14 @@ func _tick_night(delta: float) -> void:
 	if foot.distance_to(game.player_foot) < 300 and not game.equipment.effects.paralyzed(spirit):
 		var away: Vector2 = game.player_foot.direction_to(foot)
 		var distance: float = 130.0 * minf(delta, 0.1) * game.equipment.effects.enemy_speed_scale(spirit)
-		spirit.position = game.move_world(foot, away * distance, true)
+		spirit.position = game.move_enemy(foot, away * distance, true)
 	Guards.step(spirit, foot)
 
 func tick(delta: float) -> void:
-	if game.arena.active or game.finished or game._paused() or delta <= 0.0: return
+	if game.arena.active or game.boss_room.active or game.finished or game._paused() or delta <= 0.0: return
+	if game.in_safe_zone():
+		spirit = {}
+		return
 	_tick_night(delta)
 	if elite.is_empty():
 		progress += delta
@@ -204,6 +207,7 @@ func play_visible() -> Array:
 	return result
 
 func draw_world() -> void:
+	if game.boss_room.active: return
 	var canvas: Control = game.world_canvas
 	if not spirit.is_empty() and game.fog.in_sight(spirit.position):
 		var foot: Vector2 = spirit.position
@@ -259,12 +263,17 @@ func restore(value: Dictionary) -> void:
 	spirit = {}
 	warning = 0
 	if value.is_empty(): return
-	if not value.spirit.is_empty():
+	if not value.spirit.is_empty() and not Maps.safe(game.region, value.spirit.position):
 		_new_spirit(value.spirit.position)
 		spirit.hp = value.spirit.hp
 		spirit.left = float(value.spirit.left)
 	if not value.elite.is_empty():
-		_new_elite(value.elite.region, value.elite.position, value.elite.affix)
+		var region: String = value.elite.region
+		var foot: Vector2 = value.elite.position
+		if Maps.safe(region, foot, 22):
+			if region in Maps.TOWNS: region = "quarry"
+			foot = game._free_point(region, game.loot_rng, game.states[region].enemies + game.get_node("Chests").regions[region], 90.0)
+		_new_elite(region, foot, value.elite.affix)
 		elite.hp = value.elite.hp
 		elite.cooldown = float(value.elite.cooldown)
 		elite.shield = value.elite.shield

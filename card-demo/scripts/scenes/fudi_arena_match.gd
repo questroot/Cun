@@ -7,7 +7,7 @@ class ArenaClimate extends "res://scripts/scenes/fudi_weather.gd":
 		climates[game.region] = "clear"
 		add_child(clouds)
 
-const FLOOR := Rect2(300, 195, 960, 365)
+const FLOOR := Rect2(320, 315, 960, 365)
 const LANTERN := preload("res://assets/fudi/lantern.png")
 var host
 var challenge: String
@@ -24,6 +24,7 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	var source = host.game
 	mouse_combat = source.mouse_combat
+	smooth_graphics = source.smooth_graphics
 	hard_mode = source.hard_mode
 	hints_seen = Hint.STOVE | Hint.EQUIPMENT | Hint.ARTS | Hint.EVADE
 	for key: String in source.cooldowns: cooldowns[key] = 0.0
@@ -35,6 +36,7 @@ func _ready() -> void:
 	ground.hide()
 	fog.hide()
 	_build_hud()
+	skills.order = source.skills.order
 	minimap.hide()
 	hud_actions.hide()
 	for button: Button in potion_buttons.values(): button.hide()
@@ -55,6 +57,8 @@ func _ready() -> void:
 	add_child(supplies)
 	equipment = Equipment.new()
 	equipment.equipped = source.equipment.equipped.duplicate()
+	equipment.gems.sockets = source.equipment.gems.sockets.duplicate()
+	equipment.outfit_dye = source.equipment.outfit_dye
 	add_child(equipment)
 	equipment.set_process_input(false)
 	equipment.hide()
@@ -69,7 +73,8 @@ func _ready() -> void:
 
 func _build_clock() -> void:
 	clock = UI.label("", 23, Color("#ffdf96"))
-	clock.position = Vector2(690, 24)
+	clock.position = Vector2(1040, 78)
+	clock.z_index = 5
 	add_child(clock)
 	var button := UI.button("暂停 / 退赛    Esc", _toggle_pause)
 	button.position = Vector2(1030, 22)
@@ -102,7 +107,7 @@ func control(key: int) -> void:
 		_toggle_pause()
 	elif not _paused():
 		if key == KEY_SPACE: _dodge()
-		if ATTACK_KEYS.has(key): _request_attack(ATTACK_KEYS[key])
+		if ATTACK_KEYS.has(key) or (mouse_combat and combat.MOUSE_KEYS.has(key)): combat.skill_key(key)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton: super._unhandled_input(event)
@@ -120,11 +125,10 @@ func _next_wave() -> void:
 		equipment.effects.clear_transients()
 		enemy_feedback.clear()
 		player_ailments.clear()
-		charms.mirror_left = 0
 		model.reset_strike()
 		_clear_combo()
 		rewards.announce("连战补给", "回复 50 生命和全部法力")
-	player_foot = Vector2(570, 380)
+	player_foot = Vector2(590, 500)
 	model.position = player_foot
 	facing = Vector2.RIGHT
 	var ids: Array = host.members(challenge)
@@ -132,7 +136,7 @@ func _next_wave() -> void:
 	wave += 1
 	bosses.bosses.clear()
 	for i in ids.size():
-		var home := Vector2(955, 380) if ids.size() == 1 else Vector2(835 + i * 316, 342 + i * 126)
+		var home := Vector2(975, 500) if ids.size() == 1 else Vector2(855 + i * 316, 462 + i * 126)
 		bosses.bosses[ids[i]] = bosses.new_boss(ids[i], home)
 	bosses.enter_region()
 	_refresh_ui()
@@ -190,8 +194,8 @@ func _draw_world() -> void:
 		canvas.draw_rect(Rect2(x - 4, 42, 22, 9), Color("#9f7759"))
 	canvas.draw_rect(Rect2(0, 66, VIEW_SIZE.x, 6), Color("#5a4141"))
 	canvas.draw_rect(Rect2(0, 106, VIEW_SIZE.x, 6), Color("#5a4141"))
-	for x in [158, 1402]:
-		for y in [121, 467]:
+	for x in [178, 1422]:
+		for y in [241, 587]:
 			var lamp := Vector2(x, y)
 			for r in [100, 67, 44]: canvas.draw_circle(lamp, r, Color("#ffc67b10"))
 			canvas.draw_texture_rect(LANTERN, Rect2(lamp - Vector2(64, 72), Vector2(128, 192)), false)
@@ -199,7 +203,7 @@ func _draw_world() -> void:
 	canvas.draw_rect(FLOOR.grow(40), Color("#364756"))
 	for row in 6:
 		for col in 13:
-			canvas.draw_rect(Rect2(260 + col * 80, 155 + row * 74, 78, 72), Color("#3b4e5d") if (row + col) % 2 else Color("#3a4a59"))
+			canvas.draw_rect(Rect2(280 + col * 80, 275 + row * 74, 78, 72), Color("#3b4e5d") if (row + col) % 2 else Color("#3a4a59"))
 	var gold := Color("#e6c487a0")
 	for inset in [-26, -18, 0]:
 		canvas.draw_rect(FLOOR.grow(-inset), gold, false, 2)

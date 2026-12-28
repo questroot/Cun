@@ -8,9 +8,12 @@ const NAMES := {"zhu-shen":"祝婶", "a-jian":"阿缄", "wen-yan":"温砚", "lu-
 const TITLE := "第十一双筷子"
 const RETURN := 30
 const COMPLETE := 31
+const ECHO_TIME := 1.1
 
 var game
 var step := -1
+var active: bool:
+	get: return step >= 0 and step < COMPLETE
 var reviewing := false
 var pages: Array
 var page := 0
@@ -25,6 +28,7 @@ var next_button: Button
 var close_button: Button
 var record_close: Button
 var original_rect: Rect2
+var site_echoes: Array[Dictionary] = []
 
 func _ready() -> void:
 	game = get_parent()
@@ -74,13 +78,14 @@ func _ready() -> void:
 		skin.border_color = Color("#e7b46c")
 		button.add_theme_color_override("font_color", Color("#fff1bf"))
 	game.dialogue.visibility_changed.connect(_restore)
+	game.world_canvas.draw.connect(_draw_echoes)
 
 func target() -> Dictionary:
-	if step == COMPLETE: return {}
+	if not active: return {}
 	var region := "grove"
 	var site := 0
-	var label := "旧灶台 · 找祝婶接取主线" if step < 0 else "旧灶台 · 带拾一回去见祝婶"
-	if step >= 0 and step < RETURN:
+	var label := "旧灶台 · 带拾一回去见祝婶"
+	if step < RETURN:
 		region = Text.CHAPTERS[step / 3].region
 		site = step % 3
 		label = "第%d章 · 调查%s" % [step / 3 + 1, Maps.MAPS[region].sites[site][0]]
@@ -88,7 +93,9 @@ func target() -> Dictionary:
 
 func summary() -> String:
 	var lines := PackedStringArray(["[color=#ffda95]主线 · %s[/color]" % TITLE])
-	if step == COMPLETE:
+	if step < 0:
+		lines.append("青岚灶街 · 旧灶台 · 找祝婶接取主线  [E]")
+	elif step == COMPLETE:
 		lines.append("已完结 · 拾一在灶街签收了那双筷子。")
 	else:
 		var goal := target()
@@ -105,6 +112,9 @@ func scene_name(index: int) -> String:
 	return "第%d章 · %s · %s" % [index / 3 + 1, chapter.title, Maps.MAPS[chapter.region].sites[index % 3][0]]
 
 func present(index: int) -> void:
+	if step < 0:
+		if game.region == "grove" and index == 0: _open(step)
+		return
 	if step == COMPLETE: return
 	var goal := target()
 	if game.region == goal.region and Maps.site_position(game.region, index) == goal.point:
@@ -165,7 +175,9 @@ func advance() -> bool:
 		_show_page()
 		return true
 	if not reviewing:
+		var site := Maps.site_position(game.region, step % 3)
 		step += 1
+		if step < COMPLETE: _light_site(site)
 		if step == COMPLETE:
 			game.rewards.announce("主线完结", TITLE)
 			if game.book.tracked == "main": game.book.tracked = ""
@@ -175,6 +187,44 @@ func advance() -> bool:
 		game.world_canvas.queue_redraw()
 		game.persistence.request_save()
 	return false
+
+func _light_site(site: Vector2) -> void:
+	var goal := target()
+	var destination: Vector2 = goal.point
+	if goal.region != game.region:
+		# Chapters run clockwise. Refuge and Snowridge use this gate for the first of two hops.
+		var region: Dictionary = Maps.MAPS[game.region]
+		destination = region.exits[1][1] * region.size
+	site_echoes.append({"point": site, "direction": site.direction_to(destination), "left": ECHO_TIME})
+	game.sound_requested.emit("chime")
+
+func tick(delta: float) -> void:
+	for i in range(site_echoes.size() - 1, -1, -1):
+		site_echoes[i].left -= delta
+		if site_echoes[i].left <= 0: site_echoes.remove_at(i)
+
+func _draw_echoes() -> void:
+	var canvas: Control = game.world_canvas
+	for echo: Dictionary in site_echoes:
+		var progress := 1.0 - float(echo.left) / ECHO_TIME
+		var center: Vector2 = echo.point - Vector2(0, 34)
+		var direction: Vector2 = echo.direction
+		var radius := lerpf(18, 96, 1 - pow(1 - progress, 3))
+		var glow := Color("#ffba48", (1 - progress) * 0.22)
+		# Foreshorten the ring so even its outer edge stays above the interaction label.
+		canvas.draw_set_transform(center, 0, Vector2(1, 0.5))
+		canvas.draw_circle(Vector2.ZERO, radius * 0.78, glow)
+		canvas.draw_arc(Vector2.ZERO, radius, 0, TAU, 44, glow, 9)
+		canvas.draw_arc(Vector2.ZERO, radius, 0, TAU, 44, Color("#ffe299", 1 - progress), 3)
+		canvas.draw_set_transform(Vector2.ZERO)
+		for i in 7:
+			var t := progress - 0.055 * i
+			if t <= 0.0: continue
+			var point := center + direction * (180 * t) + direction.orthogonal() * sin(8 * t + i * 2.4) * 20
+			point = point.snapped(Vector2.ONE * 2.5)
+			var alpha := smoothstep(0, 0.08, t) * smoothstep(0, 0.25, 1 - progress)
+			canvas.draw_circle(point, 9, Color("#ffb328", alpha * 0.24))
+			canvas.draw_rect(Rect2(point - Vector2(2.5, 2.5), Vector2(5, 5)), Color("#fff4a2", alpha))
 
 func _restore() -> void:
 	if game.dialogue.visible or not layout.visible: return

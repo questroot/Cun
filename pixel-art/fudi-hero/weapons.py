@@ -165,7 +165,7 @@ def forge(name):
         s.rect(30,16,34,58,0)
         s.rect(31,17,33,57,7)
         s.line(31,18,31,56,8)
-        s.polygon([(15,29),(19,17),(28,12),(32,1),(36,12),(46,17),(51,29),(40,23),(37,29),(32,24),(27,30),(24,23)],0)
+        s.polygon([(15,28),(19,17),(28,12),(32,1),(36,12),(46,17),(51,29),(40,23),(37,29),(32,24),(27,30),(24,23)],0)
         s.polygon([(17,26),(20,18),(30,12),(32,4),(35,13),(44,17),(49,26),(39,20),(32,24),(25,20)],8)
         s.polygon([(18,24),(23,18),(28,16),(32,20),(35,15),(44,19),(48,25),(39,21),(37,26),(32,23),(27,27),(25,21)],7)
         s.line(20,17,30,12,10)
@@ -173,7 +173,7 @@ def forge(name):
         s.line(32,4,32,12,10)
         s.line(19,18,17,25,10)
         for y in [21,33,47,85,95]:
-            s.polygon([(26,y+1),(29,y+2),(34,y-2),(38,y-3),(35,y+1),(31,y+4)],6)
+            s.polygon([(26,y+1),(30,y),(34,y-2),(38,y-3),(38,y-1),(35,y+1),(31,y+4),(27,y+3)],6)
             s.line(28,y+2,34,y-1,8)
             s.line(34,y-1,36,y-2,9)
         s.circle(32,16,4,0)
@@ -208,16 +208,43 @@ def forge(name):
         s.circle(32,52,2,7)
         s.line(32,51,32,53,9)
         s.px(32,51,10)
-    return s.composite()
+    image = s.composite()
+    if name == "w05":
+        canvas = Image.new("RGBA", (144, 144))
+        canvas.paste(image, (40, 8))
+        image.info["polearm"] = scale2x(scale2x(canvas))
+    return image
+
+
+def scale2x(src):
+    # Preserve palette and hard alpha at the forked blade and the one-pixel burrs.
+    width, height = src.size
+    dst = Image.new("RGBA", (width*2, height*2))
+    pixels, out = src.load(), dst.load()
+    for y in range(height):
+        for x in range(width):
+            center = pixels[x, y]
+            up, down = pixels[x, max(0, y-1)], pixels[x, min(height-1, y+1)]
+            left, right = pixels[max(0, x-1), y], pixels[min(width-1, x+1), y]
+            edge = up != down and left != right
+            out[x*2, y*2] = up if edge and left == up else center
+            out[x*2+1, y*2] = up if edge and right == up else center
+            out[x*2, y*2+1] = down if edge and left == down else center
+            out[x*2+1, y*2+1] = down if edge and right == down else center
+    return dst
+
 
 def held(weapon, delta, scale):
-    unit = delta/abs(delta)
+    angle = -degrees(phase(delta/abs(delta)))-90
+    size = 2 * round(72*scale)
+    if "polearm" in weapon.info:
+        src = weapon.info["polearm"].rotate(angle, Image.Resampling.NEAREST)
+        return src.resize((size, size), Image.Resampling.NEAREST)
     src = Image.new("RGBA", (144,144))
     src.paste(weapon, (40,8))
-    size = 2 * round(72*scale)
     if size != 144:
         src = src.resize((size,size),Image.Resampling.NEAREST)
-    return src.rotate(-degrees(phase(unit))-90,Image.Resampling.NEAREST)
+    return src.rotate(angle,Image.Resampling.NEAREST)
 
 
 def wield(canvas, hand, delta, weapon):

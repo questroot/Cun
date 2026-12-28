@@ -19,16 +19,56 @@ const REWARDS := {
 	"changdaozhe": {"crystal": 2, "spirit_stone": 1, "memory_sand": 2},
 }
 const DEFINITIONS := {
-	"lu-yan": {"name":"路盐", "region":"causeway", "site":0, "tone":"blue", "quest":"这趟不能空车", "intro":"旧路还能走，地址就不能丢。替我核对驿亭与邮局的留言，给未送达的货物找一个能被认领的去处。", "done":"寄存路线记下了。下一趟，车上给代送物品留一个位置。", "needs":[["causeway",0],["post",2]]},
-	"jin-suanpan": {"name":"金算盘", "region":"post", "site":2, "tone":"yellow", "quest":"没有标价的东西", "intro":"寄存物不能直接视为无主货物。请核对收信巷与留言墙，先确认还有谁在寻找。", "done":"已补录认领线索。此批寄存物继续保管，不列入出售。", "needs":[["post",1],["post",2]]},
-	"shen-heng": {"name":"沈衡", "region":"refuge", "site":0, "tone":"red", "quest":"谁先用上这条路", "intro":"先弄清救援营缺什么，再安排运输。请核对营地与中继塔的登记，把可核实的需求带回来。", "done":"调度依据已留档。救援运力单列，谁都能来查安排的理由。", "needs":[["refuge",0],["refuge",1]]},
-	"luo-zhu": {"name":"洛铸", "region":"kilnwood", "site":1, "tone":"yellow", "quest":"锤子先落在哪里", "intro":"工具先给救援用。去旧炭窑与修复工坊核对材料和承重记录，再谈该怎么下锤。", "done":"这份记录够清楚。先做支撑，再开通道，旁边的人得站稳。", "needs":[["kilnwood",1],["quarry",0]]},
-	"ye-ting": {"name":"叶汀", "region":"grove", "site":1, "tone":"yellow", "quest":"三次好转之后", "intro":"好转不等于石化已经解除。请看过街坊药圃与旧渠药棚的记录，替照护区核对药草和饮食安排。", "done":"饮食、药物与陪护各有记录。我们先照顾醒来的人，不把缓解症状说成复苏。", "needs":[["grove",1],["wetland",0]]},
-	"qiao-huang": {"name":"乔簧", "region":"ruins", "site":1, "tone":"yellow", "quest":"多出来的零件", "intro":"先别急着给我换零件！去接入台与维护备份库核对原始记录，修好的设备也要让后来的人接着修。", "done":"重复部件记清楚了。能安全工作的结构，比所谓唯一的原装答案要紧。", "needs":[["ruins",0],["ruins",1]]},
-	"cen-chi": {"name":"岑尺", "region":"snowridge", "site":2, "tone":"blue", "quest":"地图之外的一条街", "intro":"旧图不能替代今天的测量。核对霜脊信标与望远台，把返程路线和仍待确认的位置一起带回来。", "done":"图上没有的，已经补上。未确认的地方继续留白，不把未知画成安全。", "needs":[["snowridge",1],["snowridge",2]]},
-	"xie-tingzhou": {"name":"谢停舟", "region":"wetland", "site":1, "tone":"red", "quest":"醒来之前，请先敲门", "intro":"我替他们留灯，不能替他们回答。请核对雨灯渡口与避雨长亭的留言，把等候的人与留下的话一同记住。", "done":"姓名与留言都留好了。下一次商量复苏时，让这些声音也能被听见。", "needs":[["wetland",1],["wetland",2]]},
-	"wen-zhou": {"name":"闻昼", "region":"archive", "site":0, "tone":"red", "quest":"神谕的三个版本", "intro":"一句话从哪里来，比谁说得更响更要紧。去索引台与署名校验室核对版本，别把缺页用推测补齐。", "done":"异文分别存档。眼前的决定，不能交给一份来源不明的抄本。", "needs":[["archive",0],["archive",2]]},
-	"changdaozhe": {"name":"长祷者", "region":"", "site":0, "tone":"blue", "quest":"有人回答了我", "intro":"我听见许多声音。请核对渡口的留灯与档案馆的异本，分清哪些是记忆，哪些仍需查证。", "done":"这些声音可以并存。未查明的，我会说还不知道。", "needs":[["wetland",1],["archive",1]]},
+	"lu-yan": {"name":"路盐", "region":"causeway", "site":0, "tone":"blue", "quest":"这趟不能空车", "needs":[["causeway",0],["post",2]],
+		"intro": "我娘以前赶车，车辕底下总绑一把空凳，说是给半路走不动的人坐。如今桥断了，我想把凳子捎回她那条街。替我去换马驿亭对对旧路，再看看寻人墙上谁还认得那块门牌。",
+		"hint": "别光抄大路名。驿亭册子边上那些小箭头，都是我们赶车人绕过的坑。",
+		"done": "门牌还在！我把凳子绑回车辕底下了。明儿先送寄存的东西，路上谁累了，拍两下车板我就停。",
+		"after_step": 30, "revisit": "你看这凳子，卸下来横着一卡，跟担架一样宽。上回我和岑尺就是拿它，一寸一寸量完北窑下头那段石坡的。"},
+	"jin-suanpan": {"name":"金算盘", "region":"post", "site":2, "tone":"yellow", "quest":"没有标价的东西", "needs":[["post",1],["post",2]],
+		"intro": "有人出三倍价钱买我柜里那只旧饭盒。盖上有个小牙印，我小时候也爱这么咬。劳你看看静默收信巷的门牌，再翻翻寻人墙，看看谁家还惦记着它。",
+		"hint": "记得抄门牌，别替人拆信。盒盖上那排牙印，等认领的人自己说。",
+		"done": "门牌对上了，屋主人还在巷里，石化着呢。我把价签撕了，换张寄存条。保管钱？一只空饭盒，能占我多大地方。",
+		"after_step": 6, "revisit": "运那只豁口铜碗花的八文钱，我又查了一次。账页背面画了九只瓷碗，就它有把手。八文钱搁在那里，我一翻账就想起它的声音。"},
+	"shen-heng": {"name":"沈衡", "region":"refuge", "site":0, "tone":"red", "quest":"谁先用上这条路", "needs":[["refuge",0],["refuge",1]],
+		"intro": "我当调度头一天，先把满载的车放过去了，空担架堵在坡下，抬担架的人站了一宿。你去营门和中继塔替我抄两张表，我得知道谁在等车，谁在等路。",
+		"hint": "营里按床位记，塔上按人名记。一个人换了床，最容易在我手上排两趟车。",
+		"done": "两张表摊开一对，这趟先放担架。空车走左边，载人的从右边下坡。名单我钉在营门口，排错了就来敲我的窗。",
+		"after_step": 14, "revisit": "那晚八点零四，我挨张床摸过去，十床被子都是凉的。天亮拾一站到我跟前，我又催他报人数。现在有人到营，我先给他搬把椅子。"},
+	"luo-zhu": {"name":"洛铸", "region":"kilnwood", "site":1, "tone":"yellow", "quest":"锤子先落在哪里", "needs":[["kilnwood",1],["quarry",0]],
+		"intro": "我第一回修窑，嫌门梁碍事，抽了一根楔子，差点把底下的人埋了。如今温师傅的石像还抱着工具箱。替我去旧炭窑看梁，再到他工坊找找那把短尺的刻度。",
+		"hint": "看尺背，温师傅用锉刀划了两道。上头量门梁，下头量站在梁底下的人。",
+		"done": "照你抄的尺寸，两根撑杆就够。我把锤柄裹了布，先给师傅脚下垫稳木楔，省得敲一下，工具箱跟着颤一下。",
+		"after_step": 24, "revisit": "我朝北窑那只铜碗举了半天锤，还是收起来了。师傅留的那道细缝，刚好能让走夜路的人隔着雨声认出它。"},
+	"ye-ting": {"name":"叶汀", "region":"grove", "site":1, "tone":"yellow", "quest":"三次好转之后", "needs":[["grove",1],["wetland",0]],
+		"intro": "照护簿上连写三回好转，家属都送鞋来了。好转的是守夜人的咳嗽，床上那人还石化着。帮我对一对药圃的菜账和药棚的便条，好吗？",
+		"hint": "药棚里那张纸沾过汤，朝亮处举一举，就能看清谁喝汤、谁领药了。",
+		"done": "我把名字写在每张方子最上头，另添一栏给守夜人。你瞧，那双鞋底下多了张小纸条，写着哪只脚爱磨后跟。",
+		"after_step": 31, "revisit": "拾一叫我在菜账上写怕水。我问汤也算吗？他想了好一会儿，说汤得装在碗里。门边那张宽凳，我给他擦干了。"},
+	"qiao-huang": {"name":"乔簧", "region":"ruins", "site":1, "tone":"yellow", "quest":"多出来的零件", "needs":[["ruins",0],["ruins",1]],
+		"intro": "看见这只沾油的袖口没？我每回伸手进去，都能摸着两根一模一样的轴。上回我拆了一根，差点丢饭碗。你去灵泉接入台和维护备份库瞧瞧，它俩到底各管哪一头？",
+		"hint": "接入台上有两只油杯。要是备份库里也画了两只，我就得多备一壶油了。",
+		"done": "哈，两根轴，一根录来话，一根录咱们的回话！我把两只油杯刻成一进一回。下一任接手，光用指头摸也分得清。",
+		"after_step": 12, "revisit": "抄本上少了七分钟，回话轴上的蜡带却连着。我拿放大镜追着那道细纹，看得两眼发花。得亏当年让陆见微追了三条街，把它装了回去。"},
+	"cen-chi": {"name":"岑尺", "region":"snowridge", "site":2, "tone":"blue", "quest":"地图之外的一条街", "needs":[["snowridge",1],["snowridge",2]],
+		"intro": "我给送药的画过一条近路。人家推着车回来，说我图上那条街，末尾有九级台阶。我只量了脚下，没量车轮。替我从霜脊信标走到望远台，记记哪儿能让两个人并肩过。",
+		"hint": "试试蹲下来瞧。人站着能看见的路牌，躺在担架上的人未必看得见。",
+		"done": "并肩走得过的地方，我都描了双线。那九级台阶旁也添了一条虚线，等我推着药车亲自走通，再把它描实。",
+		"after_step": 30, "revisit": "霜脊、北窑、石坡、渡口，这段路我描实了。你问救援队后来走了哪条？我也在等他们回来，亲手往图上添这一笔。"},
+	"xie-tingzhou": {"name":"谢停舟", "region":"wetland", "site":1, "tone":"red", "quest":"醒来之前，请先敲门", "needs":[["wetland",1],["wetland",2]],
+		"intro": "我娘还醒着的时候，最烦我不敲门就闯进去。她石化后，我夜夜去换灯，还是先敲三下。渡口和长亭也有人留过话，你替我看看，他们想让灯挂在哪一边？",
+		"hint": "别漏了长亭梁下那张菜单。上头沾着油，留的话却比我那盏灯亮。",
+		"done": "晚到也留饭。好，我把灯挂到门外，过路人能照见这几个字，屋里的人也能安静歇着。今夜我照旧先敲三下。",
+		"after_step": 18, "revisit": "答应拾一的破缸找着了。等来年落第一场雨，我就把莲子种下去，搁在窗台边，让我娘也能看见。"},
+	"wen-zhou": {"name":"闻昼", "region":"archive", "site":0, "tone":"red", "quest":"神谕的三个版本", "needs":[["archive",0],["archive",2]],
+		"intro": "这句神谕，我抄过三遍。头一遍写等，第二遍写走，第三遍那张纸叫雨泡花了。偏偏有人拿着我的字，要替石化的人搬家。请你查查索引台和署名校验室，我当初抄的是谁的本子？",
+		"hint": "认我的笔迹有个窍门。凡是抄不清的字，我都在旁边点个小圈。",
+		"done": "原来三张纸有两个底本。我把它们分开装订，另夹一页写清哪几个字是我添的。搬家的事，先把屋主自己留的话找齐。",
+		"after_step": 27, "revisit": "那份急报，我把折起来的报头摊平了。霜脊信标四个字，一个也不能裁。往后我给人抄信，头一行先念给他听。"},
+	"changdaozhe": {"name":"长祷者", "region":"", "site":0, "tone":"blue", "quest":"有人回答了我", "needs":[["wetland",1],["archive",1]],
+		"intro": "我挑着货担走夜路，怕黑，就边走边哼。昨夜哼到一半，水底下竟有人接了下一句。劳你看看雨灯渡口留了什么，再去异本保管库瞧瞧，旧时也有人听过吗？",
+		"hint": "若两份抄本说得不一样，两份都带给我。我这副担子，一边正好挂一本。",
+		"done": "渡口有人留灯，抄本里却找不着那句曲子。今晚我还走这条路，唱到那儿就停一停。万一有人在等着接呢？",
+		"after_step": 29, "revisit": "前几日听见两声脆响，末尾拖了个长音。隔了半晌，远处多了一声闷的。我把货担搁在地上，轻轻回了一下。"},
 }
 var game
 var rng := RandomNumberGenerator.new()
@@ -98,23 +138,12 @@ func _ready() -> void:
 		marker.position = Vector2(0, -155)
 		marker.scale = Vector2(2, 2)
 		actor.add_child(marker)
-		var label := Label.new()
-		label.name = "NameLabel"
-		label.text = DEFINITIONS[id].name
-		label.position = Vector2(-90, 5)
-		label.size = Vector2(180, 24)
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", 17)
-		label.add_theme_color_override("font_color", Color("#fff1cc"))
-		label.add_theme_color_override("font_outline_color", Color("#19232d"))
-		label.add_theme_constant_override("outline_size", 5)
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		actor.add_child(label)
 		game.world_canvas.add_child(actor)
 		actors[id] = actor
 	wander_region = Maps.IDS[rng.randi_range(0, Maps.IDS.size() - 1)]
 	wander_foot = _grid_point(wander_region, Maps.MAPS[wander_region].spawn * Maps.MAPS[wander_region].size)
 	visited_regions.append(wander_region)
+	game.world_canvas.draw.connect(_draw_names)
 	game.tools.atlas.set_meta("wander_provider", wander_rumor)
 	game.minimap.draw.connect(draw_minimap)
 	refresh()
@@ -128,15 +157,12 @@ func task_state(id: String) -> String:
 		if not game.states[need[0]].visited[int(need[1])]: return "active"
 	return "ready"
 
-func marker_kind(id: String) -> String:
-	return "exclamation" if task_state(id) == "available" else "question"
-
 func _process(delta: float) -> void:
 	if game.is_processing(): tick(delta)
 	refresh()
 
 func tick(delta: float) -> void:
-	if delta <= 0 or game._paused() or game.finished: return
+	if delta <= 0 or game.boss_room.active or game._paused() or game.finished: return
 	clock += minf(delta, 0.1)
 	if game.region == "grove" and game.interiors.state.grove >= 3:
 		_deliver_herbs(minf(delta, 0.1))
@@ -256,21 +282,27 @@ func position_of(id: String) -> Vector2:
 func refresh() -> void:
 	for id: String in actors:
 		var actor: Node2D = actors[id]
-		actor.visible = region_of(id) == game.region
+		actor.visible = not game.boss_room.active and region_of(id) == game.region
 		if not actor.visible: continue
 		actor.position = position_of(id)
 		actor.z_index = 3 if actor.position.y >= game.player_foot.y else 1
 		var marker: Sprite2D = actor.get_node("QuestMarker")
 		var state := task_state(id)
-		marker.visible = state != "complete"
+		marker.visible = state in ["active", "ready"]
 		if marker.visible:
-			var key := "%s-%s" % [DEFINITIONS[id].tone, marker_kind(id)]
+			var key := "%s-question" % DEFINITIONS[id].tone
 			if marker.get_meta("art_key", "") != key:
 				marker.texture = load("res://assets/ui/quest-markers/%s.png" % key)
 				marker.set_meta("art_key", key)
 			marker.modulate = Color(0.65, 0.65, 0.65, 0.8) if state == "active" else Color.WHITE
 			marker.position.y = -155 + floorf(sin(clock * 2.8) * 2)
 	game.model.z_index = 2
+
+func _draw_names() -> void:
+	if game.boss_room.active: return
+	for id: String in actors:
+		if region_of(id) == game.region:
+			game.draw_interaction(position_of(id), DEFINITIONS[id].name, game.focus.get("npc_id") == id)
 
 func interaction_target() -> Dictionary:
 	var result := {}
@@ -294,7 +326,10 @@ func talk(id: String) -> void:
 		for item: String in REWARDS[id]:
 			game.inventory[item] += REWARDS[id][item]
 		game.rewards.announce("完成委托", config.quest)
-	var message: String = config.done if tasks[id] == "complete" else config.intro
+	var message: String = config.intro
+	if state == "active": message = config.hint
+	if state == "ready" or state == "complete": message = config.done
+	if state == "complete" and game.main_quest.step >= config.after_step: message = config.revisit
 	game.dialogue_text.text = "%s：“%s”\n\n调查进度\n%s" % [config.name, message, progress_text(id)]
 	var rewards := PackedStringArray()
 	for item: String in REWARDS[id]:
@@ -318,7 +353,7 @@ func progress_text(id: String) -> String:
 	return "；".join(parts)
 
 func journal_lines() -> Array[String]:
-	var lines: Array[String] = ["\n人物委托 · 红色主线 / 黄色人物 / 蓝色探索；！可接取，暗？进行中，亮？可回报"]
+	var lines: Array[String] = ["\n人物委托 · 红色主线 / 黄色人物 / 蓝色探索 · 暗？进行中，亮？可回报"]
 	for id: String in tasks:
 		if tasks[id] == "available": continue
 		var state := task_state(id)
@@ -342,5 +377,6 @@ func play_visible() -> Array:
 		# Only fully drawn actors; never expose other maps, routes or unaccepted text.
 		if not game.ARENA.encloses(bounds): continue
 		var state := task_state(id)
-		result.append({"name":DEFINITIONS[id].name, "x":foot.x, "y":foot.y, "kind":"npc", "head_marker":"无" if state == "complete" else "%s色%s%s" % [{"red":"红", "yellow":"黄", "blue":"蓝"}[DEFINITIONS[id].tone], "！" if state == "available" else "？", "（暗）" if state == "active" else ""], "interaction":"靠近按E交谈"})
+		var named: bool = game.player_foot.distance_to(world) < 140 and (game.focus.is_empty() or game.focus.get("npc_id") == id)
+		result.append({"name":DEFINITIONS[id].name if named else "旅人", "x":foot.x, "y":foot.y, "kind":"npc", "head_marker":"%s色？%s" % [{"red":"红", "yellow":"黄", "blue":"蓝"}[DEFINITIONS[id].tone], "（暗）" if state == "active" else ""] if state in ["active", "ready"] else "无", "interaction":"靠近按E交谈"})
 	return result

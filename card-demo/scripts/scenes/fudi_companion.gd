@@ -2,6 +2,7 @@ extends Node
 
 const UI = preload("res://scripts/scenes/exploration_style.gd")
 const Cat = preload("res://scripts/scenes/fudi_guide_cat.gd")
+const SKILLS := preload("res://assets/fudi/companion-skills.png")
 const OPTIONS := {
 	"cat": ["橘猫", "点亮归航灯", "拾取半径 96，寻宝时轻叫"],
 	"ye-ting": ["叶汀", "回报叶汀委托", "战斗每 25 秒抛出清露药花，回复 18 生命并解灼烧"],
@@ -16,6 +17,12 @@ var cat := Cat.new()
 var route := PackedVector2Array()
 var route_left := 0.0
 var last_find := Vector2.INF
+var bubble_text := ""
+var bubble_left := 0.0
+var bubble_cd := 0.0
+var survey_pulse := 0.0
+var flower_origin := Vector2.ZERO
+var flower_flight := 0.0
 var flower := Vector2.INF
 var heal_left := 25.0
 var hammer_left := 0.0
@@ -23,6 +30,19 @@ var hammer_end := Vector2.ZERO
 
 func _ready() -> void:
 	game = get_parent()
+	game.status_canvas.draw.connect(_draw_flower)
+	game.status_canvas.draw.connect(_draw_bubble)
+
+func say(line: String, force := false) -> void:
+	if bubble_cd > 0 and not force: return
+	bubble_text = line
+	bubble_left = 2.2
+	bubble_cd = 6.0
+
+func warn_ultimate() -> void:
+	if active != "cen-chi": return
+	survey_pulse = 0.9
+	say("快离开红圈！", true)
 
 static func unlocked(id: String, tasks: Dictionary, events: Dictionary) -> bool:
 	if not OPTIONS.has(id): return false
@@ -55,6 +75,7 @@ func select(id: String) -> void:
 	heal_left = 25.0
 	enter_region()
 	refresh()
+	game.hud.refresh_companion()
 	game.fog.explore(game.player_foot, active == "cen-chi")
 	game.minimap.queue_redraw()
 	game.world_canvas.queue_redraw()
@@ -66,13 +87,20 @@ func enter_region() -> void:
 	route.clear()
 	route_left = 0
 	last_find = Vector2.INF
+	bubble_text = ""
+	bubble_left = 0.0
+	bubble_cd = 0.0
+	survey_pulse = 0.9 if active == "cen-chi" else 0.0
+	flower_flight = 0.0
 	flower = Vector2.INF
 	hammer_left = 0
 
 func _treasure() -> Vector2:
 	var best := Vector2.INF
 	var distance := 310.0
-	for item: Dictionary in game.pots.targets + game.get_node("Chests").regions[game.region]:
+	var targets: Array = game.get_node("Chests").regions[game.region]
+	if active == "cat": targets = game.pots.targets + targets
+	for item: Dictionary in targets:
 		if item.get("state", "") == "opened": continue
 		var d: float = game.player_foot.distance_to(item.position)
 		if d < distance and game.fog.in_sight(item.position) and game.visible_world().has_point(item.position):
@@ -82,11 +110,17 @@ func _treasure() -> Vector2:
 
 func _follow(delta: float) -> void:
 	var goal: Vector2 = game.player_foot
-	if active == "cat":
+	if not game.boss_room.active and active in ["cat", "cen-chi"]:
 		var find := _treasure()
 		if find != Vector2.INF:
-			goal = find
-			if find != last_find: game.sound_requested.emit("cat_call")
+			if active == "cat":
+				goal = find
+				if find != last_find:
+					game.sound_requested.emit("cat_call")
+					say("喵！这里有宝！")
+			elif find != last_find:
+				survey_pulse = 0.9
+				say("宝箱，已标在图上。")
 		last_find = find
 	cat.elapsed += delta
 	var before := cat.foot
@@ -107,13 +141,18 @@ func _follow(delta: float) -> void:
 
 func tick(delta: float) -> void:
 	if active.is_empty() or game.finished or game._paused(): return
+	bubble_left = maxf(0.0, bubble_left - delta)
+	bubble_cd = maxf(0.0, bubble_cd - delta)
+	survey_pulse = maxf(0.0, survey_pulse - delta)
+	flower_flight = maxf(0.0, flower_flight - delta)
 	_follow(delta)
 	hammer_left = maxf(0, hammer_left - delta)
 	if active != "ye-ting": return
 	if flower != Vector2.INF and flower.distance_to(game.player_foot) <= 32:
+		if game.player_ailments.has("status-burn"):
+			say("火退了，慢些走。", true)
+		flower_flight = 0.0
 		game.health = mini(100, game.health + 18)
-		game.mailbox.burn_left = 0
-		game.mailbox.exposure = 0
 		game.player_ailments.erase("status-burn")
 		flower = Vector2.INF
 		game.sound_requested.emit("pickup")
@@ -122,6 +161,9 @@ func tick(delta: float) -> void:
 			heal_left -= delta
 			if heal_left <= 0:
 				heal_left = 25
+				say("接好这朵清露花！")
+				flower_origin = cat.foot - Vector2(0, 66)
+				flower_flight = 0.38
 				flower = game.move_world(game.player_foot, game.facing * 58)
 				game.equipment.effects.pulse(flower, "清露药花", Color("#8df9c6"))
 			break
@@ -130,6 +172,7 @@ func hammer(enemy: Dictionary) -> void:
 	if active != "luo-zhu" or enemy.hp <= 0: return
 	hammer_end = enemy.position - Vector2(0, 42)
 	hammer_left = 0.25
+	say("趁现在，补一锤！")
 	game.equipment.effects.secondary_damage(enemy, 24, "洛铸飞锤", Color("#ffcd88"), "", "impact-quake")
 	if enemy.hp > 0: game.get_node("Bosses").damage_poise(enemy, 20, false)
 
@@ -138,22 +181,78 @@ func describe(objects: Array) -> void:
 	game._visible_target(objects, cat.foot, OPTIONS[active][0] + " · 同行", "companion", 32)
 	if flower != Vector2.INF: game._visible_target(objects, flower, "清露药花", "flower", 16)
 
+func _draw_bubble() -> void:
+	if bubble_left <= 0 or not game.fog.in_sight(cat.foot): return
+	var canvas: Node2D = game.status_canvas
+	var font := ThemeDB.fallback_font
+	var width := font.get_string_size(bubble_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 28
+	var alpha := minf(1, bubble_left / 0.35)
+	var center := cat.foot - Vector2(0, 120 if active == "cat" else 198 if active == "ye-ting" else 146)
+	var view: Rect2 = game.visible_world()
+	center.y = maxf(center.y, view.position.y + 24)
+	center.x = clampf(center.x, view.position.x + width * 0.5 + 6, view.end.x - width * 0.5 - 6)
+	var box := Rect2((center - Vector2(width * 0.5, 18)).round(), Vector2(width, 36))
+	var gold := Color("#ecc77e", alpha)
+	canvas.draw_rect(box, Color("#10282e", alpha * 0.94))
+	canvas.draw_rect(box, gold, false, 1.5)
+	var tail := center + Vector2(0, 18)
+	canvas.draw_colored_polygon(PackedVector2Array([tail - Vector2(6, 0), tail + Vector2(6, 0), tail + Vector2(0, 6)]), gold)
+	canvas.draw_string(font, box.position + Vector2(0, 25), bubble_text, HORIZONTAL_ALIGNMENT_CENTER, width, 18, Color("#fff0cc", alpha))
+
+func cat_lift() -> float:
+	if last_find == Vector2.INF or cat.direction.is_zero_approx(): return 0.0
+	return roundf(11.0 * absf(sin(cat.elapsed * 13.0)))
+
+func hammer_angle() -> float:
+	var t := 1.0 - hammer_left / 0.25
+	return signf(hammer_end.x - cat.foot.x) * (0.24 * sin(t * TAU) + 0.08 * sin(t * PI))
+
+func flower_point(t: float) -> Vector2:
+	return flower_origin.lerp(flower - Vector2(0, 12), t) - Vector2(0, 416 * t * (1 - t))
+
+func _draw_flower() -> void:
+	if flower == Vector2.INF or not game.fog.in_sight(flower): return
+	var canvas: Node2D = game.status_canvas
+	var frame := floori(cat.elapsed * 8.0) % 8
+	var pos := flower - Vector2(0, 12 + roundf(sin(cat.elapsed * 5) * 3))
+	if flower_flight > 0:
+		var t := 1.0 - flower_flight / 0.38
+		pos = flower_point(t)
+		for i in range(1, 6):
+			var lag := t - i * 0.05
+			if lag < 0: break
+			canvas.draw_rect(Rect2(flower_point(lag).round(), Vector2.ONE * (7 - i)), Color("#8effbf", 1 - i * 0.15))
+	canvas.draw_texture_rect_region(SKILLS, Rect2(pos - Vector2(32, 32), Vector2(64, 64)), Rect2(frame * 32, 0, 32, 32))
+
 func draw() -> void:
 	if active.is_empty(): return
 	var canvas: Control = game.world_canvas
 	if game.fog.in_sight(cat.foot):
 		if active == "cat":
-			cat.draw(game)
+			cat.draw(game, cat_lift())
 		else:
 			var pos := cat.foot - Vector2(36, 92 + absf(sin(cat.elapsed * 10)) * 4 * int(not cat.direction.is_zero_approx()))
 			canvas.draw_ellipse(cat.foot, 22, 6, Color("#15132799"))
+			if survey_pulse > 0:
+				var t := 1.0 - survey_pulse / 0.9
+				canvas.draw_set_transform(cat.foot, 0, Vector2(1, 0.52))
+				canvas.draw_arc(Vector2.ZERO, 22 + 164 * t, 0, TAU, 48, Color("#66f5ea", 1 - t), 3)
+				for i in 6:
+					var angle := i * TAU / 6 + t
+					canvas.draw_arc(Vector2.ZERO, 28 + 164 * t, angle, angle + 0.32, 6, Color("#ffdc93", 1 - t), 3)
+				canvas.draw_set_transform(Vector2.ZERO)
+			if hammer_left > 0:
+				canvas.draw_set_transform(cat.foot, hammer_angle())
+				pos -= cat.foot
 			canvas.draw_texture_rect(game.npcs.actors[active].get_node("Body").texture, Rect2(pos, Vector2(72, 96)), false)
-		game.draw_field_label(cat.foot + Vector2(0, 20), OPTIONS[active][0] + " · 同行", 15, Color("#96eaca"))
-	if flower != Vector2.INF and game.fog.in_sight(flower):
-		canvas.draw_circle(flower, 21, Color("#58f3b141"))
-		for i in 5: canvas.draw_circle(flower + Vector2.UP.rotated(TAU * i / 5) * 9, 6, Color("#a8ffdb"))
-		canvas.draw_circle(flower, 5, Color("#ffdd6c"))
+			if hammer_left > 0: canvas.draw_set_transform(Vector2.ZERO)
 	if hammer_left > 0:
-		var pos := hammer_end.lerp(cat.foot - Vector2(0, 72), hammer_left / 0.25)
-		canvas.draw_line(pos, pos + Vector2(-14, 23), Color("#c48655"), 5)
-		canvas.draw_rect(Rect2(pos - Vector2(13, 7), Vector2(26, 14)), Color("#f8ce82"))
+		var progress := 1.0 - hammer_left / 0.25
+		for i in range(3, -1, -1):
+			var t := progress - 0.065 * i
+			if t < 0: continue
+			var pos := (cat.foot - Vector2(0, 72)).lerp(hammer_end, t)
+			pos.y -= 168 * t * (1 - t)
+			var frame := floori(t * 8) % 8
+			var tint := Color.WHITE if i == 0 else Color("#ffb751", 0.34 / i)
+			canvas.draw_texture_rect_region(SKILLS, Rect2(pos.round() - Vector2(32, 32), Vector2(64, 64)), Rect2(frame * 32, 32, 32, 32), tint)

@@ -86,6 +86,8 @@ func run_checks() -> void:
 		state.effect = config.pool[0]
 		game.player_foot = approach
 		structures.tick(0.01)
+		game._update_camera()
+		check(not structures.play_visible().has("visible_label"), "远离入口时隐藏建筑词条 " + id)
 		var visits: int = state.visits
 		game.player_foot = game.move_world(game.player_foot, door - game.player_foot)
 		structures.tick(0.01)
@@ -133,15 +135,17 @@ func run_checks() -> void:
 	check(preserved, "走遍十图不会重抽建筑词条")
 	game.get_node("Weather").tick(76)
 	check(structures.states.grove.effect == rolls.grove, "天气切换不重抽建筑词条")
-	game.states.grove.enemies.clear()
+	game.enter_region("quarry")
 	# Exercise melee attacks, projectiles and delayed spells through the normal input path.
 	for effect: String in ["vigor", "weaken", "fragile"]:
 		grant(effect)
+		game.player_foot = Vector2(1800, 1200)
+		game.slash_chain_left = 0.0
 		var expected: Array = [23, 17, 36, 28, 31, 48] if effect == "weaken" else [33, 25, 53, 40, 45, 70]
 		var index := 0
 		for kind: String in ["j", "k", "l", "u", "i", "o"]:
 			var enemy: Dictionary = game.Guards.create(game.player_foot + Vector2(80, 0), "melee").merged({"hp": 500, "max_hp": 500, "flash": 0.0}, true)
-			game.states.grove.enemies = [enemy]
+			game.states.quarry.enemies = [enemy]
 			game.facing = Vector2.RIGHT
 			game.mana = 100
 			game.cooldowns[kind] = 0.0
@@ -154,7 +158,8 @@ func run_checks() -> void:
 				game._tick_projectiles(0.2)
 			check(enemy.hp == 500 - expected[index], "六招直接伤害生效 " + effect + "/" + kind)
 			index += 1
-	game.states.grove.enemies.clear()
+	game.states.quarry.enemies.clear()
+	game.enter_region("grove")
 	for effect: String in ["haste", "heavy"]:
 		grant(effect)
 		var foot: Vector2 = game.player_foot
@@ -202,6 +207,10 @@ func run_checks() -> void:
 	check(game.health == 23, "复苏按真实秒数恢复生命")
 	structures.tick(0.5)
 	check(game.health == 24, "小数帧累积治疗不丢失")
+	structures.active.buff.healing = 0.0
+	for frame in 30:
+		structures.tick(1.0 / 60.0)
+	check(game.health == 25 and structures.active.buff.healing >= 0 and is_zero_approx(structures.active.buff.healing), "复苏连续 30 帧结算后不遗留负数治疗余量")
 	game.health = 99
 	structures.tick(1)
 	check(game.health == 100, "治疗不超过生命上限")

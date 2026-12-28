@@ -12,6 +12,7 @@ func run() -> void:
 		var boss: Dictionary = bosses.bosses[id]
 		check(boss.max_poise == limits[id] and boss.poise == boss.max_poise, "首领初始韧性 " + id)
 		check(bosses.spawn(id, true).max_poise == ceili(limits[id] * 1.2), "险境试炼韧性 " + id)
+	game.boss_room.enter("H02")
 	var deer: Dictionary = bosses.bosses.H02
 	game.player_foot = game.move_world(deer.position, Vector2(-100, 0))
 	game.model.position = game.player_foot
@@ -30,7 +31,7 @@ func run() -> void:
 	check(bosses.banner.text.contains("破防 · 伤×1.5") and bosses.orbs.size() == 2, "显示破防提示并震落两枚光球")
 	game.world_canvas.queue_redraw()
 	await capture("poise")
-	bosses.orbs.append(Maps.MAPS.grove.spawn * Maps.MAPS.grove.size)
+	bosses.orbs.append(game.boss_room.BOUNDS.end - Vector2(32, 32))
 	check(game.play_visible().boss_view.visible_orbs.size() == 2, "游玩工具只展示视野内的金色光球")
 	bosses.orbs.pop_back()
 	game.menu.show()
@@ -60,20 +61,42 @@ func run() -> void:
 	game._damage(deer, 11, "o")
 	check(deer.poise == 40, "引雷削韧42")
 	game.charms.equipped.assign(["quarry", "ruins"])
-	game._damage(deer, 11, "l")
+	var fx = game.equipment.effects
+	game.cooldowns.o = 4.0
+	check(game.attack("l"), "震荡消耗法力后破韧")
+	check(fx.synergy("crag") and fx.execution_ready and game.cooldowns.l == 0 and game.cooldowns.o == 0 and fx.pending.is_empty(), "重锻破韧重置双技能并强化下一次震荡")
 	before = deer.hp
 	game._damage(deer, 11, "k")
 	check(deer.stagger_left == 3.0 and deer.hp == before - 23, "重锻印强化震荡削韧与破防直伤，泉韵印先强化飞弹")
+	deer.position = game.player_foot + Vector2(285, 0)
+	before = deer.hp
+	check(game.attack("l") and not fx.execution_ready and deer.hp == before, "强化震荡首圈不超出225")
+	fx.tick(0.21)
+	check(deer.hp == before, "第二环等待0.22秒")
+	fx.tick(0.02)
+	check(deer.hp == before - 28 and fx.pending.is_empty(), "第二环延伸至285并只追伤一次，不套用破防倍率")
+	await capture("build_crag")
 	game.health = 0
 	game._end_round(false)
 	game.recover_from_defeat()
 	check(deer.hp == deer.max_hp and deer.poise == deer.max_poise and deer.stagger_left == 0 and deer.poise_immune == 0 and bosses.orbs.is_empty(), "重整清空破防状态和光球")
+	game.boss_room.enter("H02")
 	game._damage(deer, 11, "o")
 	check(deer.poise == 65, "重锻印引雷削韧55")
 	game._damage(deer, 11, "p")
 	check(deer.poise == 17, "万影化龙削韧48")
+	game.charms.equipped.clear()
+	game.inventory["w06-falling-crag"] = 1
+	game.equipment.equip_item("w06-falling-crag")
+	game.cooldowns.l = 1.0
+	game.cooldowns.o = 2.0
+	game._damage(deer, 11, "o")
+	check(fx.execution_ready and game.cooldowns.l == 0 and game.cooldowns.o == 0, "陨岳独立激活破韧处决")
+	game.equipment.unequip_slot("weapon")
+	check(not fx.execution_ready, "卸下陨岳清除未用处决")
+	game.enter_region("kilnwood")
 	var chests = game.get_node("Chests")
-	var chest: Dictionary = chests.regions.grove[0]
+	var chest: Dictionary = chests.regions.kilnwood[0]
 	chest.mutated = true
 	chests._start_encounter(chest)
 	game._damage(chest.boss, 11, "o")
@@ -85,6 +108,7 @@ func run() -> void:
 	game.player_foot = field.BRAZIERS[0]
 	field._storm(0.1)
 	check(field.warmth == 65, "寒炉印延长暖意到65秒")
+	game.boss_room.enter("H04")
 	var wing: Dictionary = bosses.bosses.H04
 	field.storm_cooldown = 0
 	field.storm_left = 0.1

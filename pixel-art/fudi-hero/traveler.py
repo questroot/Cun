@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from build import CELL, DODGE, POSES, Sprite, xy
 from weapons import held
+from sequence import parts, sequence
 
 
 # 常服直接使用原色。无损 PNG 的低位记录换装信息，脸、发、手和武器不占用衣料色。
@@ -31,87 +32,7 @@ SILVER = ("#272539", "#46495e", "#697187", "#969fb3", "#c1ccdc", "#e3eaf2", "#ff
 INK = SILVER[0]
 FOOT = 56+88j
 
-# 0–6 深栗短发，7–B 肤色，C–F 唇、眼和颊色。西侧三个朝向镜像复用。
-PORTRAIT = ("#241d29", "#38242a", "#4a2e2c", "#603a31", "#784937", "#995f41", "#b97c50",
-            "#804037", "#b96445", "#df9264", "#f7b979", "#ffda9e",
-            "#a94d39", "#2b1d25", "#975139", "#ee9466")
-HAIR = {
-    0: """     43   3
-   443343332
-  45434554332
- 4524554343332
-344434323232211
- 3332323219212
-2322232129aa91
- 22212129abbba
- 1219829aaddda
-  229a8abbedaa
-  11989abbdbaa9
-   1179aaffaaa
-    0179aaacca
-      789aaaa
-       78889""",
-    1: """     43   3
-   344343332
-  45434554333
- 4524554343432
-344434333223211
- 3332323221212
-232223219129219
- 2221219a9aa9a
- 12192933ab339
-  29a89edabed9
-  19899ddabdd9
-   179affaaff9
-    789aaccaa9
-      89aaaa9
-       78889""",
-    2: """    43   43
-  34334334332
-  454345543332
- 45245543434332
-344434333223221
- 3332323221212
-232223219129212
- 2121299a9a912
- 129933aba33921
-  98aedabbeda9
-  89addab9dda9
-   9affaaaffa
-    9aaccaa9
-     9aaaa9
-      8888""",
-    7: """     43   3
-   343343332
-  45434554333
- 4524554343432
-344434333223211
- 3332323232122
-232223212232212
- 2221212322212
- 122321212219a
-  2122122118a9
-  112122119899
-   1121111789
-    01212178
-      10178
-       177""",
-    6: """    43   43
-  34334334332
-  454345543332
- 45245543434332
-344434333223221
- 3332323232122
-232223212232212
- 2221212322212
- 1223212122321
-  98221221289
-  89122121198
-   112111121
-    0121210
-     10101
-      777""",
-}
+HAND = ("#804037", "#df9264", "#f7b979", "#ffda9e")
 
 
 def sword():
@@ -143,11 +64,23 @@ DRAGON = [
 
 
 def pose(kind, direction, frame, weapon=None):
-    travel = kind in ("idle", "walk")
-    walking = kind == "walk"
+    if kind in ("idle", "walk", "run") or kind == "motion" and frame == 0:
+        return sequence("idle" if kind == "motion" else kind, direction, frame, weapon)
+    travel = kind == "motion"
+    stop = kind == "motion" and 1 <= frame <= 4
+    pivot = kind == "motion" and frame >= 5
+    # Frames 1/2 brake on the right foot, 3/4 on the left. Turn the head
+    # towards the new heading one view before the shoulders and hips.
+    if stop:
+        brace = 1 if frame <= 2 else -1
+        plant = frame in (1, 3)
     dodge = kind == "dodge"
     if travel:
-        turn, lean, drop, reach, height, pitch, lift = 0, 5 if walking else 0, 0, 0, 0, 0, 0
+        turn, lean, drop, reach, height, pitch, lift = 0, 0, 0, 0, 0, 0, 0
+        if stop:
+            lean, drop = (10, 5) if plant else (3, 2)
+        if pivot:
+            lean, drop = 7, 4
     elif kind == "dragon":
         lean, drop, reach, spread, height, off_reach, off_spread, off_height = DRAGON[frame]
         turn = 0
@@ -156,8 +89,10 @@ def pose(kind, direction, frame, weapon=None):
     angle = direction*pi/4
     aim = rect(1, angle)
     yaw = angle+radians(turn*(1 if cos(angle) >= -.01 else -1))
+    if pivot:
+        yaw += (1 if frame == 5 else -1)*pi/4
     facing = rect(1, yaw)
-    view = round(yaw*4/pi) % 8 if kind == "spin" else direction
+    view = round(yaw*4/pi) % 8 if kind == "spin" or pivot else direction
     sx = -1 if view in (3, 4, 5) else 1
     back = view in (5, 6, 7)
     profile = view in (0, 4)
@@ -197,23 +132,24 @@ def pose(kind, direction, frame, weapon=None):
     side = project(facing*1j)
     if profile:
         side -= .33
-    step = [8, 5, 0, -5, -8, -5, 0, 5][frame] if walking else 0
-    bounce = [0, -1, -2, -1, 0, -1, -2, -1][frame] if walking else 0
-    hip = FOOT + forward*lean*.10 + (bounce+drop*.43-29)*1j
+    hip = FOOT + forward*lean*.10 + (drop*.43-29)*1j
     neck = hip + forward*lean*.265 - (16-abs(lean)*.13)*1j
     shoulder = neck+3j
 
     def leg(sign):
         far = sign != near
-        if walking:
-            stride = step*sign
-            raised = [0, 0, 0, 0, 0, 3, 5, 3][(frame+(4 if far else 0))%8]
+        if stop:
+            stride = sign*5 if profile else 0
+            raised = 0
+            if sign != brace:
+                stride += (4 if plant else 2)*(1 if stride > 0 else -1)
+                raised = 3 if plant else 1
+        elif pivot:
+            stride = sign*6
+            raised = 2 if sign == (1 if frame == 5 else -1) else 0
         elif dodge:
             stride = sign*[8, 15, 14, 8][frame]
             raised = [1, 7, 4, 1][frame] if far else 0
-        elif travel:
-            stride = sign*5 if profile else 0
-            raised = 0
         else:
             stride = sign*(11 if kind in ("slam", "dragon") else 8)
             raised = 0
@@ -251,43 +187,22 @@ def pose(kind, direction, frame, weapon=None):
             stamp(ankle-2*sx, " 3444\n 4565541\n244555543\n011111110", BOOTS, sx)
             stamp(ankle+2*sx+1j, " 563\n54432", TOE, sx)
 
+    # Re-articulate the new turnaround on the existing directional skill skeleton.
+    face, coat = parts(view)
+
     def torso():
-        widen = 5 if profile else 7
-        h = 4 if profile else 5
-        disk(hip, h, PANTS[1])
-        line(PANTS[3], 6, hip-h+1, hip+h-1)
-        poly(SHIRT[1], neck-3-2j, shoulder-widen-1, hip-h-1+1j, hip+h+1+1j,
-             shoulder+widen+1, neck+3-2j)
-        poly(SHIRT[4], neck-3-2j, shoulder-widen, hip-h, hip+h-1,
-             shoulder+widen-1, neck+2-2j)
-        line(SHIRT[5], 3, shoulder-widen+3, hip-h+2-3j)
-        line(SHIRT[2], 1, shoulder+widen-1+3j, hip+h-1-2j)
-        # 领襟贴住锁骨，腰扣独立于躯干倾斜，下摆始终跟着骨盆。
-        left = neck-widen+2+1j
-        right = neck+widen-2+1j
-        buckle = hip + (0 if straight else sx*(4 if profile else 2))
-        sternum = (neck+hip)*.5 + (0 if straight else sx*(3 if profile else 1))
-        if back:
-            line(SHIRT[3], 1, shoulder, hip-3j)
-            line(TRIM[3], 1, left+2j, shoulder+3j, right+2j)
-            line(TRIM[5], 1, left+1j, shoulder+2j)
-        else:
-            # 双片胸甲的折面与交领，给素体保留大块浅色。
-            line(SHIRT[3], 1, shoulder-widen+2+3j, sternum+2j, shoulder+widen-2+3j)
-            line(SHIRT[5], 1, shoulder-widen+2+2j, sternum+1j)
-            line(TRIM[3], 1, left, sternum-1j, buckle+2-3j)
-            line(TRIM[5], 1, left-1j, sternum-2j)
-            line(TRIM[2], 1, right+1j, sternum, buckle-3-3j)
-            line(TRIM[5], 1, right, sternum-1j, buckle-3-4j)
-            line(TRIM[6], 1, right-1, right-2+1j)
-        line(SHIRT[2], 3, hip-h-1j, hip+h-1j)
-        line(TRIM[4], 1, hip-h-2j, hip+h-2j)
-        stamp(buckle-2-3j, " 454\n53 32\n 343", TRIM)
-        ink.point(xy(buckle-2j), SHIRT[2])
+        disk(hip, 5, PANTS[1])
+        width = 11 if profile else 15
+        height = round(hip.imag-neck.imag) + 5
+        tunic = coat.resize((width, height), Image.Resampling.NEAREST)
+        for y in range(height):
+            x = neck.real + (hip.real - neck.real) * min(1, y/(height-5))
+            canvas.alpha_composite(tunic.crop((0, y, width, y+1)), (round(x)-width//2, round(neck.imag)+y-1))
 
     def head():
-        p = neck-15j + project(aim if kind != "spin" else facing)*(1+lean*.065)
-        stamp(p-7*sx, HAIR[(4-view)%8 if sx < 0 else view], PORTRAIT, sx)
+        p = neck + project(aim if kind != "spin" else facing)*(1+lean*.065)
+        art = parts(direction)[0] if pivot else face
+        canvas.alpha_composite(art, (round(p.real)-art.width//2, round(p.imag)-16))
         # 颈圈与吊坠共用项链槽。
         line(CHAIN[3], 2, neck-3, neck+1j, neck+3)
         line(COLLAR[5], 1, neck-3, neck, neck+3)
@@ -309,10 +224,20 @@ def pose(kind, direction, frame, weapon=None):
 
     main = -near if kind == "bow" else near
     if travel:
-        grip = hip + side*main*11 + forward*(2-step*.65) + (2-abs(step)*.3)*1j
-        support = hip - side*main*11 + forward*(2+step*.65) + (2-abs(step)*.3)*1j
+        grip = hip + side*main*11 + forward*2 + 2j
+        support = hip - side*main*11 + forward*2 + 2j
         if weapon is not None:
-            grip = shoulder+side*main*10+forward*(11-step*.24)+8j
+            grip = shoulder+side*main*10+forward*11+8j
+            if kind == "motion" and direction in (1, 3) and not pivot:
+                grip += 3*sx + 2j  # Keep the heavy head outside the cheek in three-quarter views.
+        if stop:
+            grip += forward*(3 if plant else 1) - 2j
+            support -= forward*(6 if plant else 2)
+            if straight and weapon is not None:
+                grip += side*main*3
+        if pivot:
+            grip += project(aim)*4-2j
+            support -= forward*6
     elif kind == "dragon":
         # 收拢双掌时从头部两侧向上托起，前后视图也保留清楚的手势。
         across = side*main
@@ -353,7 +278,7 @@ def pose(kind, direction, frame, weapon=None):
         disk(joint, 3, SHIRT[1])
         disk(joint-1j, 3, SHIRT[3 if far else 5])
         segment(joint, elbow, 5, SHIRT, far)
-        segment(elbow, hand, 4, SHIRT, far)
+        segment(elbow, hand, 4, ("#3b232a","#834439","#ab583d","#c6784c","#e29465","#f7b979","#ffdb9e"), far)
         # 肩布与领口同色，铜扣固定在肩峰，随手臂转动。
         sign_x = -1 if joint.real < shoulder.real else 1
         stamp(joint-3*sign_x-3j,
@@ -381,18 +306,22 @@ def pose(kind, direction, frame, weapon=None):
                 delta = side*main*13 + (8*facing.imag+sin(q)*9)*1j
             if travel:
                 delta = (sx if not straight else side.real*main)*10-15j
+                if stop:
+                    delta += (4 if plant else 1)*sx + (3j if plant else 1j)
+                if pivot:
+                    delta += project(aim)*5
             blade(hand, delta)
         wrist = hand+rect(3.5, phase(elbow-hand))
         disk(wrist, 2, CLASP[2])
         disk(wrist-1j, 2, CUFF[4])
         line(CUFF[6], 1, wrist-1-2j, wrist-1j)
-        disk(hand, 2, PORTRAIT[7])
-        disk(hand-1j, 2, PORTRAIT[9 if far else 10])
-        line(PORTRAIT[11], 1, hand-1-2j, hand+1-2j)
+        disk(hand, 2, HAND[0])
+        disk(hand-1j, 2, HAND[1 if far else 2])
+        line(HAND[3], 1, hand-1-2j, hand+1-2j)
         if kind == "dragon" and frame in (2, 3, 4) and (first or frame < 4):
             tip = hand + (aim*5 if frame == 4 else -4j)
-            line(PORTRAIT[7], 3, hand, tip)
-            line(PORTRAIT[11], 1, hand-1j, tip-1j)
+            line(HAND[0], 3, hand, tip)
+            line(HAND[3], 1, hand-1j, tip-1j)
             disk(tip, 2, "#862431")
             disk(tip, 1, "#ff7137")
             ink.point(xy(tip), SILVER[6])
@@ -411,6 +340,4 @@ def pose(kind, direction, frame, weapon=None):
     silhouette = Image.new("RGBA", canvas.size, INK)
     silhouette.putalpha(alpha)
     silhouette.alpha_composite(canvas)
-    image = silhouette.resize(CELL, Image.Resampling.NEAREST)
-    image.info["neck"] = (*[2*v for v in xy(neck)], view)
-    return image
+    return silhouette.resize(CELL, Image.Resampling.NEAREST)

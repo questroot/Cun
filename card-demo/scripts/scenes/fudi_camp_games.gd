@@ -1,5 +1,5 @@
 extends CanvasLayer
-## One reward per expedition. Only the reward flag survives leaving the table.
+## One reward per expedition. Track each finished game separately for the codex.
 const UI = preload("res://scripts/scenes/exploration_style.gd")
 const Art = preload("res://scripts/scenes/fudi_material_art.gd")
 const Catalog = preload("res://scripts/scenes/exploration_catalog.gd")
@@ -20,6 +20,8 @@ const ROUNDS := 3
 var game
 var board := Control.new()
 var rewarded := false
+enum Game { BOXES = 1, TEAMS = 2 }
+var completed := 0
 var actions: Array[Button] = []
 var boxes: Array
 var held := -1
@@ -161,14 +163,16 @@ func open() -> void:
 		_text(Rect2(x, 466, 532, 36), ["选箱入局   ›", "选择商队   ›"][side], 20, MINT)
 	_text(Rect2(24, 566, 1112, 48), "点击选择，或用方向键和回车操作    ·    不消耗物资    ·    中途离开不保留本局进度", 17, DIM)
 
-func _finish(replay: Callable) -> void:
+func _finish(which: Game, replay: Callable) -> void:
 	var message := "本轮首奖已领取，再玩只计分"
+	var first_clear := (completed & which) == 0
+	completed |= which
 	if not rewarded:
 		rewarded = true
 		game.inventory.crystal += REWARD
 		game.rewards.announce("篝火游局", "灵晶 +%d" % REWARD)
-		game.persistence.request_save()
 		message = "首次完成，获得 %d 灵晶" % REWARD
+	if first_clear: game.persistence.request_save()
 	game.sound_requested.emit("camp_deal")
 	_text(Rect2(32, 566, 600, 44), message, 20, MINT, HORIZONTAL_ALIGNMENT_LEFT)
 	_button(Rect2(710, 565, 195, 50), "再来一局", replay, true)
@@ -264,7 +268,7 @@ func _boxes_result(choice: int, other: int) -> void:
 	if sale: detail += "       报价差额  %+d 分" % (offer - boxes[held])
 	else: detail += "       另一箱 %02d 号  ·  %d 分" % [other + 1, boxes[other]]
 	_text(Rect2(0, 445, 1160, 44), detail, 22, PAPER)
-	_finish(_start_boxes)
+	_finish(Game.BOXES, _start_boxes)
 
 func _item(index: int) -> String:
 	return Catalog.MATERIALS[Art.RESOURCES[index]].name
@@ -370,7 +374,7 @@ func _reveal() -> void:
 				_picture(Art.chest_texture(lot.fine, "closed"), Rect2(x + 70, y, 64, 64))
 		_text(Rect2(x, 462, 204, 43), "本轮  %+d" % lot.net, 21, GOLD if lot.net >= 0 else Color("#ffad97"))
 	if over:
-		_finish(_choose_team)
+		_finish(Game.TEAMS, _choose_team)
 	elif done:
 		_button(Rect2(445, 558, 270, 56), "下一轮挑仓", _deal, true)
 	else:

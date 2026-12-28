@@ -17,11 +17,10 @@ func stage() -> void:
 	for i in 3:
 		game.states.quarry.enemies[i].position = CENTER + Vector2(-585 + i * 190, 0)
 	bell = game.get_node("Bosses").bosses.H06
-	bell.position = CENTER + Vector2(224, 0)
 	game.get_node("Chests").regions.quarry.resize(1)
 	var chest: Dictionary = game.get_node("Chests").regions.quarry[0]
 	keeper = bell.duplicate(true)
-	keeper.merge({"art": "H06", "cast_fx": {}, "position": CENTER + Vector2(556, 82)}, true)
+	keeper.merge({"art": "H06", "cast_fx": {}, "position": CENTER + Vector2(256, 82)}, true)
 	chest.merge({"state": "guarding", "mutated": true, "boss": keeper, "position": keeper.position + Vector2(102, 40)}, true)
 	game.loot_glint_time = 0.32
 	game.world_canvas.queue_redraw()
@@ -32,9 +31,9 @@ func windup(progress: float) -> void:
 		enemy.guard_left = (1.0 - progress) * game.Guards.WINDUP[enemy.behavior]
 		enemy.guard_direction = Vector2(1, 1).normalized()
 		enemy.guard_target = enemy.position + enemy.guard_direction * 45
-	for boss: Dictionary in [bell, keeper]:
-		Skills.lock(boss, CENTER)
-		boss.windup = (1.0 - progress) * Skills.current(boss).windup
+	var boss := bell if game.boss_room.active else keeper
+	Skills.lock(boss, game.player_foot)
+	boss.windup = (1.0 - progress) * Skills.current(boss).windup
 	game.world_canvas.queue_redraw()
 
 func flame_pixels(image: Image, position: Vector2) -> int:
@@ -50,8 +49,9 @@ func flame_pixels(image: Image, position: Vector2) -> int:
 
 func hero_stage() -> void:
 	await open_game()
-	game.states.grove.enemies.clear()
-	game.get_node("Chests").regions.grove.clear()
+	game.enter_region("kilnwood")
+	game.states.kilnwood.enemies.clear()
+	game.get_node("Chests").regions.kilnwood.clear()
 	game.player_foot = Vector2(1245, 975)
 	game.facing = Vector2.RIGHT
 	game.model.position = game.player_foot
@@ -91,7 +91,7 @@ func hero_fire(render: bool) -> void:
 	var enemy: Dictionary = game.Guards.create(game.player_foot + Vector2(85, 0), "melee")
 	enemy.hp = 500
 	enemy.max_hp = 500
-	game.states.grove.enemies.append(enemy)
+	game.states.kilnwood.enemies.append(enemy)
 	check(game.attack("j") and enemy.hp < 500 and fx.flame_left > 0 and fx.pending.size() == 1, "灰烬回响 J 命中时触发背焰与回响")
 	if render:
 		await capture("fire_hero_echo")
@@ -106,7 +106,7 @@ func run() -> void:
 	await stage()
 	var weather = game.get_node("Weather")
 	var guards: Array = game.current_guards()
-	var actors: Array = guards + [bell, keeper]
+	var actors: Array = guards + [keeper]
 	var render := DisplayServer.get_name() != "headless"
 	check(guards[0].weather == "heat" and guards[0].name == "熔火石灵", "炎阳对应熔火石灵")
 	var counts: Array[int] = []
@@ -116,7 +116,7 @@ func run() -> void:
 		for actor: Dictionary in actors:
 			var pixels := flame_pixels(image, actor.position)
 			counts.append(pixels)
-			check(pixels > 20, "三种守卫、锈钟及守箱背焰可见 %d" % pixels)
+			check(pixels > 20, "三种守卫和守箱背焰可见 %d" % pixels)
 	windup(0.95)
 	if render:
 		await capture("fire_windup")
@@ -124,7 +124,7 @@ func run() -> void:
 		for i in actors.size():
 			var pixels := flame_pixels(image, actors[i].position)
 			check(pixels > counts[i], "蓄力火势增强 %d → %d" % [counts[i], pixels])
-	check(game.guards.play_visible().size() == 3 and game.get_node("Bosses").play_visible().visible_warnings.size() == 1, "蓄力预警保留")
+	check(game.guards.play_visible().size() == 3 and game.get_node("Bosses").play_visible().visible_warnings.is_empty(), "野外只展示守卫及守箱者，首领战预警未泄漏")
 	var clock: float = game.loot_glint_time
 	game.menu.show()
 	game._process(0.8)
@@ -136,18 +136,34 @@ func run() -> void:
 		game.world_canvas.queue_redraw()
 		await capture("fire_wind")
 		var image := root.get_texture().get_image()
-		check(flame_pixels(image, guards[0].position) == 0 and flame_pixels(image, bell.position) > 20, "转天气熄灭石灵背焰，锈钟不受影响")
-	game.enter_region("grove")
-	check(bell.windup == 0 and keeper.windup == 0, "切图取消锈钟与守箱蓄力")
-	game.enter_region("quarry")
-	bell.hp = 0
+		check(flame_pixels(image, guards[0].position) == 0 and flame_pixels(image, keeper.position) > 20, "转天气熄灭石灵背焰，守箱锈钟不受影响")
 	keeper.hp = 0
 	game.world_canvas.queue_redraw()
 	if render:
-		await frames()
-		await RenderingServer.frame_post_draw
-		var image := root.get_texture().get_image()
-		check(flame_pixels(image, bell.position) == 0 and flame_pixels(image, keeper.position) == 0, "阵亡后无残留火焰")
+		await capture("fire_keeper_down")
+		check(flame_pixels(root.get_texture().get_image(), keeper.position) == 0, "守箱者阵亡后无残留火焰")
+	game.boss_room.enter("H06")
+	check(keeper.windup == 0, "进入首领战取消守箱蓄力")
+	game.player_foot = bell.position - Vector2(250, 0)
+	game.model.position = game.player_foot
+	game._update_camera()
+	var idle := 0
+	if render:
+		await capture("fire_bell_idle")
+		idle = flame_pixels(root.get_texture().get_image(), bell.position)
+	windup(0.95)
+	check(game.get_node("Bosses").play_visible().visible_warnings.size() == 1, "独立战场显示锈钟蓄力预警")
+	if render:
+		await capture("fire_bell_charge")
+		var charged := flame_pixels(root.get_texture().get_image(), bell.position)
+		check(charged > idle and idle > 20, "锈钟守望者在疾风天保留背焰，蓄力增强 %d → %d" % [idle, charged])
+	bell.hp = 0
+	game.world_canvas.queue_redraw()
+	if render:
+		await capture("fire_bell_down")
+		check(flame_pixels(root.get_texture().get_image(), bell.position) == 0, "战场首领阵亡后无残留火焰")
+	game.boss_room.leave()
+	check(bell.windup == 0, "退出战场取消锈钟蓄力")
 	await hero_fire(render)
 	game.queue_free()
 	await create_timer(0.3).timeout

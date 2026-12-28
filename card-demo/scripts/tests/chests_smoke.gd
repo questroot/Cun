@@ -89,6 +89,65 @@ func capture(label: String) -> void:
 	check(root.get_texture().get_image().save_png(path) == OK, "真实渲染截图 " + label)
 	print("CHESTS_CAPTURE: " + ProjectSettings.globalize_path(path))
 
+func check_early_chests() -> void:
+	await open_fudi()
+	key(KEY_T)
+	check(not game.dialogue.visible and not game.states.grove.rested, "T 不触发休息点")
+	var slots: Array[String] = []
+	for id: String in ["grove", "post", "quarry"]:
+		game.enter_region(id)
+		for box: Dictionary in chests.regions[id].slice(0, 2):
+			game.player_foot = box.position
+			var pickups: Array = game.states[id].pickups
+			var count := pickups.size()
+			force_chest_weapon(not slots.is_empty())
+			var seed_before: int = chests.rng.state
+			if slots.is_empty():
+				game.journal.show()
+				key(KEY_T)
+				game.journal.hide()
+				check(chests.summary(id).contains("骨枝长戟"), "灶街首开前说明武器保底")
+			if slots.size() == 1:
+				game._refresh_ui()
+				check(chests._label(box).contains("[T]") and not chests.summary(id).contains("骨枝长戟"), "第二只普通箱提示 T 补缺，首开保底已消耗")
+				await capture("fill_slot")
+			check(chests.rng.state == seed_before and pickups.size() == count, "靠近和查看提示不抽奖 " + id)
+			key(KEY_T)
+			key(KEY_E)
+			key(KEY_T)
+			check(box.rewarded and pickups.size() == count + 4, "T 与 E 共用一次领奖 " + id)
+			var item: String = pickups[count].item
+			check(item in Loot.pool(Loot.REGIONS[id]) and Gear.slot(item) == Gear.SLOTS[slots.size()], "T 无武器保底或补全本地缺失部位 " + item)
+			slots.append(Gear.slot(item))
+	check(slots == Gear.SLOTS and game._inventory_total() == 0, "三地六箱全部留在地面也能覆盖六槽")
+	game.enter_region("ruins")
+	var later: Dictionary = chests.regions.ruins[0]
+	game.player_foot = later.position
+	key(KEY_T)
+	check(not later.rewarded, "第四章普通箱不启用补缺")
+	await open_fudi()
+	game.inventory["w01-ashen-echo@mutated"] = 1
+	game.player_foot = chests.regions.grove[0].position
+	var count: int = game.states.grove.pickups.size()
+	force_chest_weapon(true)
+	key(KEY_E)
+	check(game.states.grove.pickups[count].item == Loot.REGIONS.grove.weapon, "E 允许抽到已有部位，保留本地原奖")
+	game.player_foot = chests.regions.grove[1].position
+	force_chest_weapon(false)
+	var probe := RandomNumberGenerator.new()
+	probe.state = chests.rng.state
+	var expected: String = Loot.pool(Loot.REGIONS.grove)[probe.randi_range(0, 5)]
+	key(KEY_T)
+	check(game.states.grove.pickups[count + 4].item == expected, "T 抽到空缺部位时保留原奖")
+	for item: String in Loot.SETS.s1:
+		game.inventory[item + "@mutated"] = 1
+	game.enter_region("quarry")
+	game.player_foot = chests.regions.quarry[0].position
+	count = game.states.quarry.pickups.size()
+	force_chest_weapon(true)
+	key(KEY_T)
+	check(game.states.quarry.pickups[count].item == Loot.REGIONS.quarry.weapon, "异变装备已覆盖六槽时 T 沿用原抽")
+
 func run_checks() -> void:
 	if not str(ProjectSettings.get_setting("application/config/custom_user_dir_name", "")).begins_with("Cun-Chests-"):
 		printerr("Chest checks require an isolated Cun-Chests-* save directory.")
@@ -117,11 +176,14 @@ func run_checks() -> void:
 			mutations += int(chest.mutated)
 			valid = valid and Maps.walkable(id, chest.position, 28) and chest.position.distance_to(Maps.MAPS[id].spawn * Maps.MAPS[id].size) >= 400
 			clear_entry = clear_entry and chest.position.distance_to(Buildings.entrance(id)) > chests.REACH + Buildings.DOOR_RADIUS and chest.position.distance_to(Buildings.altar_position(id)) > chests.REACH + Buildings.ALTAR_RADIUS
+			for resource: Dictionary in game.states[id].pickups:
+				if resource.get("hp", 0) > 0:
+					clear_entry = clear_entry and chest.position.distance_to(resource.position) > chests.REACH + game.Harvest.REACH
 			for other: Dictionary in chests.regions[id]:
 				if not is_same(chest, other):
 					valid = valid and chest.position.distance_to(other.position) >= 240
 		check(normal == 2 and valid, "地图两普通箱，落点合法并远离出生 " + id)
-		check(clear_entry, "宝箱交互范围避开建筑入口和石碑 " + id)
+		check(clear_entry, "宝箱交互范围避开建筑入口、石碑和可采资源 " + id)
 	check(mutations >= 1 and mutations <= Maps.IDS.size(), "随机额外异变箱，整轮至少一处")
 	# Normal chest through the actual E input; rewards remain visible pickups.
 	game.inventory["w01-ashen-echo@mutated"] = 1
@@ -165,13 +227,16 @@ func run_checks() -> void:
 	chests.tick(0.7)
 	check(chests.opening_shakes.is_empty() and chests.weather_boost() == 0.0 and weapon_box.position == marked_position, "开箱晃动和天气增强到期，箱体坐标保持原位")
 	var upgraded_item := ""
-	for index in range(Maps.IDS.size()):
-		var id: String = Maps.IDS[index]
+	var wild := Maps.IDS.filter(func(id: String) -> bool: return id not in Maps.TOWNS)
+	for index in range(wild.size()):
+		var id: String = wild[index]
 		game.enter_region(id)
 		chests._add_chest(id, true)
 		var chest: Dictionary = chests.regions[id][-1]
 		game.player_foot = chest.position
 		var before: int = game.states[id].pickups.size()
+		key(KEY_T)
+		check(chest.state == "sealed", "T 不会触发异变守卫 " + id)
 		key(KEY_E)
 		check(chest.state == "guarding" and chests.targets(id).size() == 5 and game.states[id].pickups.size() == before, "E触发四小怪与一首领，奖励锁定 " + id)
 		if chest.state != "guarding":
@@ -235,17 +300,12 @@ func run_checks() -> void:
 			check(is_same(bars.focus, boss) and bars.banner.text.contains("守箱") and boss.bar_hit.total == 24, "守箱首领受击独立显示伤害与身份")
 			game.player_foot = boss.position + Vector2(-150, 0)
 			await capture("boss_health_bar_hit")
-			var local_boss: Dictionary = bars.targets(id)[0]
-			local_boss.position = game.player_foot + Vector2(0, -90)
-			game._apply_enemy_damage(local_boss, 16)
-			bars.refresh()
-			check(is_same(bars.focus, local_boss) and bars.impacts.size() == 2, "同场两位首领分别保留拖尾，主条切换到最新受击者")
+			check(bars.targets(id).is_empty() and bars.impacts.size() == 1, "野外守箱首领与独立挑战分离")
 			game._apply_enemy_damage(boss, 5)
 			bars.refresh()
-			check(is_same(bars.focus, boss) and boss.bar_hit.total == 29 and local_boss.bar_hit.total == 16, "切换攻击目标不混算两位首领的伤害")
-			local_boss.position = local_boss.home
+			check(is_same(bars.focus, boss) and boss.bar_hit.total == 29, "守箱首领连续受击累计伤害")
 			game.enter_region("post")
-			check(bars.impacts.is_empty() and not boss.has("hp_trail") and not local_boss.has("bar_hit"), "切图清空两位首领的血条反馈")
+			check(bars.impacts.is_empty() and not boss.has("hp_trail") and not boss.has("bar_hit"), "切图清空守箱首领血条反馈")
 			game.enter_region(id)
 		# Kill the boss via real J input and prove the two loot branches.
 		var wanted := index % 2 == 0 or id in ["wetland", "kilnwood"]
@@ -303,12 +363,13 @@ func run_checks() -> void:
 	# Keep original set/weapon effects when using upgraded copies.
 	game.inventory["w05-bone-halberd@mutated"] = 1
 	game.equipment.equip_item("w05-bone-halberd@mutated")
-	check(game.equipment.effects.weapon() == "w05-bone-halberd" and game.equipment.effects.attack_radius("j", 112) == 182, "异变武器保留原武器特效")
+	check(game.equipment.effects.weapon() == "w05-bone-halberd" and game.equipment.effects.attack_radius("j", game.ATTACKS.j.radius) == 210, "异变武器保留原武器特效")
 	var target: Dictionary = game.Guards.create(game.player_foot + Vector2(80, 0), "melee").merged({"hp": 200, "max_hp": 200, "flash": 0.0}, true)
 	game.states[game.region].enemies = [target]
 	var damage: int = 26 + game.equipment.bonuses().attack
 	game.cooldowns.j = 0.0
 	game.facing = Vector2.RIGHT
+	game.slash_chain_left = 0.0
 	game.attack("j")
 	check(target.hp == 200 - damage, "异变武器增加真实J伤害")
 	for id: String in ["s1-top@mutated", "s1-legs@mutated"]:
@@ -332,6 +393,7 @@ func run_checks() -> void:
 	check(text.contains("宝箱") and text.contains("30%"), "M地图展示宝箱剩余和强化说明")
 	await capture("atlas")
 	game.tools.atlas.close()
+	await check_early_chests()
 	# Unopened chests are optional; active guards prevent premature completion.
 	await open_fudi(true)
 	check(Rules.MUTATION_CHANCE == 0.35 and Rules.TRIAL_MUTATION_CHANCE == 0.60, "险境试炼将异变箱概率从35%提升至60%")
@@ -346,12 +408,14 @@ func run_checks() -> void:
 		chests.interact(box)
 		var item: String = game.states.grove.pickups[count].item
 		check(game.states.grove.pickups.size() == count + 5 and game.states.grove.pickups[-1].item == "crystal", "试炼普通箱仅额外掉落1灵晶，不能重复领取")
-		if box_index == 0:
-			check(item == "w05-bone-halberd", "仅持木料、醒神叶等材料时，灶街首箱保底骨枝长戟")
+		if box_index == 1:
+			check(item == "w05-bone-halberd", "仅持木料、醒神叶等材料时，灶街先开索引 1 的箱子也保底骨枝长戟")
+			game.states.grove.pickups.remove_at(count)
 		else:
-			check(Gear.slot(item) != "weapon", "零武器时灶街第二箱仍可随机掉落防具")
-	chests._add_chest("grove", true)
-	var encounter: Dictionary = chests.regions.grove[-1]
+			check(Gear.slot(item) != "weapon", "失去首箱武器后，灶街另一箱不再触发保底")
+	game.enter_region("kilnwood")
+	chests._add_chest("kilnwood", true)
+	var encounter: Dictionary = chests.regions.kilnwood[-1]
 	game.player_foot = encounter.position
 	chests.interact(encounter)
 	for id: String in Maps.IDS:
@@ -372,28 +436,28 @@ func run_checks() -> void:
 	encounter.warning = 0.0
 	encounter.mobs[1].hp = 0
 	game._remove_dead()
-	var drops: int = game.states.grove.pickups.size()
+	var drops: int = game.states.kilnwood.pickups.size()
 	game.health = 0
 	game._end_round(false)
 	game.recover_from_defeat()
 	check(leader.hp == leader.max_hp and leader.position == leader_spawn and leader.skill_index == 0, "重整时守箱首领满血回到初始位置并重置招式")
 	check(sentry.hp == sentry.max_hp and sentry.position == sentry.home and encounter.warning > 0, "重整时存活守卫归位并恢复预警")
-	check(chests.remaining() == 4 and encounter.mobs[1].paid and game.states.grove.pickups.size() == drops, "已击败守卫不复活且保留原掉落")
-	for guard: Dictionary in chests.targets("grove"):
+	check(chests.remaining() == 4 and encounter.mobs[1].paid and game.states.kilnwood.pickups.size() == drops, "已击败守卫不复活且保留原掉落")
+	for guard: Dictionary in chests.targets("kilnwood"):
 		guard.hp = 0
 	force_boss_roll(false)
 	game._remove_dead()
 	game._remove_dead()
-	var guardian_drops := enhanced_drops("grove")
+	var guardian_drops := enhanced_drops("kilnwood")
 	check(guardian_drops.size() == 1 and guardian_drops[0].item == "crystal", "试炼守箱首领未出异变装备也额外掉落1灵晶，仅结算一次")
 	check(game.finished and game.round_cleared and encounter.state == "cleared", "已触发守卫清空后正常结算，未开箱不阻碍胜利")
 	game.resume_exploration()
 	game.player_foot = encounter.position
-	count = game.states.grove.pickups.size()
+	count = game.states.kilnwood.pickups.size()
 	chests.interact(encounter)
-	check(game.states.grove.pickups.size() == count + 5 and game.states.grove.pickups[-1].item == "crystal", "试炼异变箱另有1灵晶奖励")
+	check(game.states.kilnwood.pickups.size() == count + 5 and game.states.kilnwood.pickups[-1].item == "crystal", "试炼异变箱另有1灵晶奖励")
 	check(encounter.state == "opened", "胜后继续探索可领取已解锁宝箱")
-	chests.reset_region_active("grove")
+	chests.reset_region_active("kilnwood")
 	check(encounter.state == "opened" and encounter.rewarded and chests.remaining() == 0, "重整保留已领取的宝箱")
 	await open_fudi()
 	check(game._inventory_total() == 0 and game.equipment.equipped.is_empty() and chests.remaining() == 0, "重开清空奖励、异变装备与战斗")

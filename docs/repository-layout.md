@@ -11,7 +11,7 @@
 | 团队资料与对外分享 | [文档索引](README.md)收录规范、架构和按需资料；`docs/design/` 放共享设计与历史候选，`share/` 放供团队分发的页面。单款作品的资料从其 README 进入。 |
 | 研发产物 | 已登记、有复现用途的源稿和生成批次先保留；缓存、临时输出、日志、截图和测试存档留 `.local/`，不提交。 |
 
-本批先整理首页、必读索引和作品说明，不搬运行文件，也不把镜中大厅代码或玩法测试带进文档提交。下方待归位项不是本批已完成的迁移。
+2026-12-27 已按负责人确认迁移福地原稿 20 张，运行路径保持不变。其余批次仍待确认。
 
 ## 成员接入作品
 
@@ -28,24 +28,22 @@
 | 根目录现有内容 | 归位方向 | 迁移前要确认 |
 | --- | --- | --- |
 | [海底水世界 V2 需求](https://github.com/questroot/Cun/blob/940cadef814fa68b690d620e0e5e381bc11ae59b/%E6%B5%B7%E5%BA%95%E6%B0%B4%E4%B8%96%E7%95%8C-V2%E9%9C%80%E6%B1%82%E6%96%87%E6%A1%A3.md) | 随[水世界文档](../card-demo/games/water/README.md)归位，旧路径留入口 | 和负责人一起更新规则引用，保留原文及标题锚点 |
-| [美术](https://github.com/questroot/Cun/tree/940cadef814fa68b690d620e0e5e381bc11ae59b/%E7%BE%8E%E6%9C%AF)、[生成输出](https://github.com/questroot/Cun/tree/940cadef814fa68b690d620e0e5e381bc11ae59b/output) | 单作源稿随作品；确属共用的登记到资源清单；纯临时品留本地 | 福地已有明确的制作批次候选，见下文；根美术另有动作、怪物、武器、物品四类，逐类核对。不能把输出一律当可删除缓存 |
+| [美术](https://github.com/questroot/Cun/tree/940cadef814fa68b690d620e0e5e381bc11ae59b/%E7%BE%8E%E6%9C%AF)、[生成输出](https://github.com/questroot/Cun/tree/940cadef814fa68b690d620e0e5e381bc11ae59b/output) | 单作源稿随作品；确属共用的登记到资源清单；纯临时品留本地 | 福地已有明确的制作批次候选，见下文；根美术还保留动作和怪物两类，已迁移物品与武器。不能把输出一律当可删除缓存 |
 | [hello.py](https://github.com/questroot/Cun/blob/940cadef814fa68b690d620e0e5e381bc11ae59b/hello.py)、[.tmp-python.txt](https://github.com/questroot/Cun/blob/940cadef814fa68b690d620e0e5e381bc11ae59b/.tmp-python.txt) | 从根目录退场的候选 | 公开 `hello.py` 只输出问候，提交 [df9cf5e](https://github.com/questroot/Cun/commit/df9cf5e914d6e4cbcd59bd11c0a91ed7f69fdcd8) 明确是连通测试；`.tmp-python.txt` 为 0 字节，最后一次触及为 [d1c72b6](https://github.com/questroot/Cun/commit/d1c72b6b22455b42fe7a14161afda07197c05786)。先在最新 `main` 核对脚本、CI、文档引用，单列清理提交，不和作品资源迁移混合 |
 
 ### 福地源稿
 
 [福地精细素材批次](https://github.com/questroot/Cun/tree/940cadef814fa68b690d620e0e5e381bc11ae59b/output/imagegen/fudi-fine)包含地图、建筑、宝箱、药材等原图，以及提示词、队列、图廊、缩略图和衍生版本。它们是一组制作材料，不按图片扩展名拆开；候选归位为 `card-demo/games/fudi/art-source/fudi-fine/`。公开 `main` `12e71cc` 新增高清场景资产，仍从该批次选图；迁移必须同时核对图廊、队列、[生成脚本](https://github.com/questroot/Cun/blob/12e71cc81a328d3757db4ea1caa71ce6aa75ad4a/tools/prepare_fudi_fine_materials.py)、[运行素材清单](https://github.com/questroot/Cun/blob/12e71cc81a328d3757db4ea1caa71ce6aa75ad4a/card-demo/assets/fudi/fine/manifest.json)和资源登记。保持运行资产路径与 SHA-256 不变；负责人复核前不迁。
 
-根美术中的 [H01.png](https://github.com/questroot/Cun/blob/940cadef814fa68b690d620e0e5e381bc11ae59b/%E7%BE%8E%E6%9C%AF/%E6%80%AA%E7%89%A9boss/H01.png) 与 [w01-ashen-echo.png](https://github.com/questroot/Cun/blob/940cadef814fa68b690d620e0e5e381bc11ae59b/%E7%BE%8E%E6%9C%AF/%E6%AD%A6%E5%99%A8/w01-ashen-echo.png) 在本分支能对应到[首领表](../card-demo/scripts/scenes/boss_catalog.gd)和[掉落表](../card-demo/scripts/scenes/loot_catalog.gd)，运行脚本引用的是工程内资源，不是这些根文件。这是运行路径的样本，不是重复文件或删除依据。
+旧版根美术中的 [H01.png](https://github.com/questroot/Cun/blob/940cadef814fa68b690d620e0e5e381bc11ae59b/%E7%BE%8E%E6%9C%AF/%E6%80%AA%E7%89%A9boss/H01.png) 与 [w01-ashen-echo.png](https://github.com/questroot/Cun/blob/940cadef814fa68b690d620e0e5e381bc11ae59b/%E7%BE%8E%E6%9C%AF/%E6%AD%A6%E5%99%A8/w01-ashen-echo.png) 在本分支能对应到[首领表](../card-demo/scripts/scenes/boss_catalog.gd)和[掉落表](../card-demo/scripts/scenes/loot_catalog.gd)，运行脚本引用的是工程内资源，不是这些根文件。这是运行路径的样本，不是重复文件或删除依据。
 
-| 根美术分组 | 已确认用途 | 随迁移一起处理 |
+| 历史分组 | 已确认用途 | 进度与后续工作 |
 | --- | --- | --- |
-| `物品/`、`武器/` | 福地的 15 件套装与 5 把武器原图；[图标生成器](../tools/prepare_loot_icons.py#L13-L23)从这两处读取，并向工程内写入 20 个运行图标。 | 修改生成器读取路径、[图标重建说明](../card-demo/assets/items/README.md)和[掉落文档](fudi-loot.md)，更新[资源登记](../assets/registry.json)的来源字段；对比重建前后的运行图标，不改运行目标。 |
+| [物品](../card-demo/games/fudi/art-source/物品)、[武器](../card-demo/games/fudi/art-source/武器) | 福地原有 15 件防具饰品、5 把武器原图 | 已迁至 `card-demo/games/fudi/art-source/`，保留原文件名和套装目录。同步更新[生成器](../tools/prepare_loot_icons.py)、[重建说明](../card-demo/assets/items/README.md)、[掉落说明](fudi-loot.md)和[资源来源](../assets/registry.json)。 |
 | `怪物boss/` | 福地首领的六张在用原图，外加历史版 `H01.old.png`；[首领文档](fudi-bosses.md)记录了原图与引擎内副本的关系。 | 保留历史图，更新首领文档与资源来源记录；不动 `res://assets/characters/bosses/`。 |
 | `动作/` | [公开基线的目录树](https://api.github.com/repos/questroot/Cun/git/trees/b5c5888019c1ddbc02d751762c7e7a18a08f64fa)有 11 张 PNG：一张基础姿势和五组武器动作图；[该目录唯一可查的提交](https://github.com/questroot/Cun/commit/24810ab209a2ce319cd45d2df66615d71c66fe6d)属于福地战斗改进。本地工程、文档和资源登记未找到代表文件名的直接引用，这不足以判定未使用。 | 找福地负责人核对源稿归属、复现工具和间接引用；确认前留原位，不删除或随大厅移动。 |
 
-先在最新版用 Git 查引用和资源指纹，再按原图批次迁移到 `card-demo/games/fudi/art-source/`。迁移时核对源稿文件名、生成器、登记清单与 Godot 引用，比较迁移前后的运行素材指纹和重建结果。负责人复核前留在原位。
-
-以上是公开目录盘点与归位建议，不表示文件已迁移。
+首批迁移前核对了 Git、全部 20 条登记和生成器引用。迁移后原稿、现有 20 张运行图标的 SHA-256 均保持不变，独立目录重建所得 PNG 与运行图标逐字节相同。源稿目录通过 `.gdignore` 排除在 Godot 导入之外。其他源稿和历史生成批次仍在原位。
 
 ## 首批文档交付
 

@@ -1,28 +1,15 @@
 """残旗剑士与荆冠鹿骑。分件轮廓、关节和动作均按首领原画像素坐标绘制。"""
 
+from base64 import b64decode
+from io import BytesIO
+import json
+import subprocess
 from math import cos, pi, sin
 
-from PIL import Image, ImageDraw
-from rig import Rig
-
-# 分件沿铠甲接缝裁开；肩甲随上臂，剑尖以握剑手为轴。
-KNIGHT = {
-    "flag": [(0,0),(33,0),(37,29),(43,39),(39,40),(28,36),(23,75),(19,87),(0,87)],
-    "head": [(45,0),(73,0),(71,24),(68,31),(63,37),(58,40),(50,33),(48,25)],
-    "blade": [(85,113),(91,110),(124,142),(124,177),(114,176),(90,127)],
-    "gauntlet": [(78,74),(94,72),(97,84),(91,91),(94,108),(91,113),(86,116),
-                 (81,110),(81,102),(84,99),(83,91),(78,85)],
-    "sword_arm": [(75,34),(93,35),(94,72),(88,78),(82,78),(78,75),(79,69),
-                  (74,60),(70,55),(71,48)],
-    "fist": [(23,76),(30,72),(39,75),(40,84),(34,90),(35,99),(39,106),
-             (37,113),(34,116),(22,111)],
-    "arm": [(27,36),(41,40),(46,42),(48,55),(44,59),(40,69),(40,74),(36,78),
-            (31,78),(27,72)],
-    "boot_l": [(45,130),(50,127),(58,130),(59,148),(59,196),(48,196),(49,171)],
-    "boot_r": [(60,130),(67,127),(73,130),(73,146),(68,171),(70,196),(60,196)],
-    "leg_l": [(47,91),(59,100),(59,130),(55,134),(46,132),(43,120),(43,105)],
-    "leg_r": [(60,100),(71,91),(76,108),(75,124),(72,132),(65,134),(60,130)],
-}
+import numpy as np
+from PIL import Image, ImageDraw, ImageOps
+from rig import Rig, ROOT, ASSETS
+from layers import save_layers
 
 STAG = {
     "antler_l": [(0,0),(51,0),(51,42),(56,48),(50,53),(40,49),(0,49)],
@@ -149,67 +136,116 @@ def pose(keys, skill, i):
     return [v * (.68,.27,0)[i-9] for v in keys[skill][-1]]
 
 
-def swordsman(r, skill, i):
+def knight_parts():
+    atlas = Image.open(ROOT / "output/imagegen/fudi-open/19_h01-knight.png").convert("RGB")
+    assert atlas.size == (1536, 1024)
+    parts = subprocess.check_output(["node", ROOT / "pixel-art/fudi-bosses/knight.mjs"])
+    kit = {key: Image.open(BytesIO(b64decode(data))).convert("RGBA") for key, data in json.loads(parts).items()}
+    for i, (name, size) in enumerate([("head", (70,76)), ("body", (124,128)), ("arm", (90,74)),
+                                     ("fist", (57,76)), ("leg", (76,99))]):
+        x, y = i % 3 * 512, i // 3 * 512
+        rgb = np.array(atlas.crop((x, y, x+512, y+512)), dtype=np.int16)
+        red, green, blue = rgb.transpose(2, 0, 1)
+        alpha = np.uint8(green < np.maximum(red, blue) + 24) * 255
+        green[:] = np.minimum(green, np.maximum(red, blue))
+        art = Image.fromarray(rgb.astype("uint8")).convert("RGBA")
+        art.putalpha(Image.fromarray(alpha))
+        art = art.crop(art.getbbox()).resize(size, Image.Resampling.LANCZOS)
+        art.putalpha(art.getchannel("A").point(lambda a: 255 if a >= 120 else 0))
+        kit[name] = art
+    return kit
+
+
+def swordsman(kit, skill, i):
+    # Keep the five original attack rhythms. Pivot the new armour from its own joints.
+    t = i*pi/3
+    x = step = lift = 0
     if skill == "idle":
-        t = i*pi/3
         a = sin(t)
-        x,y,lean,arm,fore,blade,left,fist,flag,step = (
-            0, 1.6*a, a, 2*a, 4*a, 5*sin(t-.6), -3*a, -4*a, -6*sin(t-.4), 0)
+        y,lean,arm,fore,blade,left,fist,flag = 2*a, a, 2*a, 4*a, 4*sin(t-.6), -3*a, -4*a, -6*sin(t-.4)
     elif skill == "walk":
-        a = cos(i*pi/4)
-        x,y,lean,arm,fore,blade,left,fist,flag,step = (
-            0, -3*(1-abs(a)), 5+2*a, 15*a, 19*a, 18*a-8, -16*a, -21*a, -11+5*a, 14*a)
+        t = i*pi/4
+        a = cos(t)
+        y,lean,arm,fore,blade,left,fist,flag = -5*abs(sin(t)), 5+2*a, 15*a, 19*a, 12*a-9, -16*a, -21*a, -11+5*a
+        step, lift = 15*a, 12*sin(t)
     elif skill == "hit":
-        v = (1,.56)[i]
-        x,y,lean,arm,fore,blade,left,fist,flag,step = [n*v for n in (-6,3,-16,-32,-55,-48,31,59,-25,6)]
+        x,y,lean,arm,fore,blade,left,fist,flag,step = [n*(1,.45)[i] for n in (-9,6,-13,-32,-40,-32,31,38,-25,6)]
     else:
         x,y,lean,arm,fore,blade,left,fist,flag,step = pose(SWORD, skill, i)
         if skill == 3 and i >= 8:
             fore -= 360*(.92,.68,.27,0)[i-8]
             blade -= 360*(.92,.68,.27,0)[i-8]
 
-    hip = 59+x, 95+y
-    r.draw("cape", -lean*.47+flag*.23, x, y)
-    for side, stride in (("l", -step), ("r", step)):
-        px = r.pivots["leg_"+side][0]
-        if skill == "walk":
-            knee = stride - max(0, sin(i*pi/4)*(1 if side == "l" else -1))*24
-        else:
-            knee = stride*.34+max(y,0)*1.8
-            stride -= max(y,0)*1.7
-        leg = joint(r, "leg_"+side, stride, (px+x*.65,95+min(y,3)))
-        joint(r, "boot_"+side, knee, leg("boot_"+side))
+    layers = {}
+    def blank(name):
+        layers[name] = Image.new("RGBA", (688, 466))
+        return ImageDraw.Draw(layers[name])
 
-    body = joint(r, "body", lean, hip)
-    joint(r, "head", lean*.6, body("head"))
-    a = joint(r, "arm", left, body("arm"))
-    hand = joint(r, "fist", fist, a("fist"))
-    grip = hand("grip")
-    fx, fy = body("flag")
-    if skill in (2,4) and i < 11:
-        transfer = min(1,(i+1)/4,(11-i)/4)
-        u,v = rotate(flag, -16,-29)
-        fx += (grip[0]+u-fx)*transfer
-        fy += (grip[1]+v-fy)*transfer
-        dx,dy = rotate(flag, 43,78) if skill == 4 else rotate(flag, 28,51)
-        ox,oy = r.origin
-        shaft = r.pen("shaft")
-        sx,sy = round(fx+ox), round(fy+oy)
-        end = round(fx+(dx-u)*transfer+ox),round(fy+(dy-v)*transfer+oy)
-        shaft.line([(sx,sy),end], "#180f12", 5)
-        shaft.line([(sx,sy),end], "#6d4937", 2)
-        if transfer == 1:
-            ex,ey = end
-            for z in (.87,.94):
-                px,py = round(sx+(ex-sx)*z),round(sy+(ey-sy)*z)
-                shaft.ellipse((px-2,py-2,px+2,py+2), "#80221e")
-                shaft.line((px-1,py-1,px+1,py-1), "#bb6c45")
-            shaft.ellipse((ex-2,ey-2,ex+2,ey+2), "#363330")
-            shaft.line((ex-1,ey-1,ex+1,ey), "#c2a581")
-    joint(r, "flag", flag, (fx,fy))
-    arm_node = joint(r, "sword_arm", arm, body("sword_arm"))
-    fore_node = joint(r, "gauntlet", fore, arm_node("gauntlet"))
-    joint(r, "blade", blade, fore_node("blade"))
+    def place(name, art, anchor, where, angle=0):
+        # Work from the same foot pivot, leaving room for the sword and banner.
+        layer = Image.new("RGBA", (688, 466))
+        cx, cy = map(round, where)
+        layer.alpha_composite(art, (cx-anchor[0], cy-anchor[1]))
+        layers[name] = layer.rotate(-angle, center=(cx,cy), resample=Image.Resampling.NEAREST)
+
+    def shift(p, angle, dx, dy):
+        u,v = rotate(angle, dx, dy)
+        return round(p[0]+u), round(p[1]+v)
+
+    hip = (round(328+x),round(266+y))
+    neck = shift(hip,lean+7,1,-70)
+    front = shift(neck,lean,14,0)
+    place("halo",kit[f"halo{i%6}"],(130,130),shift(neck,lean,-8,4))
+    place("cape",kit[f"cape{i%6}"],(140,6),neck)
+    for sign in [1,-1]:
+        boot = kit["leg"] if sign > 0 else ImageOps.mirror(kit["leg"])
+        dx = step*sign if skill=="walk" else -step*sign*.52
+        at = (round(328+sign*42+dx), 346-round(max(0, lift*sign)))
+        place("leg_r" if sign>0 else "leg_l",boot,(38,99),at,-sign*6 + step*.32)
+
+    arm_r = shift(neck,lean,51,17)
+    arm_l = shift(neck,lean,-60,12)
+    elbow_r = shift(arm_r,arm,13,34)
+    elbow_l = shift(arm_l,left,-19,36)
+    grip = shift(elbow_r,fore,14,31)
+    offhand = shift(elbow_l,fist,-8,34)
+    tilt = 3 * round(flag*.22) - 9
+    place("flag",kit[f"flag{i%6}"],(126,48),shift(offhand,tilt,0,-115),tilt)
+    place("shaft",kit["shaft"],(22,163),offhand,tilt)
+    for name, a, b in [("sword_arm",arm_r,elbow_r),("arm",arm_l,elbow_l)]:
+        link = blank(name)
+        link.line([a,b],"#140f22",38)
+        link.line([a,b],"#343556",28)
+        link.line([a,b],"#73728b",9)
+    place("body",kit["body"],(62,80),hip,lean+7)
+    place("shoulder_r",ImageOps.mirror(kit["arm"]),(43,43),arm_r,arm*.36+3)
+    place("shoulder_l",kit["arm"],(47,43),arm_l,left*.36-10)
+    place("head",kit["head"],(35,64),front,lean*.56+5)
+    place("visor",kit["eyes"],(25,54),front,lean*.56+5)
+    place("fist",ImageOps.mirror(kit["fist"]),(19,61),offhand,fist+4)
+    angle = 107 + blade
+    if skill == 1:
+        angle -= blade * .72
+    # Foreshorten the sword as the tip swings towards the viewer near the floor.
+    weapon = kit["blade"]
+    depth = -cos(angle*pi/180)
+    length = 177
+    if depth * length > 350 - grip[1]:
+        length = round((350 - grip[1]) / depth)
+        weapon = weapon.resize((102,round(226*length/177)), Image.Resampling.NEAREST)
+    place("blade",weapon,(51,length),grip,angle)
+    place("gauntlet",kit["fist"],(38,61),grip,fore)
+    return layers
+
+
+def bake_knight():
+    kit = knight_parts()
+    frames = [swordsman(kit,k,i) for k,n in [("idle",6),("walk",8),("hit",2)]+[(s,12) for s in range(5)] for i in range(n)]
+    portrait = Image.new("RGBA", (688, 466))
+    for layer in frames[0].values():
+        portrait.alpha_composite(layer)
+    save_layers("H01", frames, foot=(328,350))
+    portrait.crop(portrait.getbbox()).save(ASSETS/"characters/bosses/H01.png")
 
 
 def stag(r, skill, i):
@@ -261,22 +297,7 @@ def underpaint(r, name, box, color):
 
 
 if __name__ == "__main__":
-    k = Rig("H01")
-    k.pivots.update(body=(59,95), grip=(33,107))
-    for part,pivot in zip(KNIGHT, [(41,39),(59,35),(88,112),(85,74),(77,49),(34,74),
-                                   (40,49),(52,132),(66,132),(52,95),(66,95)], strict=True):
-        k.cut(part, KNIGHT[part], pivot)
-    k.cut("cape",[(0,50),(35,50),(41,80),(49,90),(59,101),(71,90),
-                  (76,80),(86,72),(124,180),(124,196),(0,196)], (59,85))
-    cape = ImageDraw.Draw(k.parts["cape"])
-    cape.polygon([(44,91),(74,91),(80,166),(68,179),(64,172),(56,184),(53,175),
-                  (42,181),(40,166)],"#221317")
-    cape.polygon([(58,110),(65,170),(56,182)],"#301617")
-    underpaint(k, "body", (39,41,79,70), "#301619")
-    underpaint(k, "arm", (29,68,39,79), "#191719")
-    underpaint(k, "sword_arm", (79,68,89,79), "#191719")
-    underpaint(k, "gauntlet", (84,107,92,115), "#191719")
-    k.build(swordsman)
+    bake_knight()
 
     d = Rig("H02")
     d.pivots["body"] = (88,109)
